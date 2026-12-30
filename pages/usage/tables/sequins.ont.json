@@ -87,19 +87,19 @@
    }
   },
   "rustle": {
-   "tested": 1579,
+   "tested": 1572,
    "switched_tested": 8,
    "unchanged_tested": 19,
    "tests": {
     "DEXSeq": {
      "found": 6,
      "false": 1,
-     "all_genes": 78
+     "all_genes": 79
     },
     "DRIMSeq": {
      "found": 5,
      "false": 2,
-     "all_genes": 57
+     "all_genes": 58
     },
     "edgeR": {
      "found": 6,

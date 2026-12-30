@@ -2,60 +2,60 @@
  "gorilla d0": {
   "rustle usage": {
    "found": 0,
-   "false": 1,
+   "false": 0,
    "names": 1,
-   "joined": 1,
+   "joined": 0,
    "switched": 0
   },
   "rustle usage, plain FDR": {
    "found": 0,
-   "false": 1,
+   "false": 0,
    "names": 1,
-   "joined": 1,
+   "joined": 0,
    "switched": 0
   },
-  "tested_transcripts": 9155,
-  "tested_genes": 2915,
+  "tested_transcripts": 8941,
+  "tested_genes": 2876,
   "labelled": 0,
   "warning": false
  },
  "gorilla d10": {
   "rustle usage": {
-   "found": 125,
-   "false": 9,
-   "names": 3,
+   "found": 123,
+   "false": 7,
+   "names": 2,
    "joined": 0,
    "switched": 154
   },
   "rustle usage, plain FDR": {
-   "found": 123,
-   "false": 6,
-   "names": 3,
+   "found": 122,
+   "false": 5,
+   "names": 2,
    "joined": 0,
    "switched": 154
   },
-  "tested_transcripts": 9164,
-  "tested_genes": 2930,
+  "tested_transcripts": 8945,
+  "tested_genes": 2878,
   "labelled": 0,
   "warning": false
  },
  "gorilla d30": {
   "rustle usage": {
-   "found": 398,
-   "false": 9,
+   "found": 396,
+   "false": 6,
    "names": 3,
    "joined": 1,
    "switched": 464
   },
   "rustle usage, plain FDR": {
-   "found": 404,
-   "false": 15,
-   "names": 6,
+   "found": 402,
+   "false": 14,
+   "names": 4,
    "joined": 1,
    "switched": 464
   },
-  "tested_transcripts": 9097,
-  "tested_genes": 2885,
+  "tested_transcripts": 8896,
+  "tested_genes": 2848,
   "labelled": 0,
   "warning": false
  },
@@ -74,48 +74,48 @@
    "joined": 0,
    "switched": 0
   },
-  "tested_transcripts": 7627,
-  "tested_genes": 2651,
+  "tested_transcripts": 7593,
+  "tested_genes": 2645,
   "labelled": 0,
   "warning": false
  },
  "mouse d10": {
   "rustle usage": {
    "found": 141,
-   "false": 15,
-   "names": 7,
-   "joined": 3,
+   "false": 12,
+   "names": 6,
+   "joined": 0,
    "switched": 160
   },
   "rustle usage, plain FDR": {
    "found": 141,
-   "false": 16,
-   "names": 8,
-   "joined": 3,
+   "false": 13,
+   "names": 7,
+   "joined": 0,
    "switched": 160
   },
-  "tested_transcripts": 7628,
-  "tested_genes": 2665,
+  "tested_transcripts": 7592,
+  "tested_genes": 2658,
   "labelled": 0,
   "warning": false
  },
  "mouse d30": {
   "rustle usage": {
    "found": 413,
-   "false": 17,
+   "false": 13,
    "names": 6,
-   "joined": 4,
+   "joined": 0,
    "switched": 479
   },
   "rustle usage, plain FDR": {
    "found": 416,
-   "false": 27,
+   "false": 22,
    "names": 6,
-   "joined": 5,
+   "joined": 0,
    "switched": 479
   },
-  "tested_transcripts": 7759,
-  "tested_genes": 2701,
+  "tested_transcripts": 7718,
+  "tested_genes": 2692,
   "labelled": 0,
   "warning": false
  }

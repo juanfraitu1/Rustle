@@ -1,5 +1,5 @@
 gene	name	biotype	sets	family	locus	exons	anti	reads	uniq	full	spl	fullspl	fulluns	default	with	StringTie	FLAIR	FLAIR_paralogs	IsoQuant	IsoQuant_secondary
-CHM13_G0000002	OR4F21	protein_coding	compara	C:OR#14	chr1:111903-112896-	1	1	0	0	0	0	0	0	-	o	-	o	a	-	-
+CHM13_G0000002	OR4F21	protein_coding	compara	C:OR#14	chr1:111903-112896-	1	1	0	0	0	0	0	0	-	-	-	o	a	-	-
 CHM13_G0000005	AL669831.1	transcribed_unprocessed_pseudogene	soto	ID_35	chr1:152395-205163-	16	8	247	243	13	247	13	0	F	F	F	F	F	F	F
 CHM13_G0000091	CDK11B	protein_coding	compara	C:CDK	chr1:1069728-1093474-	24	2	697	694	479	697	479	0	F	F	F	F	F	F	F
 CHM13_G0000096	CDK11A	protein_coding	compara	C:CDK	chr1:1136811-1158725-	14	7	426	416	127	416	126	1	F	F	F	F	F	F	a
@@ -111,7 +111,7 @@ CHM13_G0003030	NBPF12	protein_coding	compara	C:NBPF	chr1:147812236-147869682-	36
 CHM13_G0003035	AC245407.1	unprocessed_pseudogene	soto	ID_213	chr1:148346522-148348932-	2	2	0	0	0	0	0	0	-	-	F	F	F	F	a
 CHM13_G0003040	PPIAL4H	protein_coding	compara	C:PPIAL	chr1:148463580-148464239+	1	0	0	0	0	0	0	0	-	-	-	a	a	a	a
 CHM13_G0003041	NOTCH2NLC	protein_coding	compara,soto	C:NBPF	chr1:148519507-148596912+	7	46	81	69	4	59	0	4	F	F	F	F	F	a	F
-CHM13_G0003042	AC242842.3	protein_coding	compara	C:NBPF	chr1:148519516-148680530+	91	54	1712	1492	0	1609	0	0	F	F	F	F	F	F	a
+CHM13_G0003042	AC242842.3	protein_coding	compara	C:NBPF	chr1:148519516-148680530+	91	54	1712	1492	0	1609	0	0	a	a	F	F	F	F	a
 CHM13_G0003043	NBPF19	protein_coding	compara	C:NBPF	chr1:148604220-148680530+	87	1	1683	1473	0	1580	0	0	F	F	F	F	F	F	F
 CHM13_G0003044	PPIAL4C	protein_coding	soto	ID_431	chr1:148708010-148708609+	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0003045	LINC00869	transcribed_unprocessed_pseudogene	soto	ID_212	chr1:148730484-148829853+	18	30	40	39	0	13	0	0	F	F	F	F	F	F	a
@@ -178,7 +178,7 @@ CHM13_G0005413	OR2T5	protein_coding	compara	C:OR#7	chr1:247933309-247935837+	1	3
 CHM13_G0005418	OR2T29	protein_coding	compara	C:OR#7	chr1:247995581-248001437-	2	4	0	0	0	0	0	0	-	-	-	-	o	-	-
 CHM13_G0005419	OR2T34	protein_coding	compara	C:OR#16	chr1:248012462-248013418-	1	2	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0005424	OR2T35	protein_coding	compara	C:OR#15	chr1:248074945-248083605-	3	4	2	2	2	1	1	1	-	-	a	a	a	-	-
-CHM13_G0005442	TUBB8	protein_coding	compara	C:TUBB	chr10:39849-67105-	5	21	8	8	8	8	8	0	-	a	F	F	F	F	a
+CHM13_G0005442	TUBB8	protein_coding	compara	C:TUBB	chr10:39849-67105-	5	21	8	8	8	8	8	0	-	-	F	F	F	F	a
 CHM13_G0005808	EBLN1	protein_coding	compara	C:EBLN	chr10:22227865-22229075-	1	2	33	33	32	26	26	6	c	c	c	c	c	c	c
 CHM13_G0005936	LYZL1	protein_coding	compara	C:LYZL	chr10:29320725-29350003+	7	5	86	86	75	83	75	0	F	F	F	F	F	F	F
 CHM13_G0005967	LYZL2	protein_coding	compara	C:LYZL	chr10:30642800-30660782-	5	44	101	101	99	101	99	0	F	F	F	F	F	F	a
@@ -198,7 +198,7 @@ CHM13_G0006270	ANXA8	protein_coding	compara	C:ANXA	chr10:48351463-48375459-	14	2
 CHM13_G0006272	FAM25G	protein_coding	compara	C:FAM#4	chr10:48378520-48382994-	4	0	2	0	2	2	2	0	F	F	a	a	a	-	F
 CHM13_G0006274	AGAP9	protein_coding	compara	C:AGAP	chr10:48393155-48414940-	8	4	315	309	293	292	280	13	F	F	F	F	F	F	F
 CHM13_G0006282	SHLD2P3	unprocessed_pseudogene	soto	ID_443	chr10:48581038-48621767+	8	51	188	186	2	187	2	0	F	F	F	F	F	F	F
-CHM13_G0006286	FO681492.1	protein_coding	compara,soto	C:FO	chr10:48641167-48655007-	8	3	8	8	0	1	0	0	-	o	-	a	a	a	a
+CHM13_G0006286	FO681492.1	protein_coding	compara,soto	C:FO	chr10:48641167-48655007-	8	3	8	8	0	1	0	0	-	-	-	a	a	a	a
 CHM13_G0006288	NPY4R2	protein_coding	compara	C:NPY	chr10:48767615-48772396+	3	130	1	1	1	0	0	1	-	-	-	-	-	-	-
 CHM13_G0006290	FAM25C	protein_coding	compara	C:FAM#4	chr10:48844223-48848691-	3	2	0	0	0	0	0	0	-	F	F	F	F	-	-
 CHM13_G0006332	TIMM23B	protein_coding	compara	C:TIMM	chr10:50791691-50824486+	9	28	289	289	249	259	229	20	F	F	F	F	F	F	F
@@ -228,7 +228,7 @@ CHM13_G0007077	CYP2C9	protein_coding	compara	C:CYP#2	chr10:95817787-95869223+	9	
 CHM13_G0007297	RPEL1	protein_coding	compara	C:RPE	chr10:104132202-104134331+	1	34	2	2	1	0	0	1	-	-	o	o	o	o	o
 CHM13_G0007579	FAM24B	protein_coding	compara	C:FAM#7	chr10:123724066-123754629-	4	91	19	19	11	15	11	0	F	F	F	F	F	F	F
 CHM13_G0007581	FAM24A	protein_coding	compara	C:FAM#7	chr10:123785598-123788099+	3	21	14	14	14	14	14	0	F	F	F	F	F	F	F
-CHM13_G0007758	FRG2B	protein_coding	compara	C:FRG	chr10:134575320-134578220-	4	14	1	1	1	0	0	1	o	o	-	o	o	o	o
+CHM13_G0007758	FRG2B	protein_coding	compara	C:FRG	chr10:134575320-134578220-	4	14	1	1	1	0	0	1	-	-	-	o	o	o	o
 CHM13_G0007780	FO538757.1	unprocessed_pseudogene	soto	ID_332	chr11:3742-5220+	4	0	0	0	0	0	0	0	-	-	-	a	a	a	a
 CHM13_G0007781	WASHC1	protein_coding	soto	ID_391	chr11:5924-16459-	10	13	224	222	214	218	214	0	F	F	F	F	F	F	F
 CHM13_G0007788	OR4F4	protein_coding	compara	C:OR#3	chr11:59477-60548+	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
@@ -254,7 +254,7 @@ CHM13_G0008092	HBG2	protein_coding	compara	C:HBG	chr11:5312544-5564947-	4	54	0	0
 CHM13_G0008136	OR52E6	protein_coding	compara	C:OR#18	chr11:5898732-5899756-	2	1	0	0	0	0	0	0	-	-	F	a	a	a	a
 CHM13_G0008137	OR52E8	protein_coding	compara	C:OR#18	chr11:5914594-5915654-	1	1	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0008196	OR10A5	protein_coding	compara	C:OR#19	chr11:6904063-6905116+	1	71	0	0	0	0	0	0	o	o	o	o	o	o	o
-CHM13_G0008197	OR10A2	protein_coding	compara	C:OR#19	chr11:6921468-6933096+	2	182	0	0	0	0	0	0	o	o	o	o	o	o	o
+CHM13_G0008197	OR10A2	protein_coding	compara	C:OR#19	chr11:6921468-6933096+	2	182	0	0	0	0	0	0	-	-	o	o	o	o	o
 CHM13_G0008204	RBMXL2	protein_coding	compara	C:RBMXL#2	chr11:7147733-7149883+	1	95	684	684	628	19	18	610	F	F	a	F	F	F	F
 CHM13_G0008314	CSNK2A3	protein_coding	compara	C:CSNK	chr11:11440863-11442171-	1	4	36	36	36	0	0	36	a	a	a	a	a	a	-
 CHM13_G0008427	MRGPRX3	protein_coding	compara	C:MRGPRX	chr11:18216477-18233979+	3	17	3	3	3	3	3	0	-	-	F	a	a	a	-
@@ -285,7 +285,7 @@ CHM13_G0009084	OR5M1	protein_coding	compara	C:OR#24	chr11:56547217-56552848-	2	0
 CHM13_G0009163	OR1S2	protein_coding	compara	C:OR#25	chr11:58152625-58153604-	1	2	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0009164	OR1S1	protein_coding	compara	C:OR#25	chr11:58162136-58165500+	2	1	0	0	0	0	0	0	-	-	-	-	F	-	-
 CHM13_G0009194	GLYATL1	protein_coding	compara	C:GLYATL	chr11:58854899-58992702+	10	92	2	2	0	1	0	0	o	o	o	a	a	a	a
-CHM13_G0009201	GLYATL1B	protein_coding	compara	C:GLYATL	chr11:59035481-59043960+	5	36	0	0	0	0	0	0	o	o	o	o	o	o	o
+CHM13_G0009201	GLYATL1B	protein_coding	compara	C:GLYATL	chr11:59035481-59043960+	5	36	0	0	0	0	0	0	-	-	o	o	o	o	o
 CHM13_G0009255	MS4A6A	protein_coding	compara	C:MS	chr11:60123298-60135951-	10	0	47	47	0	42	0	0	F	F	F	F	F	a	a
 CHM13_G0009256	MS4A4A	protein_coding	compara	C:MS#2	chr11:60136987-60269232+	13	71	19	19	8	19	8	0	F	F	F	F	F	F	F
 CHM13_G0009257	MS4A4E	protein_coding	compara	C:MS#2	chr11:60151543-60194426-	11	4	0	0	0	0	0	0	-	-	F	F	F	a	a
@@ -377,7 +377,7 @@ CHM13_G0014979	PRR20E	protein_coding	compara	C:PRR	chr13:56384066-56387086+	3	7	
 CHM13_G0015461	BIVM	protein_coding	compara	C:ERCC	chr13:102017295-102059729+	18	15	129	129	0	98	0	0	F	F	F	F	F	F	F
 CHM13_G0015462	ERCC5	protein_coding	compara	C:ERCC	chr13:102064027-102094203+	19	10	1993	1993	435	1971	435	0	F	F	F	F	F	F	F
 CHM13_G0015641	CR381670.1	unprocessed_pseudogene	soto	ID_142	chr14:5759977-5783699-	9	45	8	4	6	8	6	0	F	F	F	F	F	F	-
-CHM13_G0015665	OR11H12	protein_coding	compara,soto	C:OR#9	chr14:13104433-13105517+	1	3	0	0	0	0	0	0	-	a	-	-	-	-	-
+CHM13_G0015665	OR11H12	protein_coding	compara,soto	C:OR#9	chr14:13104433-13105517+	1	3	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0015669	CR383656.5	unprocessed_pseudogene	soto	ID_65	chr14:13134775-13154353+	3	10	0	0	0	0	0	0	-	-	-	o	o	-	-
 CHM13_G0015678	NF1P10	transcribed_unprocessed_pseudogene	soto	ID_403	chr14:13212857-13215996-	5	4	0	0	0	0	0	0	F	F	F	F	F	F	-
 CHM13_G0015682	POTEM	protein_coding	compara	C:POTEB	chr14:13280571-13316879+	14	71	1475	1459	187	1077	187	0	F	F	F	F	F	F	F
@@ -479,7 +479,7 @@ CHM13_G0019702	UBE2Q2P12	unprocessed_pseudogene	soto	ID_481	chr15:82243928-82253
 CHM13_G0019707	GOLGA6L5P	transcribed_unprocessed_pseudogene	soto	ID_88	chr15:82260326-82269230-	9	23	1102	997	391	479	272	119	F	F	F	F	F	F	F
 CHM13_G0019709	UBE2Q2P1	transcribed_unprocessed_pseudogene	soto	ID_78	chr15:82279209-82323633-	12	110	63	63	6	62	6	0	F	F	F	F	F	F	F
 CHM13_G0019734	AC044860.1	transcribed_unprocessed_pseudogene	soto	ID_78	chr15:82932396-82986991-	10	63	2	2	0	0	0	0	F	F	F	F	F	a	a
-CHM13_G0019736	CSPG4P12	transcribed_unprocessed_pseudogene	soto	ID_324	chr15:82943634-82966101+	11	34	31	30	0	10	0	0	o	a	F	F	F	-	-
+CHM13_G0019736	CSPG4P12	transcribed_unprocessed_pseudogene	soto	ID_324	chr15:82943634-82966101+	11	34	31	30	0	10	0	0	o	o	F	F	F	-	-
 CHM13_G0020119	WASH3P	transcribed_unprocessed_pseudogene	soto	ID_391	chr15:99730898-99745839+	14	0	2	0	0	0	0	0	F	F	F	F	F	F	F
 CHM13_G0020120	DDX11L9	transcribed_unprocessed_pseudogene	soto	ID_332	chr15:99745854-99748389-	4	2	3	3	3	0	0	3	-	-	-	c	c	-	-
 CHM13_G0020121	DDX11L16	unprocessed_pseudogene	soto	ID_332	chr16:4787-7013+	4	0	0	0	0	0	0	0	-	-	-	-	-	-	-
@@ -580,7 +580,7 @@ CHM13_G0023988	SLFN12L	protein_coding	compara	C:SLFN#2	chr17:36412240-36435809-	
 CHM13_G0024029	CCL15-CCL14	protein_coding	compara	C:CCL#2	chr17:36931560-36949524-	8	39	2	2	1	1	1	0	a	a	a	a	a	a	a
 CHM13_G0024030	CCL15	protein_coding	compara	C:CCL#2	chr17:36944343-36949456-	5	13	0	0	0	0	0	0	-	-	a	o	o	a	a
 CHM13_G0024033	CCL23	protein_coding	compara	C:CCL#2	chr17:36960961-36965877-	4	9	0	0	0	0	0	0	-	-	-	-	-	-	-
-CHM13_G0024034	CCL18	protein_coding	compara	C:CCL	chr17:37012176-37019935+	3	9	2	2	1	2	1	0	a	a	F	a	a	a	a
+CHM13_G0024034	CCL18	protein_coding	compara	C:CCL	chr17:37012176-37019935+	3	9	2	2	1	2	1	0	-	-	F	a	a	a	a
 CHM13_G0024036	CCL3	protein_coding	compara	C:CCL	chr17:37036142-37038055-	2	31	2	2	2	0	0	2	o	o	o	o	o	o	o
 CHM13_G0024037	CCL4	protein_coding	compara	C:CCL#3	chr17:37051742-37053536+	1	4	2	2	0	1	0	0	a	a	a	a	a	a	a
 CHM13_G0024040	AC243829.7	unprocessed_pseudogene	soto	ID_92	chr17:37109492-37110818+	2	0	0	0	0	0	0	0	-	-	-	-	-	-	-
@@ -808,7 +808,7 @@ CHM13_G0029836	TRAPPC2B	protein_coding	compara	C:TRAPPC	chr19:60460581-60462438+
 CHM13_G0029868	ZNF552	protein_coding	compara	C:ZNF#7	chr19:60900759-60911830-	4	65	23	23	15	17	13	2	F	F	F	F	F	-	-
 CHM13_G0029869	ZNF587B	protein_coding	compara	C:ZNF#7	chr19:60916636-60943143+	5	43	144	144	5	101	4	1	F	F	F	F	F	F	a
 CHM13_G0029873	ZNF587	protein_coding	compara	C:ZNF#7	chr19:60946766-60962031+	4	127	264	264	3	230	3	0	F	F	F	F	F	F	F
-CHM13_G0029876	AC010326.2	protein_coding	compara	C:ZNF#7	chr19:60973672-61013512-	7	42	1	1	0	1	0	0	F	F	F	F	F	a	F
+CHM13_G0029876	AC010326.2	protein_coding	compara	C:ZNF#7	chr19:60973672-61013512-	7	42	1	1	0	1	0	0	a	a	F	F	F	a	F
 CHM13_G0029877	ZNF417	protein_coding	compara	C:ZNF#7	chr19:60997198-61013531-	8	31	168	168	58	136	56	2	F	F	F	F	F	-	F
 CHM13_G0029929	ZNF324B	protein_coding	compara	C:ZNF#29	chr19:61547583-61553798+	6	8	52	52	40	34	32	8	F	F	F	F	F	F	F
 CHM13_G0029930	ZNF324	protein_coding	compara	C:ZNF#29	chr19:61563005-61571403+	4	14	189	189	134	138	134	0	F	F	F	F	F	F	F
@@ -824,8 +824,8 @@ CHM13_G0031434	AC083899.1	unprocessed_pseudogene	soto	ID_63	chr2:87130429-872022
 CHM13_G0031449	ANAPC1P4	transcribed_unprocessed_pseudogene	soto	ID_63	chr2:87712970-87750095+	15	44	20	18	11	20	11	0	c	c	c	c	c	c	c
 CHM13_G0031450	PLGLB2	protein_coding	compara	C:PLGLB	chr2:87760071-87771459+	4	3930	9	8	2	7	1	1	F	F	o	F	F	F	a
 CHM13_G0031451	MSTRG.3150	protein_coding	compara,soto	C:RGPD	chr2:87767941-87837964-	25	95	4761	4602	975	4442	975	0	F	F	F	F	F	F	F
-CHM13_G0031454	ANAPC1P5	unprocessed_pseudogene	soto	ID_63	chr2:87992306-88004460-	5	4	0	0	0	0	0	0	-	o	-	a	a	a	a
-CHM13_G0031527	AC006453.1	unprocessed_pseudogene	soto	ID_22	chr2:89538524-89556925+	9	0	2	0	1	2	1	0	a	F	F	F	F	a	-
+CHM13_G0031454	ANAPC1P5	unprocessed_pseudogene	soto	ID_63	chr2:87992306-88004460-	5	4	0	0	0	0	0	0	-	-	-	a	a	a	a
+CHM13_G0031527	AC006453.1	unprocessed_pseudogene	soto	ID_22	chr2:89538524-89556925+	9	0	2	0	1	2	1	0	a	a	F	F	F	a	-
 CHM13_G0031531	LSP1P5	transcribed_unprocessed_pseudogene	soto	ID_24	chr2:90105024-90147871-	6	13	28	20	8	5	2	6	F	F	F	F	F	F	-
 CHM13_G0031534	AC006453.4	unprocessed_pseudogene	soto	ID_26	chr2:90228193-90245534+	4	5	0	0	0	0	0	0	-	F	-	a	a	-	-
 CHM13_G0031576	LSP1P4	transcribed_unprocessed_pseudogene	soto	ID_24	chr2:91806876-91849698-	9	10	7	4	0	7	0	0	F	F	F	F	F	F	F
@@ -906,11 +906,11 @@ CHM13_G0035629	TEKT4P2	transcribed_unprocessed_pseudogene	soto	ID_175	chr21:5692
 CHM13_G0035643	TPTE	protein_coding	compara	C:TPTE	chr21:10520596-10605189-	24	6	2374	2357	2267	2374	2267	0	F	F	F	F	F	F	F
 CHM13_G0035646	BAGE2	transcribed_unprocessed_pseudogene	soto	ID_22	chr21:10610348-10714100-	18	65	164	164	105	163	105	0	F	F	F	F	F	a	a
 CHM13_G0035650	ANKRD30BP2	transcribed_unprocessed_pseudogene	soto	ID_147	chr21:11382455-11411385+	9	19	91	90	21	82	21	0	F	F	F	F	F	F	F
-CHM13_G0035655	FGF7P2	unprocessed_pseudogene	soto	ID_359	chr21:11693617-11695000+	2	27	0	0	0	0	0	0	a	a	o	o	o	o	o
+CHM13_G0035655	FGF7P2	unprocessed_pseudogene	soto	ID_359	chr21:11693617-11695000+	2	27	0	0	0	0	0	0	-	-	o	o	o	o	o
 CHM13_G0035664	POTED	protein_coding	compara	C:POTEB	chr21:11954166-11985918+	13	9	274	274	235	271	235	0	F	F	F	F	F	F	F
 CHM13_G0035920	KRTAP13-2	protein_coding	compara	C:KRTAP#12	chr21:28737260-28738141-	1	2	0	0	0	0	0	0	a	a	-	a	a	a	a
 CHM13_G0035922	KRTAP13-1	protein_coding	compara	C:KRTAP#12	chr21:28761902-28762693+	1	56	0	0	0	0	0	0	o	o	o	o	o	o	o
-CHM13_G0036321	KRTAP10-1	protein_coding	compara	C:KRTAP#7	chr21:42899371-42900585-	1	2	0	0	0	0	0	0	o	o	-	-	-	-	-
+CHM13_G0036321	KRTAP10-1	protein_coding	compara	C:KRTAP#7	chr21:42899371-42900585-	1	2	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0036323	KRTAP10-3	protein_coding	compara	C:KRTAP#7	chr21:42918193-42919198-	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0036324	KRTAP10-4	protein_coding	compara	C:KRTAP#2	chr21:42934124-42998735+	5	15	0	0	0	0	0	0	-	-	-	a	a	a	a
 CHM13_G0036325	KRTAP10-5	protein_coding	compara	C:KRTAP#7	chr21:42939855-42941004-	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
@@ -923,7 +923,7 @@ CHM13_G0036333	KRTAP12-3	protein_coding	compara	C:KRTAP#8	chr21:43018378-4301878
 CHM13_G0036334	KRTAP12-2	protein_coding	compara	C:KRTAP#8	chr21:43026607-43027345-	1	1	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0036336	KRTAP12-1	protein_coding	compara	C:KRTAP#8	chr21:43041991-43042578-	1	0	0	0	0	0	0	0	-	-	-	-	-	a	a
 CHM13_G0036416	AC134878.2	transcribed_unprocessed_pseudogene	soto	ID_175	chr22:5801019-5862418-	9	21	21	21	0	18	0	0	F	F	F	F	F	F	F
-CHM13_G0036436	OR11H1	protein_coding	compara,soto	C:OR#9	chr22:16102174-16103154+	1	1	0	0	0	0	0	0	-	a	-	-	-	-	-
+CHM13_G0036436	OR11H1	protein_coding	compara,soto	C:OR#9	chr22:16102174-16103154+	1	1	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0036437	AP000534.2	unprocessed_pseudogene	soto	ID_65	chr22:16115447-16152024+	4	10	0	0	0	0	0	0	-	-	o	a	a	a	a
 CHM13_G0036460	NF1P11	unprocessed_pseudogene	soto	ID_403	chr22:16196567-16203867-	8	3	0	0	0	0	0	0	-	a	a	a	a	F	o
 CHM13_G0036464	POTEH	protein_coding	compara	C:POTEB	chr22:16263953-16295528+	12	51	283	280	228	283	228	0	F	F	F	F	F	a	F
@@ -961,11 +961,11 @@ CHM13_G0037602	ATP5MGL	protein_coding	compara	C:ATP	chr22:43120674-43121476-	1	1
 CHM13_G0037812	RABL2B	protein_coding	compara	C:RABL	chr22:51280998-51297160-	11	6	516	516	12	488	12	0	F	F	F	F	F	F	F
 CHM13_G0038084	DAZL	protein_coding	compara	C:DAZ	chr3:16587918-16671483-	14	30	5673	5673	4451	3964	3855	596	F	F	F	F	F	F	F
 CHM13_G0038226	ZNF860	protein_coding	compara	C:ZNF	chr3:31984716-31994689+	3	8	55	55	48	7	7	41	F	F	F	F	F	-	-
-CHM13_G0039057	EBLN2	protein_coding	compara	C:EBLN	chr3:73103153-73104831+	1	2	264	264	263	91	91	172	c	c	c	c	c	a	a
+CHM13_G0039057	EBLN2	protein_coding	compara	C:EBLN	chr3:73103153-73104831+	1	2	264	264	263	91	91	172	-	-	c	c	c	a	a
 CHM13_G0039100	FRG2C	protein_coding	compara	C:FRG	chr3:75717521-75720411+	4	8	40	40	37	36	33	4	F	F	F	F	F	F	-
 CHM13_G0039198	AC119751.3	unprocessed_pseudogene	soto	ID_141	chr3:95668993-95671638-	3	90	1	1	1	1	1	0	a	a	F	F	F	o	o
 CHM13_G0039206	DHFR2	protein_coding	compara	C:DHFR	chr3:96746286-96761840-	4	929	128	128	65	67	49	16	F	F	F	F	F	F	c
-CHM13_G0039242	OR5H1	protein_coding	compara	C:OR#5	chr3:100834454-100842281+	2	70	5	5	1	0	0	1	a	a	o	a	a	o	o
+CHM13_G0039242	OR5H1	protein_coding	compara	C:OR#5	chr3:100834454-100842281+	2	70	5	5	1	0	0	1	o	o	o	a	a	o	o
 CHM13_G0039243	OR5H14	protein_coding	compara	C:OR#5	chr3:100851212-100860347+	2	98	4	4	0	1	0	0	o	o	o	a	a	o	o
 CHM13_G0039244	OR5H15	protein_coding	compara	C:OR#5	chr3:100870429-100873507+	2	27	1	1	1	0	0	1	o	o	o	-	-	o	-
 CHM13_G0039250	OR5H6	protein_coding	compara	C:OR#5	chr3:100966984-100969088+	2	20	6	6	6	5	5	1	-	-	F	F	F	o	-
@@ -984,7 +984,7 @@ CHM13_G0040889	PPP1R2	protein_coding	compara	C:PPP	chr3:198221391-198250390-	7	2
 CHM13_G0040897	AC233280.19	unprocessed_pseudogene	soto	ID_146	chr3:198342017-198343130+	2	10	0	0	0	0	0	0	-	a	a	a	a	-	-
 CHM13_G0040900	AC124944.2	transcribed_unprocessed_pseudogene	soto	ID_146	chr3:198403553-198444967+	6	650	73	73	21	47	8	13	F	F	F	F	F	F	F
 CHM13_G0041002	FAM157A	transcribed_unprocessed_pseudogene	soto	ID_35	chr3:200883049-200954215+	21	64	186	160	4	164	4	0	F	F	F	F	F	F	a
-CHM13_G0041011	OR4F5	protein_coding	compara	C:OR#3	chr3:201037880-201044322-	3	20	1	0	1	0	0	1	-	o	-	o	o	-	-
+CHM13_G0041011	OR4F5	protein_coding	compara	C:OR#3	chr3:201037880-201044322-	3	20	1	0	1	0	0	1	-	-	-	o	o	-	-
 CHM13_G0041020	WASH8P	unprocessed_pseudogene	soto	ID_391	chr3:201079785-201097278+	11	24	298	297	291	295	291	0	F	F	F	F	F	F	F
 CHM13_G0041023	ZNF595	protein_coding	compara	C:ZNF#11	chr4:52718-87637+	5	12	501	501	388	413	386	2	F	F	F	F	F	F	a
 CHM13_G0041025	ZNF718	protein_coding	compara	C:ZNF#11	chr4:123941-195643+	4	54	117	117	9	72	6	3	F	F	F	F	F	F	F
@@ -1016,13 +1016,13 @@ CHM13_G0042432	ADH1B	protein_coding	compara	C:ADH	chr4:102619785-102667515-	6	71
 CHM13_G0042433	ADH1C	protein_coding	compara	C:ADH	chr4:102651250-102667501-	10	14	56	56	56	56	56	0	F	F	F	F	F	F	-
 CHM13_G0042692	AC110079.1	transcribed_unprocessed_pseudogene	soto	ID_35	chr4:121896773-121939030+	10	19	268	268	142	89	75	67	F	F	F	F	F	a	a
 CHM13_G0042709	GTF2IP12	transcribed_unprocessed_pseudogene	soto	ID_35	chr4:122710629-122759756-	20	89	189	189	3	93	3	0	F	F	F	F	F	F	-
-CHM13_G0042989	GYPE	protein_coding	compara	C:GYPE	chr4:147188085-147222935-	6	72	3	3	2	1	1	1	o	o	o	a	a	o	o
+CHM13_G0042989	GYPE	protein_coding	compara	C:GYPE	chr4:147188085-147222935-	6	72	3	3	2	1	1	1	-	-	o	a	a	o	o
 CHM13_G0042991	GYPB	protein_coding	compara	C:GYPE	chr4:147313527-147336796-	11	128	0	0	0	0	0	0	o	o	o	o	o	o	o
 CHM13_G0042993	GYPA	protein_coding	compara	C:GYPE	chr4:147426704-147458123-	11	79	9	9	3	9	3	0	F	F	F	F	F	F	F
 CHM13_G0043309	GK3P	protein_coding	compara	C:GK	chr4:168623805-168625672-	1	186	902	901	890	3	3	887	F	F	F	F	F	F	F
 CHM13_G0043492	CLDN22	protein_coding	compara	C:CLDN	chr4:186661555-186663732-	1	806	2	2	2	0	0	2	-	-	o	o	o	o	o
 CHM13_G0043493	CLDN24	protein_coding	compara	C:CLDN	chr4:186665220-186665882-	1	7	0	0	0	0	0	0	-	-	o	o	o	o	o
-CHM13_G0043633	FRG2	protein_coding	compara	C:FRG	chr4:193392561-193395464-	4	3	0	0	0	0	0	0	-	o	-	F	F	-	-
+CHM13_G0043633	FRG2	protein_coding	compara	C:FRG	chr4:193392561-193395464-	4	3	0	0	0	0	0	0	-	-	-	F	F	-	-
 CHM13_G0043950	LINC02218	protein_coding	compara	C:TAF	chr5:17383417-17426243+	5	15	0	0	0	0	0	0	-	-	-	a	a	a	a
 CHM13_G0043951	H3Y2	protein_coding	compara	C:H#2	chr5:17430381-17431490-	1	4	1	1	1	0	0	1	o	o	o	-	-	-	-
 CHM13_G0043953	TAF11L2	protein_coding	compara	C:TAF	chr5:17437672-17438268+	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
@@ -1112,7 +1112,7 @@ CHM13_G0049328	RAET1G	protein_coding	compara	C:RAET	chr6:151116222-151122465-	5	
 CHM13_G0049330	ULBP2	protein_coding	compara	C:RAET	chr6:151141356-151148578+	5	1	23	23	22	22	22	0	F	F	F	F	F	F	-
 CHM13_G0049332	ULBP1	protein_coding	compara	C:RAET	chr6:151163286-151173058+	5	1	89	89	79	56	55	24	F	F	F	F	F	F	c
 CHM13_G0049336	RAET1L	protein_coding	compara	C:RAET	chr6:151217707-151224927-	5	0	0	0	0	0	0	0	-	-	-	-	-	-	-
-CHM13_G0049524	PLG	protein_coding	compara	C:PLGLB	chr6:162049955-162101977+	19	22	3	3	0	3	0	0	a	a	F	o	o	-	-
+CHM13_G0049524	PLG	protein_coding	compara	C:PLGLB	chr6:162049955-162101977+	19	22	3	3	0	3	0	0	-	-	F	o	o	-	-
 CHM13_G0049593	RAMACL	protein_coding	compara	C:RAMACL	chr6:167963677-167965667-	1	1	31	29	29	0	0	29	F	F	c	F	F	a	a
 CHM13_G0049829	OCM	protein_coding	compara	C:OCM	chr7:5997578-6004117+	5	6	1	1	1	1	1	0	-	-	F	F	F	-	-
 CHM13_G0049830	CCZ1	protein_coding	compara	C:CCZ	chr7:6016477-6044303+	12	877	539	444	0	528	0	0	F	F	F	F	F	F	F
@@ -1125,7 +1125,7 @@ CHM13_G0050565	CDC14C	protein_coding	compara	C:CDC	chr7:49080637-49088324+	3	5	1
 CHM13_G0050751	ZNF716	protein_coding	compara	C:ZNF#2	chr7:57693689-57717068+	4	67	36	36	0	26	0	0	F	F	F	F	F	F	F
 CHM13_G0050834	ZNF722P	protein_coding	compara	C:ZNF#2	chr7:65206750-65224018+	4	23	72	72	69	72	69	0	F	F	F	F	F	F	-
 CHM13_G0050838	ZNF727	protein_coding	compara	C:ZNF#30	chr7:65253324-65293248+	4	19	490	490	10	180	6	4	F	F	F	F	F	F	F
-CHM13_G0050855	ZNF735	protein_coding	compara	C:ZNF#2	chr7:65414978-65428400+	4	23	0	0	0	0	0	0	o	o	o	o	o	-	-
+CHM13_G0050855	ZNF735	protein_coding	compara	C:ZNF#2	chr7:65414978-65428400+	4	23	0	0	0	0	0	0	-	-	o	o	o	-	-
 CHM13_G0050856	ZNF679	protein_coding	compara	C:ZNF#2	chr7:65436365-65474813+	5	28	31	31	31	31	31	0	o	o	F	F	F	F	o
 CHM13_G0050858	ZNF736	protein_coding	compara	C:ZNF#30	chr7:65515303-65564509+	7	72	654	654	12	124	3	9	F	F	F	F	F	F	a
 CHM13_G0050866	ZNF680	protein_coding	compara	C:ZNF#4	chr7:65727397-65770591-	6	50	336	336	78	154	78	0	F	F	F	F	F	F	-
@@ -1261,7 +1261,7 @@ CHM13_G0055470	IFNA14	protein_coding	compara	C:IFNA	chr9:21252853-21253856-	1	4	
 CHM13_G0055472	IFNA5	protein_coding	compara	C:IFNA	chr9:21318494-21319480-	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0055475	IFNA6	protein_coding	compara	C:IFNA	chr9:21364003-21365546-	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0055476	IFNA13	protein_coding	compara	C:IFNA	chr9:21381601-21383139-	1	1	3	3	3	0	0	3	-	-	-	F	F	-	-
-CHM13_G0055477	IFNA2	protein_coding	compara	C:IFNA	chr9:21398432-21399575-	1	0	3	3	3	0	0	3	a	a	-	-	-	-	-
+CHM13_G0055477	IFNA2	protein_coding	compara	C:IFNA	chr9:21398432-21399575-	1	0	3	3	3	0	0	3	-	-	-	-	-	-	-
 CHM13_G0055481	IFNA8	protein_coding	compara	C:IFNA	chr9:21423291-21424355+	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
 CHM13_G0055484	IFNA1	protein_coding	compara	C:IFNA	chr9:21454606-21455483+	1	12	0	0	0	0	0	0	-	-	-	a	a	-	-
 CHM13_G0055594	TAF1L	protein_coding	compara	C:TAF#2	chr9:32645649-32651864-	1	12	112	112	40	6	0	40	F	F	c	F	F	F	a
@@ -1552,7 +1552,7 @@ LOFF_G0001315	TBC1D3B	protein_coding	compara,hand	C:TBC	chr17:37427057-37438007-
 LOFF_G0001358	TUBB8B	protein_coding	compara	C:TUBB	chr18:39192-41359-	5	13	5	0	5	5	5	0	-	F	F	-	F	-	-
 LOFF_G0001362	TUBB8B	protein_coding	compara	C:TUBB	chr18:93208-95375-	5	13	14	0	13	13	12	1	F	F	o	F	F	-	-
 LOFF_G0001366	TUBB8B	protein_coding	compara	C:TUBB	chr18:147254-149421-	5	3	10	0	10	6	6	4	-	F	F	F	F	-	-
-LOFF_G0001394	OR4F17	protein_coding	compara	C:OR#3	chr19:58109-68418+	4	39	0	0	0	0	0	0	o	o	o	o	o	-	-
+LOFF_G0001394	OR4F17	protein_coding	compara	C:OR#3	chr19:58109-68418+	4	39	0	0	0	0	0	0	-	-	o	o	o	-	-
 LOFF_G0001426	KIR2DL3	protein_coding	compara	C:KIR	chr19:57847620-57862148+	8	1	2	2	2	2	2	0	-	-	-	-	-	-	-
 LOFF_G0001527	LIMS3	protein_coding	compara	C:LIMS	chr2:110360072-110386499+	11	17	10	8	5	7	5	0	F	F	F	F	F	F	F
 LOFF_G0001824	FRG2C	protein_coding	compara	C:FRG	chr22:9320944-9323834-	4	0	1	1	1	1	1	0	-	-	-	-	-	-	-
@@ -1620,9 +1620,9 @@ LOFF_G0002180	TAF11L7	protein_coding	compara	C:TAF	chr5:17523054-17523650+	1	1	0
 LOFF_G0002182	TAF11L8	protein_coding	compara	C:TAF	chr5:17529922-17530518+	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
 LOFF_G0002183	TAF11L9	protein_coding	compara	C:TAF	chr5:17533356-17533952+	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
 LOFF_G0002184	TAF11L10	protein_coding	compara	C:TAF	chr5:17536790-17537386+	1	0	0	0	0	0	0	0	-	a	-	-	-	-	-
-LOFF_G0002186	TAF11L5	protein_coding	compara	C:TAF	chr5:17543658-17544254+	1	0	0	0	0	0	0	0	-	a	-	-	-	-	-
-LOFF_G0002187	TAF11L5	protein_coding	compara	C:TAF	chr5:17547092-17547688+	1	0	0	0	0	0	0	0	-	a	-	-	-	-	-
-LOFF_G0002188	TAF11L5	protein_coding	compara	C:TAF	chr5:17550526-17551122+	1	0	0	0	0	0	0	0	-	a	-	-	-	-	-
+LOFF_G0002186	TAF11L5	protein_coding	compara	C:TAF	chr5:17543658-17544254+	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
+LOFF_G0002187	TAF11L5	protein_coding	compara	C:TAF	chr5:17547092-17547688+	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
+LOFF_G0002188	TAF11L5	protein_coding	compara	C:TAF	chr5:17550526-17551122+	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
 LOFF_G0002189	TAF11L5	protein_coding	compara	C:TAF	chr5:17553960-17554556+	1	0	0	0	0	0	0	0	-	-	-	-	-	-	-
 LOFF_G0002190	TAF11L5	protein_coding	compara	C:TAF	chr5:17557394-17557990+	1	1	0	0	0	0	0	0	-	a	-	-	-	-	-
 LOFF_G0002191	TAF11L5	protein_coding	compara	C:TAF	chr5:17560828-17561424+	1	1	0	0	0	0	0	0	-	a	-	-	-	-	-
@@ -1711,7 +1711,7 @@ LOFF_G1000086	TSPY3	protein_coding	compara,hand	C:TSPY	chrY:9775606-9778409+	4	0
 LOFF_G1000088	TSPY3	protein_coding	compara,hand	C:TSPY	chrY:9795914-9798716+	4	0	6	6	3	6	3	0	-	F	F	F	F	-	-
 LOFF_G1000090	TSPY3	protein_coding	compara,hand	C:TSPY	chrY:9816242-9819044+	4	0	8	2	8	7	7	1	F	F	F	F	F	F	-
 LOFF_G1000093	TSPY9P	protein_coding	compara	C:TSPY	chrY:9836599-9839177+	6	0	6	1	5	6	5	0	F	F	F	-	F	F	-
-LOFF_G1000109	PRY	protein_coding	hand	H:PRY	chrY:22907275-22931519-	6	1	5	1	5	5	5	0	-	a	-	a	F	-	-
+LOFF_G1000109	PRY	protein_coding	hand	H:PRY	chrY:22907275-22931519-	6	1	5	1	5	5	5	0	-	-	-	a	F	-	-
 LOFF_G1000113	RBMY1F	protein_coding	compara,hand	C:RBMY	chrY:23239069-23253511+	12	0	91	29	90	90	90	0	F	F	F	F	F	F	-
 LOFF_G1000121	BPY2B	protein_coding	compara,hand	C:BPY	chrY:24223343-24254990-	11	0	6	0	6	6	6	0	-	F	F	F	F	-	-
 LOFF_G1000125	CDY1	protein_coding	compara,hand	C:CDY	chrY:24814591-24817331+	2	0	25	1	24	4	3	21	F	F	F	F	F	-	-

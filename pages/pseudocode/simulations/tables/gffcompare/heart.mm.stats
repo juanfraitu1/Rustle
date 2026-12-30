@@ -3,10 +3,10 @@
 #
 
 #= Summary for dataset: Rustle_def.gtf 
-#     Query mRNAs :   22800 in   11783 loci  (22092 multi-exon transcripts)
-#            (5142 multi-transcript loci, ~1.9 transcripts per locus)
+#     Query mRNAs :   22790 in   11791 loci  (22083 multi-exon transcripts)
+#            (5145 multi-transcript loci, ~1.9 transcripts per locus)
 # Reference mRNAs :  141693 in   53401 loci  (114821 multi-exon)
-# Super-loci w/ reference transcripts:    11118
+# Super-loci w/ reference transcripts:    11123
 #-----------------| Sensitivity | Precision  |
         Base level:    25.0     |    93.3    |
         Exon level:    30.9     |    92.6    |
@@ -19,12 +19,12 @@ Intron chain level:    11.5     |    59.7    |
        Matching transcripts:   13434
               Matching loci:   10085
 
-          Missed exons:  236306/446094	( 53.0%)
-           Novel exons:    2239/138289	(  1.6%)
+          Missed exons:  236307/446094	( 53.0%)
+           Novel exons:    2239/138271	(  1.6%)
         Missed introns:  142096/284605	( 49.9%)
-         Novel introns:     692/116012	(  0.6%)
-           Missed loci:   42207/53401	( 79.0%)
-            Novel loci:     413/11783	(  3.5%)
+         Novel introns:     692/116005	(  0.6%)
+           Missed loci:   42208/53401	( 79.0%)
+            Novel loci:     413/11791	(  3.5%)
 
 #= Summary for dataset: StringTie.gtf 
 #     Query mRNAs :   22883 in   12232 loci  (22478 multi-exon transcripts)
@@ -100,4 +100,4 @@ Intron chain level:    10.0     |    65.0    |
 
  Total union super-loci across all input datasets: 19023 
   (8745 multi-transcript, ~3.7 transcripts per locus)
-71108 out of 71108 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)
+71107 out of 71107 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)

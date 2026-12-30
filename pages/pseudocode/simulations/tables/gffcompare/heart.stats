@@ -3,15 +3,15 @@
 #
 
 #= Summary for dataset: rustle.gtf 
-#     Query mRNAs :   22776 in   11778 loci  (22069 multi-exon transcripts)
-#            (5139 multi-transcript loci, ~1.9 transcripts per locus)
+#     Query mRNAs :   22766 in   11786 loci  (22060 multi-exon transcripts)
+#            (5142 multi-transcript loci, ~1.9 transcripts per locus)
 # Reference mRNAs :  141693 in   53401 loci  (114821 multi-exon)
-# Super-loci w/ reference transcripts:    11113
+# Super-loci w/ reference transcripts:    11118
 #-----------------| Sensitivity | Precision  |
         Base level:    25.0     |    93.4    |
         Exon level:    30.9     |    92.6    |
       Intron level:    39.0     |    95.6    |
-Intron chain level:    11.5     |    59.7    |
+Intron chain level:    11.5     |    59.8    |
   Transcript level:     9.5     |    59.0    |
        Locus level:    18.9     |    86.6    |
 
@@ -19,12 +19,12 @@ Intron chain level:    11.5     |    59.7    |
        Matching transcripts:   13428
               Matching loci:   10076
 
-          Missed exons:  236226/446094	( 53.0%)
-           Novel exons:    2225/138325	(  1.6%)
+          Missed exons:  236227/446094	( 53.0%)
+           Novel exons:    2225/138307	(  1.6%)
         Missed introns:  142019/284605	( 49.9%)
-         Novel introns:     689/116071	(  0.6%)
-           Missed loci:   42216/53401	( 79.1%)
-            Novel loci:     413/11778	(  3.5%)
+         Novel introns:     689/116064	(  0.6%)
+           Missed loci:   42217/53401	( 79.1%)
+            Novel loci:     413/11786	(  3.5%)
 
 #= Summary for dataset: stringtie.gtf 
 #     Query mRNAs :   22883 in   12232 loci  (22478 multi-exon transcripts)
@@ -100,4 +100,4 @@ Intron chain level:    10.2     |    64.6    |
 
  Total union super-loci across all input datasets: 18837 
   (8427 multi-transcript, ~3.1 transcripts per locus)
-58991 out of 58991 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)
+58990 out of 58990 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)

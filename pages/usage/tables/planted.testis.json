@@ -124,23 +124,23 @@
     }
    },
    "rustle": {
-    "tested_transcripts": 11318,
-    "tested_genes": 3078,
+    "tested_transcripts": 10635,
+    "tested_genes": 2983,
     "switched_tested": 0,
     "tests": {
      "DEXSeq": {
       "found": 0,
-      "false": 22,
+      "false": 18,
       "names": 3,
-      "joined": 3,
-      "calls": 29
+      "joined": 2,
+      "calls": 23
      },
      "DRIMSeq": {
       "found": 0,
-      "false": 9,
+      "false": 3,
       "names": 0,
       "joined": 1,
-      "calls": 14
+      "calls": 5
      },
      "edgeR": {
       "found": 0,
@@ -179,8 +179,8 @@
      }
     },
     "usage": {
-     "n": 5758,
-     "mean_error": 0.03168864013732019
+     "n": 5715,
+     "mean_error": 0.031222816159239792
     }
    },
    "stringtie": {
@@ -370,63 +370,63 @@
     }
    },
    "rustle": {
-    "tested_transcripts": 11230,
-    "tested_genes": 3071,
-    "switched_tested": 169,
+    "tested_transcripts": 10591,
+    "tested_genes": 2991,
+    "switched_tested": 167,
     "tests": {
      "DEXSeq": {
-      "found": 140,
+      "found": 138,
       "false": 46,
-      "names": 6,
-      "joined": 2,
-      "calls": 338
+      "names": 5,
+      "joined": 1,
+      "calls": 334
      },
      "DRIMSeq": {
-      "found": 134,
-      "false": 36,
+      "found": 132,
+      "false": 31,
       "names": 5,
-      "joined": 2,
-      "calls": 311
+      "joined": 1,
+      "calls": 297
      },
      "edgeR": {
-      "found": 90,
-      "false": 14,
+      "found": 92,
+      "false": 12,
       "names": 1,
       "joined": 0,
-      "calls": 144
+      "calls": 142
      },
      "satuRn": {
-      "found": 111,
+      "found": 113,
       "false": 4,
       "names": 2,
       "joined": 0,
-      "calls": 210
+      "calls": 219
      },
      "satuRn, plain FDR": {
       "found": 123,
-      "false": 10,
+      "false": 9,
       "names": 2,
       "joined": 0,
-      "calls": 240
+      "calls": 243
      },
      "rustle usage": {
-      "found": 111,
+      "found": 113,
       "false": 4,
       "names": 2,
       "joined": 0,
-      "calls": 210
+      "calls": 219
      },
      "rustle usage, plain FDR": {
       "found": 123,
-      "false": 10,
+      "false": 9,
       "names": 2,
       "joined": 0,
-      "calls": 240
+      "calls": 243
      }
     },
     "usage": {
-     "n": 5684,
-     "mean_error": 0.0344860465569409
+     "n": 5641,
+     "mean_error": 0.0344752645762725
     }
    },
    "stringtie": {
@@ -616,63 +616,63 @@
     }
    },
    "rustle": {
-    "tested_transcripts": 11281,
-    "tested_genes": 3098,
-    "switched_tested": 532,
+    "tested_transcripts": 10613,
+    "tested_genes": 2999,
+    "switched_tested": 524,
     "tests": {
      "DEXSeq": {
-      "found": 461,
-      "false": 67,
+      "found": 455,
+      "false": 61,
       "names": 8,
       "joined": 4,
-      "calls": 999
+      "calls": 975
      },
      "DRIMSeq": {
-      "found": 452,
-      "false": 57,
-      "names": 7,
-      "joined": 6,
-      "calls": 969
+      "found": 440,
+      "false": 47,
+      "names": 8,
+      "joined": 5,
+      "calls": 937
      },
      "edgeR": {
-      "found": 338,
-      "false": 24,
+      "found": 335,
+      "false": 21,
       "names": 3,
       "joined": 2,
-      "calls": 498
+      "calls": 495
      },
      "satuRn": {
-      "found": 418,
-      "false": 14,
-      "names": 5,
+      "found": 415,
+      "false": 13,
+      "names": 4,
       "joined": 2,
-      "calls": 794
+      "calls": 799
      },
      "satuRn, plain FDR": {
-      "found": 435,
-      "false": 30,
-      "names": 6,
+      "found": 436,
+      "false": 29,
+      "names": 5,
       "joined": 5,
-      "calls": 872
+      "calls": 881
      },
      "rustle usage": {
-      "found": 418,
-      "false": 14,
-      "names": 5,
+      "found": 415,
+      "false": 13,
+      "names": 4,
       "joined": 2,
-      "calls": 794
+      "calls": 799
      },
      "rustle usage, plain FDR": {
-      "found": 435,
-      "false": 30,
-      "names": 6,
+      "found": 436,
+      "false": 29,
+      "names": 5,
       "joined": 5,
-      "calls": 872
+      "calls": 881
      }
     },
     "usage": {
-     "n": 5722,
-     "mean_error": 0.041793282423052865
+     "n": 5672,
+     "mean_error": 0.04143725827127319
     }
    },
    "stringtie": {

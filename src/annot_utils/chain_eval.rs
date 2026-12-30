@@ -728,8 +728,8 @@ fn codes(dir: &str, file: impl Fn(&str) -> String, code: &str, exons: &str, titl
 // ---------- the rules page ----------
 
 /// One decision off (or on) per arm, as in rules/jobs/arms.sbatch.
-const OFF: [&str; 34] = [
-    "floor1", "dup0", "gate_off", "snap_off", "jratio0", "frac0", "share0", "ism0", "ret0", "tss_off", "trunc5_off", "sub_off", "cs_off", "ext_on", "frac_resc0", "mis0", "cont0",
+const OFF: [&str; 37] = [
+    "floor1", "dup0", "gate_off", "snap_off", "jratio0", "frac0", "share0", "ism0", "ret0", "tss_off", "trunc5_off", "sub_off", "cs_off", "ext_on", "frac_resc0", "mis0", "cont0", "sep0", "prim0", "unsp0",
     "end_resc0", "oneread0", "fam0", "longi0", "endx0", "frac2", "own0", "own3", "overlap0", "primed_end0",
     "mfloor0", "primed0", "clust0", "nested0", "len0", "strand0", "sx0",
 ];

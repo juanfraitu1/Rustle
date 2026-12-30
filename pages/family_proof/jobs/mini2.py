@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mini.py : small genomes with a known answer for the family step (row 2662, F1). Writes {S,P,R,N}.fa / .gtf and pairs.tsv."""
 import collections, csv, os, random, re, sys, bisect, gzip
-W='/anvme/workspace/v138da13-rustle'; H=os.path.expanduser('~'); RUN=f'{W}/pages_runs_2026-12-29b/rest/fam/a1/base/x'; FA=f'{W}/home_moved/data/chm13/chm13v2.0.fa'
+W='/anvme/workspace/v138da13-rustle'; H=os.path.expanduser('~'); RUN=f'{W}/pages_runs_2026-12-29c/rest/fam/a1/base/x'; FA=f'{W}/home_moved/data/chm13/chm13v2.0.fa'
 PAD=1000; rng=random.Random(26622)
 fai={l.split('\t')[0]:list(map(int,l.split('\t')[1:5])) for l in open(FA+'.fai')}; fh=open(FA,'rb')
 def seq(c,a,b):

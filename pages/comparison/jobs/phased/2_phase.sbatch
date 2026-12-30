@@ -1,8 +1,8 @@
 #!/bin/bash
-#SBATCH -p singlenode -N1 -n1 -c 72 -t 06:00:00 -J rest_phase -o /anvme/workspace/v138da13-rustle/pages_runs_2026-12-29b/rest/log/%x.%j.out
+#SBATCH -p singlenode -N1 -n1 -c 72 -t 06:00:00 -J rest_phase -o /anvme/workspace/v138da13-rustle/pages_runs_2026-12-29c/rest/log/%x.%j.out
 # phase.sbatch dev|hg|kb|ppy|pab|ppa : haplotypes of one sample at the defaults, the sensitive setting, the higher cap and both (rows 2501, 2332, 2577),
 # judged against the parents' or own haplotype assemblies inside the default run's callable spans.  Reports, truth script and groups as in those rows.
-set -uo pipefail; W=/anvme/workspace/v138da13-rustle; R=$W/pages_runs_2026-12-29b; D=$R/rest; . $W/r1662_edgemiss/env.sh; set -u; for v in $(env | grep -o '^RUSTLE_[A-Z0-9_]*'); do unset $v; done
+set -uo pipefail; W=/anvme/workspace/v138da13-rustle; R=$W/pages_runs_2026-12-29c; D=$R/rest; . $W/r1662_edgemiss/env.sh; set -u; for v in $(env | grep -o '^RUSTLE_[A-Z0-9_]*'); do unset $v; done
 export PATH=$HOME/.pixi/detached-envs/rustle-7434162673922408322/envs/default/bin:$PATH PYTHONDONTWRITEBYTECODE=1; s=$1; B=$R/bin/rustle; F=$W/r2501_phased_fresh_hg03050; Z=$F/frozen/repo/bench/copies_families; G=$W/genomes; CH=$W/home_moved/data/chm13/chm13v2.0.fa
 auto() { cut -f1 $1.fai | grep -v -x -e "$2" -e "$3" -e "$4" | paste -sd,; }; skip=
 case $s in

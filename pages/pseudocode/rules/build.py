@@ -36,6 +36,8 @@ GROUPS = [
   ('Part of a longer one, last check', 'Dropped when the longer isoform has half its reads or more and the ends agree.', 'base', 'sub_off', S, 'sys'),
   ('Short piece of a longer one', 'Under 5 reads, wholly inside a longer isoform, and cut in the middle of its exons: dropped.', 'base', 'cont0', S, 'sys'),
   ('Misaligned intron', 'A one-intron transcript goes when every read of it has a mismatch or gap within 3 bases of the intron.', 'base', 'mis0', S, '???'),
+  ('Join of two loci', 'A transcript crossing from one locus into the next goes when the transcripts on each side have 10 times its reads.', 'base', 'sep0', S, '???'),
+  ('Piece from internal priming', 'Only in libraries where this is common: a piece of a longer isoform goes when it ends at a genomic A stretch or starts inside an exon, unless it has 3 times the longer one’s reads.', 'base', 'prim0', S, '???'),
   ('Rarely spliced intron', 'Dropped when under 5% of the reads across an intron splice it.', 'base', 'share0', S, '???'),
   ('Cut 5′ end', 'Dropped when reads that continue past its start outnumber its own 3.22 to 1.', 'base', 'trunc5_off', S, 'sss'),
   ('Real start', 'A shorter isoform is kept when read starts pile up there.', 'base', 'tss_off', S, 'nnn'),
@@ -46,6 +48,7 @@ GROUPS = [
   ('Internal priming', 'Dropped when 80% of its reads end at a genomic A stretch.', 'base', 'primed0', M, 'ysn'),
   ('Read clusters', 'Three unspliced reads that start and end within 50 bp of each other also make a model.', 'base', 'clust0', M, 'sys'),
   ('Inside a longer cluster', 'A cluster inside a longer one is dropped.', 'base', 'nested0', M, '?y?'),
+  ('No read spans it', 'From 3 kb: dropped when no unspliced read covers half of it.', 'base', 'unsp0', M, '???'),
   ('Minimum 200 bp', 'A shorter cluster is dropped.', 'base', 'len0', M, 'ynn'),
   ('Strand vote', 'The strand is that of most of its reads.', 'base', 'strand0', M, 'sss')]),
  ('Rules that give transcripts back', 'spliced transcripts', [

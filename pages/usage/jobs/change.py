@@ -6,7 +6,7 @@ of the reads and that have 20 or more reads in every library, the one whose amou
 import collections, json, math, multiprocessing as mp, re, statistics, sys
 import score, st
 from score import N, TOOLS, introns, num, rows
-GTF = '/anvme/workspace/v138da13-rustle/pages_runs_2026-12-29b/lrgasp/data/ref/v38.gtf'     # gene names of the cell-line set
+GTF = '/anvme/workspace/v138da13-rustle/pages_runs_2026-12-29c/lrgasp/data/ref/v38.gtf'     # gene names of the cell-line set
 L = ['A1', 'A2', 'A3', 'B1', 'B2', 'B3']; SETS = ['testis', 'cells']; DEALS = ['d10', 'd30']
 diff = lambda u: sum(u[3:]) / 3 - sum(u[:3]) / 3
 def shares(X):         # {gene: {chain: six counts}} -> the same with shares; genes without reads in a library are left out

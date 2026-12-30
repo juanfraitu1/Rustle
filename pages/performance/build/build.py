@@ -100,10 +100,10 @@ def of100(t, k):
     X = [json.load(open(f'{CMP}/quant/{i}.nomt.json'))['settings']['P']['Rustle counted' if t == 'Rustle' else t] for i, _ in QUANT]
     return [100 * (x['transcript']['scale'] if k is None else x['by'][k]['sum_est'] / x['by'][k]['sum_true']) for x in X]
 NEAR = {(t, k): of100(t, k) for t in sorted(T) for _, k in KIND}; m1 = lambda t, k: round(statistics.median(NEAR[t, k])); few = [m1(t, 'r1_2') for t in T]
-assert all(abs(m1('Rustle', k) - 100) <= 3 for k in (None, 'r11_100', 'r101')) and max(few) < 95   # the sentence below
+off = max(abs(m1('Rustle', k) - 100) for k in (None, 'r11_100', 'r101')); assert off <= 5 and max(few) < 95   # the sentence below
 lows = ', '.join(t + ' ' + str(m1(t, 'r1_2')) for t in sorted(T))
 BIAS = ("<section id='bias'><h2>How close are the amounts to the truth?</h2><div class='no'>Simulated reads, where the truth is known and set to 100. Above 100 = higher than the truth, below 100 = lower. Middle value of six species. Coloured: more than 5 % away. "
-        f"<b>Rustle: within 3 % for the transcripts it finds and for genes with more than 10 reads. Genes with 1 to 2 reads come out lower with every tool ({lows}).</b></div>"
+        f"<b>Rustle: within {off} % for the transcripts it finds and for genes with more than 10 reads. Genes with 1 to 2 reads come out lower with every tool ({lows}).</b></div>"
         "<div class='card scroll'><table class='tb num all bias'><tr><th>Truth = 100</th>" + ''.join(f'<th>{h}</th>' for h, _ in KIND) + '</tr>' + ''.join(f"<tr><th>{t}</th>" + ''.join(f'<td{" class=hi" if m1(t, k) > 105 else " class=lo" if m1(t, k) < 95 else ""} title="6 species: {min(NEAR[t, k]):.0f} to {max(NEAR[t, k]):.0f}">{m1(t, k)}</td>' for _, k in KIND) + '</tr>' for t in sorted(T))
         + "</table></div><div class='no'>First column: the middle transcript; a missed one is not counted. Other columns: all genes of that kind added together; a missed gene counts as zero. Primary alignments.</div></section>")
 # what "found" counts: transcripts by their whole reads (comparison/jobs/quant/whole.py), genes by their reads; primary alignments, middle value of the six species

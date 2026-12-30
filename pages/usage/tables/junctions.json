@@ -1,7 +1,7 @@
 {
  "h1de": {
   "tested": 68208,
-  "genes_tested": 4569,
+  "genes_tested": 4571,
   "sites": 59063,
   "matched": 28787,
   "changed": 407,
@@ -1652,7 +1652,7 @@
   },
   "plain FDR": {
    "units": 1116,
-   "genes": 400,
+   "genes": 399,
    "called_matched": 464,
    "both": 202,
    "same": 201,
@@ -1665,7 +1665,7 @@
   },
   "rMATS model": {
    "units": 1005,
-   "genes": 405,
+   "genes": 404,
    "called_matched": 418,
    "both": 175,
    "same": 175,
@@ -1680,7 +1680,7 @@
  "splits": {
   "wtc.1": {
    "tested": 155337,
-   "genes_tested": 10369,
+   "genes_tested": 10373,
    "default": [
     3,
     2
@@ -1696,7 +1696,7 @@
   },
   "wtc.2": {
    "tested": 155337,
-   "genes_tested": 10369,
+   "genes_tested": 10373,
    "default": [
     9,
     4
@@ -1712,7 +1712,7 @@
   },
   "wtc.3": {
    "tested": 155337,
-   "genes_tested": 10369,
+   "genes_tested": 10373,
    "default": [
     0,
     0
@@ -1728,7 +1728,7 @@
   },
   "h1.1": {
    "tested": 47184,
-   "genes_tested": 4567,
+   "genes_tested": 4573,
    "default": [
     0,
     0
@@ -1744,7 +1744,7 @@
   },
   "h1.2": {
    "tested": 47184,
-   "genes_tested": 4567,
+   "genes_tested": 4573,
    "default": [
     0,
     0
@@ -1760,7 +1760,7 @@
   },
   "h1.3": {
    "tested": 47184,
-   "genes_tested": 4567,
+   "genes_tested": 4573,
    "default": [
     0,
     0
@@ -1776,7 +1776,7 @@
   },
   "de.1": {
    "tested": 124266,
-   "genes_tested": 9729,
+   "genes_tested": 9731,
    "default": [
     0,
     0
@@ -1792,7 +1792,7 @@
   },
   "de.2": {
    "tested": 124266,
-   "genes_tested": 9729,
+   "genes_tested": 9731,
    "default": [
     0,
     0
@@ -1808,7 +1808,7 @@
   },
   "de.3": {
    "tested": 124266,
-   "genes_tested": 9729,
+   "genes_tested": 9731,
    "default": [
     0,
     0
