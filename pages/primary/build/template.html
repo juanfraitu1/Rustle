@@ -1,0 +1,181 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>How minimap2 picks the primary</title>
+<meta name="claude:search" content="How minimap2 chooses the primary alignment when a read scores the same at two gene copies, shown on public human testis reads at PRY and PRY2: score and hash of each alignment, a calculator that repeats the hash for any read name or seed, and a comparison with what minimap2 wrote.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101416);--ink:light-dark(#12191c,#e9eef0);--soft:light-dark(#526067,#a3b0b6);--line:light-dark(#d9e0e3,#2b3539);--fill:light-dark(#f0f4f5,#192023);--p0:light-dark(#007f90,#1fa9bc);--p1:light-dark(#c2571a,#e07a3c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);overflow-x:clip}
+section,header{padding:clamp(22px,3vw,40px) max(3vw,16px)}section{border-top:1px solid var(--line)}
+.in{max-width:1400px}h1{margin:0 0 12px}h2{margin:0 0 8px}h3{font-size:16px;margin:0 0 6px}p{max-width:74ch;margin:0 0 12px}.s{color:var(--soft);font-size:14px}
+.a{color:var(--p0);font-weight:650}.b{color:var(--p1);font-weight:650}
+.num{font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:11.5rem 9.5rem minmax(0,1fr) 8.5rem;gap:4px 20px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.hd{color:var(--soft);font-size:14px;padding:4px 0}
+.bar{display:grid;grid-template-columns:3.2rem minmax(0,1fr) 7.6rem;gap:8px;align-items:center;font-size:14px;line-height:20px}
+.bar i{display:block;height:12px;border-radius:0 3px 3px 0}.bar span:last-child{text-align:right}.lo{opacity:.55}.bar.hi span:last-child{font-weight:650}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 48px}
+svg{display:block;width:100%;max-width:560px;overflow:visible}svg text{font-size:13px;fill:var(--ink)}svg .q{fill:var(--soft)}circle{cursor:pointer}
+label{display:grid;gap:4px;font-size:14px;color:var(--soft)}
+input,select{min-height:44px;font-size:16px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+.ctl{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) 7rem auto;gap:12px 16px;align-items:end;max-width:980px;margin:10px 0 18px}
+button{min-height:44px;padding:6px 14px;font-size:15px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+#res{display:grid;grid-template-columns:7.5rem minmax(0,1fr) 9rem;gap:4px 20px;align-items:center;max-width:980px;padding:12px 0;border-block:1px solid var(--line);margin-bottom:22px}
+#cells{display:grid;grid-template-columns:repeat(25,minmax(0,1fr));gap:3px;max-width:980px;margin:8px 0 10px}
+html body #cells button{min-height:0;aspect-ratio:1;padding:0;border:0;border-radius:3px;font-size:12px;color:light-dark(#fff,#101416)}
+#cells .c0,.bar .c0{background:var(--p0)!important}#cells .c1,.bar .c1{background:var(--p1)!important}
+#cells button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
+.chk{display:grid;grid-template-columns:minmax(0,17rem) minmax(0,1fr) 13rem;gap:6px 20px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.t{position:relative;height:18px;background:var(--fill);border-radius:0 3px 3px 0}.t i{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:0 3px 3px 0}.t b{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed light-dark(#e23c6d,#ff6d97)}
+pre{background:var(--fill);padding:12px 14px;border-radius:6px;overflow-x:auto;font-size:13px;line-height:1.55;margin:0 0 14px}
+summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:650}
+table{border-collapse:collapse;font-size:14px;margin:0 0 14px}td,th{padding:6px 18px 6px 0;border-bottom:1px solid var(--line);text-align:left;font-weight:400;overflow-wrap:anywhere}th{color:var(--soft)}
+@media(max-width:860px){.g2{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr) auto}.row>.bars{grid-column:1/-1;grid-row:2}.row>.sc{grid-column:1/-1;grid-row:3;font-size:14px}.row>.sc::before{content:'Score '}.hd{display:none}.ctl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#res{grid-template-columns:minmax(0,1fr) auto}#res .bars{grid-column:1/-1;grid-row:2}.chk{grid-template-columns:minmax(0,1fr)}#cells{grid-template-columns:repeat(20,minmax(0,1fr))}}
+@media(max-width:480px){.bar{grid-template-columns:2.8rem minmax(0,1fr) 6.8rem}#cells{grid-template-columns:repeat(10,minmax(0,1fr))}html body #cells button{aspect-ratio:auto;height:28px}}
+</style></head><body>
+<header><div class="in"><h1>Equal scores: a hash picks the primary</h1>
+<p>Eight real human testis reads. Their 1,337 aligned bases are identical and match <span class="a">PRY</span> and <span class="b">PRY2</span> without a single mismatch, with the same six introns. The score is 1,337 at both copies. minimap2 made PRY the primary for five reads and PRY2 for three: each time the copy with the larger hash.</p>
+<div class="row hd"><span>Read</span><span>Score</span><span>Hash of each alignment (0 to 4,294,967,295)</span><span>Primary in the BAM</span></div>
+<div id="same"></div></div></header>
+
+<section><div class="in"><h2>All spliced reads that fit PRY and PRY2 best</h2>
+<p>One dot is one read, coloured by the primary minimap2 wrote: <span class="a">PRY</span> or <span class="b">PRY2</span>. Click a dot to load the read below.</p>
+<div class="g2"><div><h3 id="h1"></h3><svg id="f1" viewBox="0 0 460 440" role="img" aria-label="Hash at PRY against hash at PRY2 for reads with equal scores: every read below the diagonal has PRY as primary, every read above it PRY2"></svg><p class="s" id="c1"></p></div>
+<div><h3 id="h2"></h3><svg id="f2" viewBox="0 0 460 440" role="img" aria-label="The same plot for reads with unequal scores: the diagonal does not separate the colours"></svg><p class="s" id="c2"></p></div></div></div></section>
+
+<section id="try"><div class="in"><h2>Give a read another name and its primary changes</h2>
+<p>The sequence, the score and the genome stay the same. This page repeats minimap2’s calculation for whatever you type.</p>
+<div class="ctl"><label>Read<select id="rd"></select></label><label>Name of the read<input id="nm" autocomplete="off" spellcheck="false"></label><label>Seed<input id="sd" type="number" min="0" max="2147483647" step="1"></label><button id="rs" type="button">Real name</button></div>
+<div id="res" aria-live="polite"></div>
+<h3>What minimap2 wrote for this read under 100 other names</h3>
+<div id="cells"></div><p class="s" id="cc"></p></div></section>
+
+<section><div class="in"><h2>Predicted first, then run</h2>
+<p>All <span id="nt"></span> reads of the two libraries that touch PRY or PRY2 and have two to four equal best scores. The primary was calculated and saved before the unmodified minimap2 2.30 was started.</p>
+<div id="chk"></div><p class="s" style="margin-top:10px" id="chc"></p>
+<h2 style="margin-top:30px">Reads whose primary changes among 100 names</h2><div id="mv"></div></div></section>
+
+<section id="repeat"><div class="in"><h2>Is the expression of the copies arbitrary too?</h2>
+<p>No. Here only reads that clearly fit one copy better are counted, so the hash plays no part. In a repeat of the experiment, the same copy has more reads in 99 % of the gene families.</p>
+<div id="rp"></div><p class="s" style="margin-top:10px" id="rc"></p></div></section>
+
+<section id="share"><div class="in"><h2>Should tied reads be moved to the copy with more reads?</h2>
+<p>Tested on simulated human reads, where the true amount of every copy is known. Moving the reads gives a larger error than sharing them equally, even when the copies are expressed alike.</p>
+<div class="g2"><div><h3>Reads from the reference genome</h3><svg id="s1" viewBox="0 0 460 350" role="img"></svg></div>
+<div><h3>Reads from another person’s genome</h3><svg id="s2" viewBox="0 0 460 350" role="img"></svg></div></div>
+<p class="s" style="margin-top:12px">Lower is better; a read counted at the wrong copy adds 2. Grey band: real copies that are 98 to 99.5 % identical, in three human cell lines (0.37 to 0.45).</p></div></section>
+
+<section><div class="in">
+<details><summary>How the hash is made, with the numbers of the read chosen above</summary>
+<table id="how"></table>
+<pre>map.c:246   hash  = X31(read name)
+map.c:247   hash ^= Wang(read length) + Wang(seed)          seed = 11 unless --seed is given
+map.c:248   hash  = Wang(hash)                              one number per read
+hit.c:64    h     = hash64((hash64(a.x) + hash64(a.y)) ^ hash)   a = first anchor: place in the genome, place in the read
+hit.c:203   key   = score &lt;&lt; 32 | hash                      score first; the hash counts only when scores are equal
+hit.c:212   sorted by key, largest first                    the first one becomes the primary</pre>
+<p class="s">minimap2 2.30. The hash of an alignment also takes in the number of anchors of its chain (hit.c:65). Nothing in it says which copy the read was transcribed from.</p></details>
+<details><summary>Same copy in a repeat: values and method</summary>
+<table id="rv"></table>
+<p class="s">Public LRGASP libraries, three replicates per cell line, each compared with each. A read counts when its score is at least 10 higher at one copy than anywhere else. Families: annotated genes with at least two exons that are 90 to 99.5 % identical and have at least 20 such reads together in both libraries; one pair of copies per family, mean of 200 random choices.</p>
+<p class="s">Part of the agreement between two active copies may come from the alignment: with equal simulated reads of another person’s genome, 26 % of the pairs came out uneven (outside 1/3 to 2/3); with reads of the reference, 8 %.</p></details>
+<details><summary>Moving tied reads: values and method</summary>
+<table id="sv"></table>
+<p class="s">Reads simulated from T2T-CHM13 (the reference) and from the public genome NA19384, aligned to T2T-CHM13 with minimap2; reads per copy between 10 and 1,000, 30 % of the copies silent.</p>
+<p class="s">Error: the differences between reported and true reads of all copies with tied reads, added up, per 100 true reads. A read counted at the wrong copy is missing at one and extra at the other, so it adds 2. Each value is the mean of 20 draws of the true amounts; 0 = the copies’ amounts are drawn independently, 0.95 = nearly the same amount.</p>
+<p class="s">Shared equally: each of n tied copies gets 1/n of the read; Rustle counts this way. Moved: tied reads are divided in proportion to the reads that fit one copy only, and this is repeated with the new totals until they stop changing (EM). “Once” is the first step alone.</p>
+<p class="s">Real copies: rank correlation of the reads that fit one copy only, public LRGASP libraries (WTC11 0.45, H1 0.37, endoderm 0.42). Copies above 99.5 % identity cannot be measured one by one, so the test runs up to 0.95.</p></details>
+<details><summary>Repeat it</summary>
+<p>The reads are public: SRR22838397, SRR22838398 (man A119c), SRR22838405, SRR22838406 (man A014a), project PRJNA911852, human testis, Y genes captured with probes. The genome is T2T-CHM13 v2.0.</p>
+<pre id="cmd"></pre>
+<p class="s">In column 2 the flags 0 and 16 mark the primary, 256 and 272 the secondary. PRY starts at chrY:22,907,275 and PRY2 at chrY:23,326,036.</p></details>
+<details><summary>Definitions and limits</summary>
+<p>Score: the number minimap2 sorts by, the best-scoring stretch of the alignment (tag ms), recalculated by minimap2 for long reads whose best places are close in score. The first section shows reads whose score is their number of matching bases.</p>
+<p>The hashes were read out of minimap2 2.30 with three added printing lines; that build and the unmodified one gave the same primary for every read. The formula was then written again in Python and in this page and gives the same numbers.</p>
+<p>The scatter plots and the calculator hold the spliced reads whose best two places are PRY and PRY2 only. Most other reads fit the two copies of PRYP3 as well. Several reads can be PCR copies of one molecule; each has its own name and so its own hash.</p></details>
+</div></section>
+<script>{
+const D=/*DATA*/;
+const $=i=>document.getElementById(i),f=n=>Number(n).toLocaleString('en-US'),N=['PRY','PRY2'],K='ab',P=D.pairs,M=(1n<<64n)-1n,TOP=4294967295;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+// minimap2's hash: map.c:246-248, khash.h, hit.c:40-65
+const x31=s=>{let h=0;for(const c of new TextEncoder().encode(s))h=(Math.imul(h,31)+(c<<24>>24))>>>0;return h};
+const wang=k=>{k=(k+~(k<<15))>>>0;k=(k^k>>>10)>>>0;k=(k+(k<<3))>>>0;k=(k^k>>>6)>>>0;k=(k+~(k<<11))>>>0;return(k^k>>>16)>>>0};
+const h64=k=>{k=(~k+(k<<21n))&M;k^=k>>24n;k=(k+(k<<3n)+(k<<8n))&M;k^=k>>14n;k=(k+(k<<2n)+(k<<4n))&M;k^=k>>28n;return(k+(k<<31n))&M};
+const rnum=(name,len,seed)=>wang((x31(name)^(wang(len)+wang(seed>>>0)))>>>0);
+const hash=(h,r)=>(Number(h64(((h64(BigInt(h[3]))+h64(BigInt(h[4])))&M)^BigInt(r))&0xffffffffn)^h[5])>>>0;
+const calc=(o,name,seed)=>{const r=rnum(name,o[1],seed),v=o[7].map(h=>hash(h,r)),s=o[7].map(h=>h[1]);return{r,v,s,w:s[0]!==s[1]?+(s[1]>s[0]):+(v[1]>v[0])}};
+const bars=(v,w)=>'<div class="bars num">'+v.map((x,i)=>`<div class="bar ${i===w?'hi':'lo'}"><span class="${K[i]}">${N[i]}</span><i class="c${i}" style="width:${x/TOP*100}%"></i><span>${f(x)}</span></div>`).join('')+'</div>';
+
+// 1. same bases, eight names
+const same=P.filter(o=>o[6]);
+$('same').innerHTML=same.map(o=>`<div class="row"><span class="num">${esc(o[0])}</span><span class="num sc">${f(o[7][0][1])} = ${f(o[7][1][1])}</span>${bars(o[7].map(h=>h[2]),+o[2])}<span class="${K[o[2]]}">${N[o[2]]}</span></div>`).join('');
+
+// 2. scatter
+const eq=P.filter(o=>o[7][0][1]===o[7][1][1]),ne=P.filter(o=>o[7][0][1]!==o[7][1][1]);
+const X=v=>52+v/TOP*390,Y=v=>396-v/TOP*380;
+const plot=(id,R,lab)=>{$(id).innerHTML=`<path d="M52 16V396H442" fill="none" stroke="var(--line)"/><path d="M52 396L442 16" stroke="var(--soft)" stroke-dasharray="5 5"/>`+
+ [1,2,3,4].map(b=>`<text class="q" x="${X(b*1e9)}" y="414" text-anchor="middle">${b}</text><text class="q" x="44" y="${Y(b*1e9)+4}" text-anchor="end">${b}</text>`).join('')+
+ `<text x="247" y="434" text-anchor="middle">Hash at PRY (billions)</text><text transform="translate(16 206) rotate(-90)" text-anchor="middle">Hash at PRY2 (billions)</text>`+
+ R.map(o=>`<circle data-i="${P.indexOf(o)}" cx="${X(o[7][0][2])}" cy="${Y(o[7][1][2])}" r="3.6" fill="var(--p${o[2]})" fill-opacity=".8"><title>${esc(o[0])}: score ${f(o[7][0][1])} at PRY, ${f(o[7][1][1])} at PRY2; primary ${N[o[2]]}</title></circle>`).join('')+lab;
+ $(id).onclick=e=>{const i=e.target.dataset?.i;if(i!=null){pick(+i);$('try').scrollIntoView()}}};
+const tag=(x,y,t,c)=>`<text x="${x}" y="${y}" text-anchor="middle" style="font-size:15px;font-weight:650;fill:var(--p${c});paint-order:stroke;stroke:var(--bg);stroke-width:10px">${t}</text>`;
+plot('f1',eq,tag(330,330,'PRY has the larger hash',0)+tag(165,70,'PRY2 has the larger hash',1));plot('f2',ne,'');
+const big=R=>R.filter(o=>+(o[7][1][2]>o[7][0][2])===+o[2]).length,hi=ne.filter(o=>+(o[7][1][1]>o[7][0][1])===+o[2]).length;
+$('h1').textContent=`Equal scores, ${f(eq.length)} reads`;$('h2').textContent=`Different scores, ${f(ne.length)} reads`;
+$('c1').textContent=`The primary is the copy with the larger hash in ${f(big(eq))} of ${f(eq.length)} reads.`;
+$('c2').textContent=`The primary is the copy with the higher score in ${f(hi)} of ${f(ne.length)} reads. It has the larger hash in ${f(big(ne))}: the hash is not used.`;
+
+// 3. calculator
+const opt=o=>`<option value="${P.indexOf(o)}">${esc(o[0])}</option>`;
+$('rd').innerHTML=`<optgroup label="The eight reads above">${same.map(opt).join('')}</optgroup><optgroup label="Equal scores">${eq.filter(o=>!o[6]).map(opt).join('')}</optgroup><optgroup label="Different scores">${ne.map(opt).join('')}</optgroup>`;
+let cur;
+const nameOf=(o,j)=>`read${String(o[5]).padStart(4,'0')}_${String(j).padStart(2,'0')}`;
+const seedOf=()=>{const s=Math.floor(Number($('sd').value));return $('sd').value!==''&&s>=0&&s<=2147483647?s:11};
+const show=()=>{const o=P[cur],name=$('nm').value,seed=seedOf(),c=calc(o,name,seed),tie=c.s[0]===c.s[1];
+ $('res').innerHTML=`<span class="num">Score<br>${f(c.s[0])} ${tie?'=':c.s[0]>c.s[1]?'&gt;':'&lt;'} ${f(c.s[1])}</span>${bars(c.v,c.w)}<span>Primary<br><span class="${K[c.w]}" style="font-size:22px">${N[c.w]}</span></span>`;
+ document.querySelectorAll('#cells button').forEach((b,j)=>b.setAttribute('aria-pressed',seed===11&&name===nameOf(o,j)));
+ const n=o[7].map(h=>h[0]);
+ $('how').innerHTML=[['Name',esc(name)],['X31 of the name',f(x31(name))],['Length',f(o[1])],['Seed',seed],['Number of the read',f(c.r)],['PRY: alignment starts at, anchors, hash',`chrY:${f(n[0])}, ${o[7][0][5]}, ${f(c.v[0])}`],['PRY2: alignment starts at, anchors, hash',`chrY:${f(n[1])}, ${o[7][1][5]}, ${f(c.v[1])}`]].map(r=>`<tr><th>${r[0]}</th><td class="num">${r[1]}</td></tr>`).join('')};
+const pick=i=>{cur=i;const o=P[i];$('rd').value=i;$('nm').value=o[0];$('sd').value=11;
+ const got=[...o[3]],ok=got.filter((w,j)=>calc(o,nameOf(o,j),11).w===+w).length,oks=[...o[4]].filter((w,j)=>calc(o,o[0],j+1).w===+w).length,a=got.filter(w=>w==='0').length;
+ $('cells').innerHTML=got.map((w,j)=>`<button type="button" class="c${w}" data-j="${j}" title="${nameOf(o,j)}: ${N[w]}" aria-label="${nameOf(o,j)}, primary ${N[w]}">${+w+1}</button>`).join('');
+ $('cc').innerHTML=`<span class="a">1 = PRY</span>, ${a} names. <span class="b">2 = PRY2</span>, ${100-a} names. The calculation on this page agrees with minimap2 for ${ok} of 100 names and for ${oks} of 20 seeds. Click a square to load its name.`;show()};
+$('rd').onchange=e=>pick(+e.target.value);$('nm').oninput=$('sd').oninput=show;$('rs').onclick=()=>{$('nm').value=P[cur][0];$('sd').value=11;show()};
+$('cells').onclick=e=>{const j=e.target.dataset.j;if(j!=null){$('nm').value=nameOf(P[cur],j);$('sd').value=11;show()}};
+pick(P.indexOf(same[0]));
+
+// 4. totals
+const C=D.counts,chance=Object.entries(D.ties).reduce((s,[k,n])=>s+(k>1?n/k:0),0)/D.tied*100;
+$('nt').textContent=f(D.tied);
+const line=(t,a,b,m)=>`<div class="chk"><span>${t}</span><div class="t"><i style="width:${a/b*100}%"></i>${m?`<b style="left:${m}%"></b>`:''}</div><span class="num">${f(a)} of ${f(b)}</span></div>`;
+$('chk').innerHTML=line('Real names',...C.default_tied,chance)+line('Seeds 1 to 20 (default 11)',...C.seed_tied,chance)+line('100 other names',...C.rename_tied,chance);
+$('chc').textContent=`Primaries predicted correctly. Dashed line: ${chance.toFixed(0)} %, what picking one of the equal places at random would reach.`;
+const S=C.default_single[1];
+$('mv').innerHTML=line('Equal scores',D.moved.name_tied,D.tied)+line('Equal scores, names ignored (--no-hash-name)',D.moved.noname_tied,D.tied)+line('One best score',D.moved.name_single,S);
+$('cmd').textContent=`# reads, for example the eight above
+zcat SRR22838397_subreads.fastq.gz | grep -A3 -E "^@(${same.map(o=>o[0]).join('|')}) " | grep -v "^--$" > eight.fq
+minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.8 -G 400k --secondary=yes chm13v2.0.fa eight.fq | grep -v "^@" | cut -f1-5
+# change the names, nothing else
+sed "s/^@SRR22838397\\./@x/" eight.fq > renamed.fq
+# or leave the names and add --seed 7, or --no-hash-name`;
+// 5. same leading copy in a repeat; chance 50 %
+const RP=Object.entries(/*REPEAT*/),pc=x=>(x*100).toFixed(0),mid=v=>v.map(x=>x[1]).sort((a,b)=>a-b)[1],lo=v=>Math.min(...v),up=v=>Math.max(...v);
+$('rp').innerHTML=RP.map(([t,{all:v}])=>`<div class="chk"><span>${t}</span><div class="t"><i style="width:${mid(v)*100}%"></i><b style="left:50%"></b></div><span class="num">${pc(mid(v))} % of ${lo(v.map(x=>x[0]))} to ${up(v.map(x=>x[0]))} families</span></div>`).join('');
+const bo=RP.flatMap(x=>x[1].both).filter(x=>x[0]>=10);
+$('rc').textContent=`Families in which the same copy leads in two replicates. Dashed line: 50 %, what chance would reach. In most families one copy is nearly silent. Where both copies have at least 10 reads (${lo(bo.map(x=>x[0]))} to ${up(bo.map(x=>x[0]))} families), the same copy leads in ${pc(lo(bo.map(x=>x[1])))} to ${pc(up(bo.map(x=>x[1])))} %.`;
+$('rv').innerHTML='<tr><th>Cell line</th><th>Replicates</th><th>Families</th><th>Same copy leads</th><th>Both copies with 10 reads or more</th></tr>'+RP.flatMap(([t,o])=>o.all.map((x,i)=>`<tr class="num"><td>${t}</td><td>${['1, 2','1, 3','2, 3'][i]}</td><td>${x[0]}</td><td>${(x[1]*100).toFixed(1)} %</td><td>${o.both[i][0]<10?'too few ('+o.both[i][0]+')':pc(o.both[i][1])+' % of '+o.both[i][0]}</td></tr>`)).join('');
+
+// 6. tied reads shared equally or moved
+const SH=/*SHARE*/,sx=v=>52+v*360,sy=v=>286-v*2.6,CO=['var(--rustle)','light-dark(#e23c6d,#e8508a)'],SN=['Shared equally','Moved'];
+const share=(id,R,where)=>{const V=[1,3].map(k=>R.map(r=>[r[0],r[k]*100])),n=R.length-1;
+ $(id).setAttribute('aria-label',`${where}. Error per 100 reads, shared equally against moved: `+R.map(r=>`at ${r[0]}, ${(r[1]*100).toFixed(0)} against ${(r[3]*100).toFixed(0)}`).join('; '));
+ $(id).innerHTML=`<rect x="${sx(.37)}" y="${sy(100)}" width="${sx(.45)-sx(.37)}" height="260" fill="var(--line)"/><text class="q" x="${sx(.45)+6}" y="${sy(4)}">real copies</text>`+
+ [0,25,50,75,100].map(b=>`<path d="M52 ${sy(b)}H412" stroke="var(--line)"/><text class="q" x="44" y="${sy(b)+4}" text-anchor="end">${b}</text>`).join('')+
+ R.map(r=>`<text class="q" x="${sx(r[0])}" y="304" text-anchor="middle">${r[0]}</text>`).join('')+
+ `<text x="232" y="326" text-anchor="middle">How alike the copies are expressed (0 = unrelated, 1 = same)</text><text transform="translate(14 156) rotate(-90)" text-anchor="middle">Error per 100 reads</text>`+
+ V.map((v,k)=>`<path d="M${v.map(p=>sx(p[0])+' '+sy(p[1])).join('L')}" fill="none" stroke="${CO[k]}" stroke-width="2"/>`+
+  v.map(p=>`<circle cx="${sx(p[0])}" cy="${sy(p[1])}" r="4.5" fill="${CO[k]}" stroke="var(--bg)" stroke-width="2" style="cursor:default"><title>${SN[k]}: ${p[1].toFixed(0)} per 100 at ${p[0]}</title></circle>`).join('')+
+  `<text x="${sx(v[n][0])+10}" y="${sy(v[n][1])+5}" style="font-weight:650">${v[n][1].toFixed(0)}</text><text x="${sx(k?.76:.7)}" y="${sy(v[3][1])+(k?-14:24)}" text-anchor="${k?'start':'end'}">${SN[k]}</text>`).join('')};
+share('s1',SH.psame,'Reads from the reference genome');share('s2',SH.pother,'Reads from another genome');
+$('sv').innerHTML='<tr><th>Reads from</th><th>Alike</th><th>Shared equally</th><th>Moved once</th><th>Moved</th></tr>'+[['Reference','psame'],['Another person','pother']].flatMap(([t,k])=>SH[k].map(r=>`<tr class="num"><td>${t}</td><td>${r[0]}</td>${[1,2,3].map(i=>`<td>${(r[i]*100).toFixed(1)}</td>`).join('')}</tr>`)).join('');
+}</script></body></html>

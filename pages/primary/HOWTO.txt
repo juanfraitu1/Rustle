@@ -1,0 +1,7 @@
+Tab "Primary among equal scores" (served file primary.html, #primary). Public reads only (PRJNA911852, human): A119b reads must not be shown, the library is not deposited.
+  python3 primary/build/build.py OUT/primary.html      (site.py runs it with the rest; python3 standard library; recomputes every hash first)
+Recalculate, in an empty workspace folder (last: primary_hash_pry_2026-12-30/run): the two git lines at the top of jobs/run.sbatch on a login node, then sbatch jobs/run.sbatch (13 min) -> primary.json -> tables/
+jobs/mm_hash.py = minimap2 2.30's hash in Python; jobs/print_hash.patch = the printing lines; jobs/predict.py writes the predictions before the unmodified minimap2 runs; jobs/check.py compares.
+Same test on 119 A119b reads (not shown): 83 of 83 tied reads, 1,660 of 1,660 with seeds 1 to 20, 16,600 of 16,600 other names predicted.
+Section "Should tied reads be moved" (#share, simulated reads and the public LRGASP libraries, register row 2698): tables/share.json = jobs/share_table.py over the runs in the workspace folder r2693_copy_independence; build.py stops if moving is ever better than sharing equally.
+Section "Is the expression of the copies arbitrary too?" (#repeat, public LRGASP libraries, register row 2698): tables/repeat.json = jobs/repeat.py.

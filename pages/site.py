@@ -15,6 +15,7 @@ run(py, f'{H}/performance/build/build.py', OUT)   # performance.html, quantifica
 run(py, f'{H}/family/build/build.py', f'{OUT}/family.html')
 run(py, f'{H}/usage/build/build.py', f'{OUT}/usage.html')
 run(py, f'{H}/yag/build/build.py', f'{OUT}/yag.html')
+run(py, f'{H}/primary/build/build.py', f'{OUT}/primary.html')
 run(py, f'{H}/projection/build/build.py', f'{OUT}/projection.html')
 run(py, f'{H}/psv_effect/build/build.py', f'{OUT}/psv_effect.html')
 run(py, f'{H}/family_proof/build/build.py', f'{OUT}/family_proof.html')

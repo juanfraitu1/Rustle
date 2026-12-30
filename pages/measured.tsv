@@ -14,3 +14,4 @@ family	family.html	2026-12-29	5f111084	candidate members (both steps) switched o
 family-proof	family_proof.html	2026-12-29	5f111084	row 2662; reads of rows 1785 / 2601, near-identical copies typed from row 2611
 usage	usage.html	2026-12-29	5f111084	H1 v endoderm on the assemblies of the LRGASP tab, counted there; simulated and sequin sets rerun; one typed sentence from row 2345
 yag	yag.html	2026-12-29	5f111084	reads counted from the BAMs; only the table of assembled transcripts depends on Rustle
+primary	primary.html	2026-12-30	-	public reads and minimap2 2.30; sections repeat and share: row 2698, counted from alignments, no assembly
