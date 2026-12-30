@@ -9,6 +9,7 @@ Pipeline steps: CT47 copies                pseudocode/steps/fig/copies.tsv      
 Pipeline steps: ZNF679 reads               family/tables/loci.json                              pseudocode/steps/build.py
 Pipeline steps: haplotype reads            none (schematic)                                     pseudocode/steps/fig/haplotypes.svg
 Rules: effects and ladder                  pseudocode/rules/tables/score.SET.txt                pseudocode/rules/build.py
+Rules: spike-ins and example genes         pseudocode/rules/tables/right.json                   pseudocode/rules/build.py (jobs/right.py)
 Assembly, Quantification: all charts       the tables of simulations, comparison, lrgasp; performance/tables/sqanti.tsv   performance/build/build.py
 Family-wise assembly: charts and tables       family/tables/{step,after}.json                              family/build/template.html
 Family-wise assembly: every read track     family/tables/loci.json                              family/build/template.html

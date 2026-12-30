@@ -10,7 +10,7 @@ Served files handled here:
 
 1. Rebuild rules.html from the tables
    python3 rules/build.py /tmp/rules.html
-   Reads only rules/tables (score.SET.txt for SET = dme mmu dre es heart OR6737, single.tsv, others.tsv, bridges.tsv) and rules/head.html
+   Reads only rules/tables (score.SET.txt for SET = dme mmu dre es heart OR6737, single.tsv, right.json, others.tsv, bridges.tsv) and rules/head.html
    (stylesheet = <head> of the Simulations page, cut out once; replace it only if that page's style changes).
    The rule texts and the footer are literals in build.py.
    Publish /tmp/rules.html as rules.html of the artifact (public: shared_live "public", artifact_title
@@ -21,6 +21,7 @@ Served files handled here:
    cd rules/jobs
    for s in dme mmu dre es heart OR6737; do sbatch -J $s arms.sbatch; done     # 43 assemblies per set, up to 20 h
    sbatch score.sh                              # rustle chain-eval rule-patterns / rule-table -> ../tables/{patterns.SET.tsv,score.SET.txt,single.tsv}
+   python3 right.py $PAGE_RUN/rules MMU.ref.gtf MMU_ES_slim.bam MMU_heart_slim.bam > ../tables/right.json     # needs pysam, 15 s: spike-ins (SIRV) per arm, example genes
    python3 ../build.py /tmp/rules.html
    - rules/jobs/sets.tsv names BAM, genome and truth per set; its paths are site-specific ($DATA, $REFSEQ).
    - rules/jobs/COMMIT: the commit the tables were measured at.
@@ -39,6 +40,8 @@ Served files handled here:
      pages_runs_2026-12-28/rules_run. SLICE=k/n runs every n-th arm of a set, to split a set over several jobs.
    - Since 29 Dec 2026 all six sets are one run at 719624c0 (workspace pages_runs_2026-12-29b/rules_run), with the arms mis0 (RUSTLE_MISALIGNED=0) and cont0 (RUSTLE_CONTAINED=0). A new arm needs its name in OFF of src/annot_utils/chain_eval.rs.
    - Since the night of 29 Dec 2026 all six sets are one run at 5f111084 (workspace pages_runs_2026-12-29c/rules_run), with the arms sep0 (RUSTLE_SEPARATE_LOCI=0), prim0 (RUSTLE_PRIMED_PIECES=0) and unsp0 (RUSTLE_UNSPANNED=0).
+   Since 30 Dec 2026 the tab shows right transcripts (of 100 reported, summed over the three simulated and the three real sets) in place of wrong ones, spike-ins as a third
+     answer key and four example genes. The example rule is in jobs/right.py. After a rerun read the captions of the examples again: the genes can change.
    Without any GTF: rules/tables/patterns.SET.tsv holds, for every combination of arms, how many distinct intron chains
      exactly those arms report (and whether they are in the truth). `rustle chain-eval rule-table patterns.SET.tsv`
      gives score.SET.txt; any arm can be compared with any other from it. `rustle chain-eval rule-patterns` writes it.
