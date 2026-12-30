@@ -23,7 +23,7 @@ Comparison: SQANTI3                        tables/score/*/sqanti.json, prev/cat_
 Comparison: class codes                    tables/classes/counts.json                           classes_build.py
 Comparison: quantification                 tables/quant/                                        quant_build.py
 Comparison: phasing                        tables/phased/{results,one_copy,recall,copies}.json  phased_page.py, copies_view.py, phased_build.py
-Gene models between species: all          projection/tables/{score,loci,reads}.T.json, sbds.json, pseudo_{example,counts}.json, time.tsv      projection/build/build.py
+Splicing of paralogs: every chart          paralog_splicing/tables/{loci,summary}.json             paralog_splicing/build/template.html
 Family-wise: loci of one family                family/tables/families.json                          family/build/template.html
 Family-wise: DNA identity to closest match       family/tables/similarity.json                        family/build/template.html
 Y gene families: every chart               yag/tables/yag.json                                  yag/build/template.html

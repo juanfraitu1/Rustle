@@ -1,0 +1,23 @@
+Tab "Splicing of paralogs" (served file paralog_splicing.html, #paralog-splicing; user, 30 Dec 2026). It took the place of "Gene projection", which showed
+Liftoff's method rewritten (row 2620; page and jobs: git show 19d27da3:pages/projection/...). `rustle minilift` / `xlift` stay as helpers (trees use them).
+
+  python3 paralog_splicing/build/build.py OUT/paralog_splicing.html      (site.py runs it with the rest)
+
+tables/loci.json     jobs/1_tracks.py (1 min, one core; needs pysam). All LARGE calls of A119b tested in two or more other people, none picked. It stops when a drawn
+                     site strength differs from x.sites.tsv. NAMES = two columns, RefSeq contig and chr name.
+tables/summary.json  jobs/2_summary.py (seconds). It stops when the drawn calls are not the scored ones. The numbers in the fold-out text come from it as well.
+Runs: workspace paralog_splicing_rerun_2026-12-30, Rustle 5f111084, assemblies of pages_runs_2026-12-29c (default seeding):
+  run.sbatch    stages families, exonmap, psi; ten libraries, 5 min each on a node      score.sbatch  sites, pool, tools, people; 6 min (frozen scripts, r1802_crosscopy_sites/snap)
+  origin/       HG002 reads on its own haplotypes (r1803_crosscopy_origin/truth.sbatch)  rep/          junction counts of WTC11 and GM12878 are those of r2209 (alignments only)
+Result, runs of 2 Dec (6fa5f2c3) -> 30 Dec (5f111084); every bar set before the first run still holds:
+  pairs of different use, ten libraries       983 -> 843
+  stronger site at the paralog that uses it   214/283 (0.756) -> 192/242 (0.793)
+  sites differ, different / equal use         0.399 / 0.117 -> 0.390 / 0.102
+  A119b, seen again in other people           30/34 -> 30/34;  equal-use pairs that differ there 5/99 -> 5/67
+  HG002, seen again in other people           43/48 (0.90) -> 37/45 (0.82);  equal-use pairs 1/122 -> 0/91
+  HG002 calls that hold on its own genome     52/53 -> 45/46
+  junctions of one paralog only, reported there / also at the other: FLAIR 271/54 of 282 -> 220/34 of 226, IsoQuant 225/7 -> 181/4,
+                                              Rustle 266/26 -> 213/15, StringTie 277/18 -> 222/14
+  34 drawn pairs both times: 19 the same, 15 replaced (family and matched-exon calls changed)
+Words: "paralog" for members of a family; "copy" only at 0.995 identity or more (user, 22 Dec). Headings name what is shown, never a result.
+Not new as an idea: matched splicing events of homeologs were compared by PSI in wheat (Gao 2021, doi:10.1111/pbi.13579, short reads).

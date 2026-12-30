@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Splicing of paralogs</title>
+<style>
+:root{--use:light-dark(#0b6b74,#5cc4cc);--not:light-dark(#b8611f,#e39a5c);--none:light-dark(#aab4b9,#59666c)}
+*{box-sizing:border-box}section{margin-top:34px}h1{margin:0 0 6px}h2{margin:0 0 10px}.q{color:var(--soft);font-size:14px;margin:0 0 12px}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.ctl button,.ctl select{font-size:15px;padding:7px 11px;border:1px solid var(--line);border-radius:7px;background:none;color:inherit;max-width:100%}
+.key{display:flex;gap:6px 20px;flex-wrap:wrap;font-size:14px;color:var(--soft);margin-bottom:8px}.key i{display:inline-block;width:20px;height:8px;border-radius:2px;margin-right:6px}
+.sc{overflow-x:auto}svg{display:block;max-width:100%;height:auto}#L svg{width:100%;min-width:760px}svg text{fill:var(--ink);font-size:13px}svg .s{fill:var(--soft);font-size:12px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:28px 40px;margin-top:18px}h3{font-size:16px;margin:0 0 8px}
+.seq{border-collapse:collapse;font-size:14px}.seq td,.seq th{padding:4px 14px 4px 0;text-align:left;white-space:nowrap;font-weight:400}.seq th{color:var(--soft);font-size:13px}.seq code{font-size:14px;letter-spacing:.04em}.seq code b{color:var(--not)}.seq code u{text-decoration-color:var(--soft);text-underline-offset:3px}
+table.num{border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}.num td,.num th{padding:6px 22px 6px 0;border-bottom:1px solid var(--line);text-align:right;font-weight:400}.num :is(td,th):first-child{text-align:left}.num th{color:var(--soft);font-size:13px}
+details{border-top:1px solid var(--line);padding:12px 0;max-width:80ch}summary{cursor:pointer;font-weight:600}details p{margin:10px 0}
+</style></head><body><main>
+<h1>Splicing of paralogs, side by side</h1>
+<p class="q">Human testis A119b on CHM13. Two genes of one family, the same splice site in both, and where the reads go from there.</p>
+<section style="margin-top:18px">
+<div class="ctl"><button id="B" aria-label="Previous pair">←</button><select id="P" aria-label="Pair of paralogs"></select><button id="N" aria-label="Next pair">→</button><span class="q" id="I" style="margin:0"></span></div>
+<div class="key"><span><i style="background:var(--use)"></i>read with the compared junction</span><span><i style="background:var(--not)"></i>read with another junction from the same site</span><span><i style="background:var(--ink)"></i>RefSeq gene</span><span><i style="border-left:2px dashed var(--ink);width:2px;height:12px;vertical-align:-2px"></i>shared splice site</span></div>
+<div class="sc" id="L"></div>
+<div class="two"><div><h3>The same pair in other people</h3><div class="sc" id="R"></div></div><div><h3 id="SH"></h3><div class="sc" id="S"></div></div></div>
+</section>
+<section><h2>All pairs that could be measured in other people</h2><div class="key" id="K"></div><div class="two" id="A"></div></section>
+<section><h2>Splice-site strength and junction use, five genomes</h2><div class="key" id="GK"></div><div class="sc" id="G"></div></section>
+<section><h2>Junctions used by one paralog only, in four assemblers</h2><div class="sc"><table class="num" id="T"></table></div></section>
+<section><details><summary>Definitions and limits</summary>
+<p>Compared junction: an intron that starts (or ends) at a splice site both paralogs have, and leads to the matching exon in both; a site shifted within that exon counts as the same junction. Matching exons come from the alignment of the family’s genes. Use = share of the reads at that site that take the junction. Only reads placed with a clear lead count; reads that fit several places widen a range, and a pair is called only when the two ranges are more than 0.2 apart.</p>
+<p>The list holds all @PEOPLE@ called pairs of this library that have at least 10 reads per paralog in two or more of the other people. @UNTESTED@ more were called in A119b and could not be measured there: the others are cell lines, A119b is testis. Order: largest difference first.</p>
+<p>Drawing: 5′ to 3′ for both paralogs, both at one scale, introns shortened. At most 30 reads per paralog, taken evenly, so that the shares stay as they are; pale = the read fits another place equally well (mapping quality 0). Where no read carries the junction in one paralog, its position comes from the alignment.</p>
+<p>Other people: HG002 and GM12878 (B-cell lines), WTC11 (stem cells). Significance: the model of rMATS 4.4.0, false discovery rate 0.05.</p>
+<p>Splice-site strength: how well the bases fit the splice sites of the whole library (position weights, bits). A site is compared with the strongest other site in use at the same gene; “stronger where used more” means the difference between the paralogs is at least 1 bit in that direction. This is agreement, not proof of cause. Not located: a site has no counterpart in the alignment. Other position: the second paralog uses the same junction a few bases away.</p>
+<p>Five genomes: ten libraries of human, chimpanzee, bonobo and two orangutans; gorilla was used to develop the method and is left out. Among pairs with equal use, @SAME@ have a difference in strength of 1 bit or more; among pairs with unequal use, @LARGE@.</p>
+<p>Own-genome check: HG002 reads were placed on HG002’s own two haplotypes. @OWN@ calls keep at least half of their difference with reads that come from the paralog they were assigned to.</p>
+<p>Assemblers: @UNITS@ junctions with at most 5 % use in the second paralog. bambu is not shown. The assemblies are those of the Assembly tab, without the switches for reads that fit several places.</p>
+<p>Rustle version: 30 December 2026 (5f111084), default settings; method and thresholds of register rows 1802 to 1804 and 2209.</p>
+</details></section>
+</main><script>
+const D=/*DATA*/;const $=i=>document.getElementById(i),e=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])),N=n=>n.toLocaleString("en-US"),pc=x=>Math.round(100*x)+" %",W=1200;
+const name=x=>x.gene||x.chrom+":"+N(x.locus[0]);
+D.loci.forEach((l,i)=>$("P").add(new Option(`${i+1}. ${name(l.u)} and ${name(l.s)}, ${pc(Math.min(1,l.u.psi))} and ${pc(l.s.psi)}`,i)));
+function draw(l){const left=Math.max(l.u.anchor,l.s.anchor),right=Math.max(l.u.w-l.u.anchor,l.s.w-l.s.anchor),x0=150,k=(W-x0-10)/(left+right);let y=6,o="";
+ for(const p of[l.u,l.s]){const X=v=>x0+(v-p.anchor+left)*k,top=y;
+  const model=(ex,y,h,c,op)=>{const s=ex.map(t=>[X(t[0]),X(t[1])]);return`<g${op<1?` opacity="${op}"`:""}><line x1="${s[0][0].toFixed(1)}" x2="${Math.max(...s.map(t=>t[1])).toFixed(1)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="1" opacity=".45"/>${s.map(t=>`<rect x="${t[0].toFixed(1)}" y="${y-h/2}" width="${Math.max(1.5,t[1]-t[0]).toFixed(1)}" height="${h}" fill="${c}"/>`).join("")}</g>`};
+  o+=`<text x="0" y="${y+14}" style="font-weight:650;font-size:16px">${e(name(p))}</text><text class="s" x="${Math.max(x0,name(p).length*10.5)}" y="${y+14}">${p.chrom}:${N(p.intron[0])}-${N(p.intron[1])} (${p.strand})  ·  use ${pc(Math.min(1,p.psi))} of ${N(p.certain)} reads</text>`;y+=26;
+  const a=X(p.key[0]),b=X(p.key[1]);o+=`<path d="M${a} ${y+24}Q${(a+b)/2} ${y-14} ${b} ${y+24}" fill="none" stroke="var(--use)" stroke-width="2"/>`;
+  p.introns.slice(0,4).filter(t=>!t[1]).forEach(t=>{const a=X(t[0][0]),b=X(t[0][1]);o+=`<path d="M${a} ${y+24}Q${(a+b)/2} ${y-14} ${b} ${y+24}" fill="none" stroke="var(--not)" stroke-width="1.3"/>`});y+=32;
+  p.genes.slice(0,3).forEach(g=>{o+=`<text class="s" x="0" y="${y+4}">${e(g[0].length>19?g[0].slice(0,18)+"…":g[0])}</text>`+model(g[1].slice().sort((a,b)=>a[0]-b[0]),y,10,"var(--ink)",1);y+=17});y+=2;
+  if(!p.reads.length)o+=`<text class="s" x="${x0}" y="${y+4}">no read</text>`;
+  p.reads.forEach(r=>{o+=model(r[0].slice().sort((a,b)=>a[0]-b[0]),y,5,r[1]?"var(--use)":"var(--not)",r[2]?.4:1);y+=7});
+  o+=`<text class="s" x="0" y="${y-p.reads.length*7+8}">${p.reads.length<p.n?`${p.reads.length} of ${N(p.n)} reads`:`${p.n} reads`}</text><line x1="${X(p.anchor)}" x2="${X(p.anchor)}" y1="${top+22}" y2="${y}" stroke="var(--ink)" stroke-dasharray="3 3"/>`;y+=20}
+ const f=[50,100,200,500,1000].filter(v=>v*k<220).pop()||50;o+=`<line x1="${W-10-f*k}" x2="${W-10}" y1="${y-6}" y2="${y-6}" stroke="var(--ink)" stroke-width="2"/><text class="s" x="${W-10}" y="${y+9}" text-anchor="end">${f} bases of exon</text>`;
+ $("L").innerHTML=`<svg viewBox="0 0 ${W} ${y+14}" role="img" aria-label="Reads at the shared splice site of ${e(name(l.u))} and ${e(name(l.s))}">${o}</svg>`}
+function people(l){const rows=[["A119b",l.u.psi,l.u.certain,l.s.psi,l.s.certain],...l.people.map(p=>[p[0],p[1]/(p[1]+p[2]),p[1]+p[2],p[3]/(p[3]+p[4]),p[3]+p[4]])],X=v=>80+280*Math.min(1,v);let o="",y=34;
+ for(const t of[0,.5,1])o+=`<line x1="${X(t)}" x2="${X(t)}" y1="20" y2="${28+rows.length*28}" stroke="var(--line)"/><text class="s" x="${X(t)}" y="13" text-anchor="middle">${pc(t)}</text>`;
+ rows.forEach(r=>{o+=`<text x="0" y="${y+5}">${r[0]}</text><line x1="${X(r[1])}" x2="${X(r[3])}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="3"/><circle cx="${X(r[3])}" cy="${y}" r="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><circle cx="${X(r[1])}" cy="${y}" r="6" fill="var(--ink)"/><text class="s" x="380" y="${y+4}">${N(r[2])} and ${N(r[4])} reads</text>`;y+=28});
+ $("R").innerHTML=`<div class="key"><span>use of the junction</span><span>● ${e(name(l.u))}</span><span>○ ${e(name(l.s))}</span></div><svg viewBox="0 0 540 ${y-6}" width="540" role="img" aria-label="${rows.map(r=>`${r[0]}: ${pc(r[1])} and ${pc(r[3])}`).join("; ")}">${o}</svg>`}
+function sites(l){const cut=l.other==="donor"?3:20;$("SH").textContent=l.other==="donor"?"Donor sites at the other end":"Acceptor sites at the other end";
+ const sq=(a,b)=>[...a].map((c,i)=>{const h=c!==b[i]?`<b>${c}</b>`:c,intr=l.other==="donor"?i>=cut:i<cut;return intr?h.toLowerCase():h}).join("");
+ $("S").innerHTML=`<table class="seq"><tr><th>junction</th><th>paralog</th><th>bases (EXON, intron)</th><th>strength</th><th>reads</th></tr>`+l.sites.map((r,i)=>[0,1].map(j=>`<tr><td>${j?"":i?"other":"compared"}</td><td>${e(name(j?l.s:l.u))}</td><td><code>${sq(r[j][1],r[1-j][1])}</code></td><td>${r[j][0].toFixed(1)}</td><td>${N(r[2][j])}</td></tr>`).join("")).join("")+`</table>`+(l.n_sites>3?`<p class="q">${l.n_sites-3} more junctions at this site not listed.</p>`:"")+(l.dA===null?`<p class="q">Some sites have no counterpart in the alignment.</p>`:"")}
+let cur=0;function show(i){cur=(i+D.loci.length)%D.loci.length;$("P").value=cur;const l=D.loci[cur];$("I").textContent=`${(100*l.identity).toFixed(1)} % identical`;draw(l);people(l);sites(l)}
+$("P").onchange=()=>show(+$("P").value);$("B").onclick=()=>show(cur-1);$("N").onclick=()=>show(cur+1);show(0);
+$("K").innerHTML=`<span><i style="background:var(--use);width:10px;height:10px;border-radius:5px"></i>called different</span><span><i style="background:var(--none);width:10px;height:10px;border-radius:5px"></i>called equal</span>`;
+$("A").innerHTML=[["A119b","A119b, then HG002, WTC11, GM12878"],["HG002","HG002, then A119b, WTC11, GM12878"]].map(([s,t])=>{const X=v=>46+v*340,Y=v=>190-v*170;let o="";for(const v of[-1,-.5,0,.5,1])o+=`<line x1="46" x2="386" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text class="s" x="40" y="${Y(v)+4}" text-anchor="end">${v}</text>`;for(const v of[0,.5,1])o+=`<text class="s" x="${X(v)}" y="380" text-anchor="middle">${v}</text>`;
+ const P=D.people.filter(p=>p[0]===s).sort((a,b)=>(a[1]>b[1]?-1:1));o+=P.map(p=>`<circle cx="${X(Math.max(0,Math.min(1,p[2]))).toFixed(1)}" cy="${Y(p[3]).toFixed(1)}" r="4" fill="${p[1]==="LARGE"?"var(--use)":"var(--none)"}" fill-opacity=".75"/>`).join("");
+ return`<div><h3>${t}</h3><svg viewBox="0 0 400 402" width="460" role="img" aria-label="Difference in junction use between two paralogs in ${s} against the mean difference in the other people, ${P.length} pairs">${o}<text class="s" x="216" y="398" text-anchor="middle">difference in use, ${s}</text><text class="s" x="50" y="14">mean difference, the others</text></svg></div>`}).join("");
+const GN={CHM13:"Human",PTR:"Chimpanzee",PPA:"Bonobo",PPY:"Bornean orangutan",PAB:"Sumatran orangutan"},GC=[["stronger where used more","var(--use)"],["stronger where used less","var(--not)"],["less than 1 bit apart","var(--none)"],["not located","light-dark(#d5dcdf,#39444a)"],["other position","light-dark(#e8edef,#273035)"]];
+$("GK").innerHTML=GC.map(c=>`<span><i style="background:${c[1]}"></i>${c[0]}</span>`).join("");
+{let y=4,o="";for(const g of Object.keys(GN)){const r=D.sites.find(r=>r[0]===g);let x=160;o+=`<text x="0" y="${y+17}">${GN[g]}</text>`;r.slice(2).forEach((n,i)=>{const w=n/r[1]*760;o+=`<rect x="${x}" y="${y}" width="${Math.max(0,w-2)}" height="24" fill="${GC[i][1]}"/>`+(w>10*String(n).length?`<text x="${x+w/2-1}" y="${y+17}" text-anchor="middle"${i<2?` style="fill:var(--bg)"`:""}>${n}</text>`:"");x+=w});o+=`<text class="s" x="${x+6}" y="${y+17}">${r[1]} pairs</text>`;y+=33}
+$("G").innerHTML=`<svg viewBox="0 0 1000 ${y}" width="1000" style="min-width:640px" role="img" aria-label="Pairs with different junction use, by splice-site strength, per genome">${o}</svg>`}
+$("T").innerHTML=`<tr><th></th><th>junction reported at the paralog that uses it</th><th>also reported at the other paralog</th></tr>`+D.tools.map(t=>`<tr><td>${t[0]}</td><td>${t[2]} of ${t[1]}</td><td>${t[3]}</td></tr>`).join("");
+</script></body></html>
