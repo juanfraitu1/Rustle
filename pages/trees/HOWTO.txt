@@ -71,6 +71,7 @@ RECALCULATE (after the assemblies or the lift change)
 RERUN OF 28 DECEMBER 2026 (2969cfae): steps 1 to 8, all from the ape assemblies on. The lift needs an index of each haplotype genome,
 so 3_haps.sbatch now writes it (rustle fasta-index). STEP=union in 1_models.sbatch starts at the union, when the assemblies are there.
 Rerun of 29 Dec 2026 at 719624c0 (workspace pages_runs_2026-12-29b/trees): the same steps 1 to 8.
+Rerun of 30 Dec 2026 at 5f111084 (workspace pages_runs_2026-12-29c/trees): the same steps 1 to 8.
 
 WHAT WAS CHECKED ON 22 DECEMBER 2026, AND WHAT WAS NOT
   Rerun: step 7 on the run folder of 20 December (workspace r2563_shared_model_trees). Every file of tables/ came out
