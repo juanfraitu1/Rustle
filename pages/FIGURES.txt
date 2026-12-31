@@ -17,7 +17,7 @@ Family-wise assembly: three reads, tried   family/tables/{thin,tried}.tsv       
 Simulations: SIRV bars                     .../tables/sirv.end2.txt                             typed in template.html, checked by build.py
 Simulations: missing SIRVs, ERCC           .../tables/sirv.end2.txt, ercc.{es,heart}.txt        gen5.py (causes typed), gen6.py
 LRGASP: every chart, quantification        pseudocode/lrgasp/tables/*.json                      pseudocode/lrgasp/build/build.py
-LRGASP: loss ledgers, wrong-model tables   typed in template.html (rows 2427, 2428, 2504)       -
+LRGASP: "Rustle only" charts              pseudocode/lrgasp/tables/rustle_only.json (typed, rows 2427, 2428, 2504)   pseudocode/lrgasp/build/build.py
 Comparison: accuracy, guided               comparison/tables/score/, prev/, embedded/accuracy_start.json   comparison/build/build.py
 Comparison: SQANTI3                        tables/score/*/sqanti.json, prev/cat_sqanti/, embedded/{sqanti_refseq,guided_union}.json   build.py
 Comparison: class codes                    tables/classes/counts.json                           classes_build.py

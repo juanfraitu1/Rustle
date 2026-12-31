@@ -4,295 +4,118 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rustle, StringTie, FLAIR and IsoQuant on the LRGASP scale</title>
-<meta name="claude:search" content="A report that scores four long-read transcript assemblers, Rustle, StringTie, FLAIR and IsoQuant, with the evaluation measures of the LRGASP benchmark paper on the same alignments, each without and with the annotation. Dot plots and tables show spike-in sensitivity and precision, support for known and novel transcript models, simulated reads with hidden novel transcripts, hand-annotated loci, BUSCO completeness, and transcript quantification. Benchmark scorecard, assembler comparison.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<meta name="claude:search" content="A report that scores four long-read transcript assemblers, Rustle, StringTie, FLAIR and IsoQuant, with the evaluation measures of the LRGASP benchmark paper on the same alignments, each without and with the annotation. Charts show spike-in sensitivity and precision, support for known and novel transcript models, simulated reads with hidden novel transcripts, hand-annotated loci, BUSCO completeness, transcript quantification, and where Rustle's misses come from. Benchmark scorecard, assembler comparison.">
 <style>
-/* layout idea: one reading column of text, charts break out to a wider measure; every chart is rows = tools on a shared 0-1 axis */
-:root {
-  --bg: #f5f6f8; --surface: #ffffff; --ink: #1a1f2b; --muted: #5c6474; --line: #dfe3ea; --band: #e6f0fd;
-  --m1: #257de0; --m2: #f47230; --m3: #00b894; --link: #1757ac;
-  --display: "IBM Plex Serif", Georgia, serif; --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
-  --bg: #14171d; --surface: #1c2028; --ink: #eceff4; --muted: #a0a8b6; --line: #313744; --band: #1f3352; --m1: #338ced; --m2: #e76624; --m3: #00a888; --link: #84b9f3; } }
-:root[data-theme="dark"] { color-scheme: dark;
-  --bg: #14171d; --surface: #1c2028; --ink: #eceff4; --muted: #a0a8b6; --line: #313744; --band: #1f3352; --m1: #338ced; --m2: #e76624; --m3: #00a888; --link: #84b9f3; }
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--body); }
-main { max-width: 1400px; margin: 0 auto; padding: 40px 20px 80px; display: flex; flex-direction: column; gap: 44px; }footer{max-width:75ch}
-header p.kicker { font: 500 13px/1.3 var(--mono); color: var(--muted); margin: 0 0 10px; letter-spacing: .02em; }
-h1 { font: 600 34px/1.15 var(--display); margin: 0 0 14px; text-wrap: balance; }
-h2 { font: 600 23px/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
-h3 { font: 600 15px/1.3 var(--body); margin: 0 0 6px; }
-p, li { max-width: 68ch; }
-p { margin: 0 0 12px; }
-a { color: var(--link); }
-section { display: flex; flex-direction: column; gap: 14px; }
-section > p, section > ul { margin: 0; }
-.lede { font-size: 18px; color: var(--ink); }
-.summary { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--m1); border-radius: 6px; padding: 18px 22px; }
-.summary ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
-.summary li { max-width: 76ch; }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; }
-@media (max-width: 460px) { .pair { grid-template-columns: 1fr; } }
-.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px 14px 8px; min-width: 0; position: relative; }
-.chart h3 { margin-bottom: 4px; }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
-.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--c); }
-.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart text { font: 400 12.5px var(--body); fill: var(--ink); }
-.chart text.tick, .chart text.val { fill: var(--muted); font: 400 11.5px var(--mono); }
-.chart text.me { font-weight: 600; }
-.chart text.head { font-weight: 600; fill: var(--muted); }
-.chart .grid { stroke: var(--line); stroke-width: 1; }
-.chart .band { fill: var(--band); }
-.chart .stem { stroke: var(--muted); stroke-width: 1.5; opacity: .55; }
-.chart .dot { stroke: var(--surface); stroke-width: 2; }
-.chart .row { outline: none; cursor: default; }
-.chart .row:hover .hit, .chart .row:focus-visible .hit { fill: var(--line); opacity: .45; }
-.chart .hit { fill: transparent; }
-.tip { position: absolute; z-index: 5; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12.5px; line-height: 1.4; padding: 8px 10px; border-radius: 5px; max-width: 300px; display: none; }
-.tip b { display: block; } .tip .t { opacity: .75; }
-details { font-size: 13px; color: var(--muted); margin-top: 6px; }
-details summary { cursor: pointer; padding: 4px 0; }
-.scroll { overflow-x: auto; }
-table { border-collapse: collapse; font-size: 13.5px; width: 100%; font-variant-numeric: tabular-nums; }
-th, td { text-align: right; padding: 5px 9px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-thead th { font-weight: 600; color: var(--muted); white-space: normal; vertical-align: bottom; }
-th:first-child, td:first-child { text-align: left; font-weight: 500; }
-tr.rustle th, tr.rustle td { background: var(--band); }
-tr.group th { text-align: left; font-weight: 600; color: var(--muted); padding-top: 12px; }
-td b { font-weight: 700; }
-table.defs td, table.defs th { text-align: left; white-space: normal; vertical-align: top; }
-.note { font-size: 14px; color: var(--muted); }
-code { font: 400 13px var(--mono); }
-footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
+*{box-sizing:border-box}body{margin:0}main{display:flex;flex-direction:column;gap:44px;max-width:1472px}
+h1,h2,h3,p{margin:0}section{display:flex;flex-direction:column;gap:12px;min-width:0}p{max-width:75ch}.s{color:var(--muted);font-size:14px}h3{font-size:16px;margin-top:14px}
+.key{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;color:var(--muted)}.key span{display:inline-flex;align-items:center;gap:7px}
+.key i:not(.q){width:11px;height:11px;border-radius:50%;border:2px solid var(--ink);background:var(--ink)}.key i:not(.q).o{background:none}.key i.q{border-radius:2px;width:13px;height:13px}
+[data-fig]{position:relative;display:flex;flex-direction:column;gap:18px;min-width:0}.hd{display:grid;align-items:end;font-size:14px;line-height:1.3}.hd div{padding:0 10px 2px;min-width:0}.hd b{display:block;font-weight:650}.hd small{font-size:13px;color:var(--muted)}
+svg{display:block;width:100%;height:auto}svg text{font-size:14px;fill:var(--ink)}svg .q{font-size:12px;fill:var(--muted)}svg .h{font-weight:650;paint-order:stroke;stroke:var(--bg);stroke-width:6px}svg .v{font-variant-numeric:tabular-nums;font-size:13.5px}
+.cell:hover{fill:var(--t-fill)}.cell{fill:transparent}
+#tip{position:absolute;z-index:5;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:7px 10px;border-radius:5px;max-width:290px;white-space:pre-line}
+.st{display:grid;grid-template-columns:5.6rem minmax(0,1fr) auto;gap:5px 12px;align-items:center;font-size:14px}.st .g{grid-column:1/-1;font-weight:650;margin-top:8px}.st .e{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.bar{display:flex;gap:2px;height:20px}.bar i{display:block;min-width:0;overflow:hidden;font:600 12px/20px var(--t-sans);text-align:center;border-radius:2px}
+.k0{background:var(--accent);color:var(--bg)}.k1{background:color-mix(in srgb,var(--accent) 45%,var(--bg));color:var(--ink)}.k2{background:#d9a63a;color:#12191c}.k3{background:#c2603a;color:#fff}.k4{background:var(--muted);color:var(--bg)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:26px 48px}.two>div{display:flex;flex-direction:column;gap:10px;min-width:0}.two h3{margin:0}
+.half{max-width:900px}details{border-top:1px solid var(--line)}summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:650}details>div{display:flex;flex-direction:column;gap:12px;padding-bottom:18px}dl{margin:0;display:grid;gap:10px;max-width:80ch}dt{font-weight:650}dd{margin:0}
 </style>
 </head>
 <body>
 <main>
-<header>
-  <p class="kicker">Benchmark scorecard</p>
-  <h1>FLAIR, IsoQuant, Rustle and StringTie on the LRGASP scale</h1>
-  <p class="lede">The four tools scored with the measures of the LRGASP paper (Pardo-Palacios et al., Nature Methods 2024), all run here on the same alignments of the consortium's cDNA-PacBio reads, once without and once with the annotation.</p>
-</header>
+<header><h1>LRGASP benchmark</h1>
+<p style="margin-top:12px">Four tools on the PacBio cDNA reads of the LRGASP consortium, scored with the measures of its paper (Nature Methods 2024). Every tool got the same alignments. The number beside each chart is the value of the dot; hover for the counts.</p>
+<div class="key" style="margin-top:12px"><span><i class="o"></i>without the annotation</span><span><i></i>with the annotation</span></div></header>
 
-<section id="measures">
-  <h2>What the paper measures</h2>
-  <p>Rows are grouped by whether the tool was given the annotation, with the tools in alphabetical order.</p>
-  <div class="scroll"><table class="defs">
-    <thead><tr><th>Measure</th><th>Truth</th><th>Definition used by the consortium's code</th></tr></thead>
-    <tbody>
-    <tr><td>Spike-in sensitivity and precision</td><td>SIRV-Set 4, 69 spliced and 15 long unspliced RNAs of known structure, in every library</td><td>A spike-in is found when a model has all its introns and both ends within 50 bases. Sensitivity = spike-ins found / all. Precision = such models / all models on the spike-in contigs.</td></tr>
-    <tr><td>Supported known models (SRTM)</td><td>GENCODE (human v39, mouse vM28), CAGE, poly(A) motifs</td><td>Share of models matching an annotated transcript fully or partly (FSM, ISM) whose start is within 50 bases of an annotated start or in a CAGE peak, and whose end is within 50 bases of an annotated end or has a poly(A) motif.</td></tr>
-    <tr><td>Supported novel models (SNTM)</td><td>The same, plus short-read junction counts of the same sample</td><td>Share of novel models (NIC, NNC) with both ends supported as above and every junction covered by short reads.</td></tr>
-    <tr><td>Reference match</td><td>GENCODE</td><td>Share of full matches (FSM) with both ends within 50 bases of the matched transcript's ends.</td></tr>
-    <tr><td>Simulated reads</td><td>Reads simulated from GENCODE plus transcripts hidden from the annotation given to participants</td><td>Sensitivity for known and for hidden transcripts (found with ends within 50 bases); precision = models that match a simulated transcript with correct ends / all models.</td></tr>
-    <tr><td>Hand-annotated loci</td><td>50 genes annotated by GENCODE curators from the same reads</td><td>Here: share of the curators' intron chains (two or more introns) reported exactly, for chains already in GENCODE and for new ones.</td></tr>
-    <tr><td>BUSCO completeness</td><td>11,366 conserved eutherian genes</td><td>Share found complete among the transcripts; the consortium's measure for assembly without an annotation.</td></tr>
-    </tbody></table></div>
-  <p class="note">With the annotation = given the GENCODE release the participants had (human v38, mouse vM27), which includes the spike-ins: Rustle <code>--guide</code>, StringTie <code>-G</code>, FLAIR <code>correct</code> and <code>collapse -f</code>, IsoQuant <code>--genedb</code>.</p>
-</section>
+<section id="spike-ins"><h2>Spike-ins: RNAs of known structure</h2>
+<p>Found = all introns right and both ends within 50 bases.</p><div data-fig="spikes"></div></section>
 
-<section id="spike-ins">
-  <h2>Spike-ins of known structure</h2>
-  <p>A spike-in counts as found only when a model has all its introns and both ends within 50 bases.</p>
-  <div class="pair"><div class="chart" data-chart="sirv-wtc"></div><div class="chart" data-chart="sirv-es"></div></div>
-  <h3>Long unspliced spike-ins (15 RNAs of 4 to 12 kb)</h3>
-  
-  <div class="pair"><div class="chart" data-chart="long-wtc"></div><div class="chart" data-chart="long-es"></div></div>
-</section>
+<section id="support"><h2>Real reads: what is reported</h2>
+<div class="key" data-key="cls_wtc"></div>
+<div class="two"><div><h3>WTC11 (human)</h3><div data-stack="cls_wtc"></div></div><div><h3>Mouse ES</h3><div data-stack="cls_es"></div></div></div>
+<h3>Is it supported by other data?</h3>
+<p>Ends: an annotated end, a CAGE peak (start) or a poly(A) signal (end). Junctions: short reads of the same sample. StringTie with the annotation copies the annotated ends, so its value there does not test its ends.</p>
+<div data-fig="support"></div></section>
 
-<section id="support">
-  <h2>Real transcripts: are the models supported?</h2>
-  <p>Known models (matching an annotated transcript fully or in part) need a supported start and end. Novel models also need short reads across every junction.</p><p>With the annotation StringTie copies the annotated ends (99 % or more of its full matches have both), so its 98 % is not a test of its ends.</p><p>Mouse values are lower for every tool that finds its own ends, because the consortium's mouse tables carry almost no CAGE support (last section).</p>
-  <div class="pair"><div class="chart" data-chart="sup-wtc"></div><div class="chart" data-chart="sup-es"></div></div>
-  <h3>Counts by class</h3>
-  
-  <details open><summary>WTC11 (human, GENCODE v39)</summary>%CLASS_WTC%</details>
-  <details><summary>Mouse ES (GENCODE vM28)</summary>%CLASS_ES%</details>
-  <p class="note">FSM = all introns of an annotated transcript; ISM = a consecutive part of them; NIC = new combination of annotated splice sites; NNC = at least one new splice site.</p>
-</section>
+<section id="simulation"><h2>Simulated reads: the truth is known</h2>
+<p>Found = all introns right and both ends within 50 bases. Some transcripts were hidden from the annotation the tools got.</p><div data-fig="sim"></div></section>
 
-<section id="simulation">
-  <h2>Simulated reads with hidden novel transcripts</h2>
-  <p>The consortium simulated PacBio reads from GENCODE transcripts plus transcripts that were left out of the annotation given to participants. A transcript counts as found when a model matches it with both ends within 50 bases.</p>
-  <div class="pair"><div class="chart" data-chart="sim-h"></div><div class="chart" data-chart="sim-m"></div></div>
-</section>
+<div class="two"><section id="manual"><h2>50 genes annotated by hand</h2>
+<p>GENCODE curators read the WTC11 reads of these genes. Found = the same introns, two or more.</p><div data-fig="manual"></div></section>
+<section id="no-annotation"><h2>Genes every mammal has (BUSCO)</h2>
+<p>11,366 conserved genes looked up in the mouse ES transcripts, without the annotation.</p><div class="key" data-key="busco"></div><div data-stack="busco"></div></section></div>
 
-<section id="manual">
-  <h2>Loci annotated by hand</h2>
-  <p>GENCODE curators annotated 50 genes by hand from the WTC11 reads of each library. For the cDNA-PacBio library they accepted 87 distinct intron chains with two or more introns: 44 already in GENCODE and 43 new. The chart shows the share of each group that a tool reports exactly.</p>
-  <div class="pair"><div class="chart" data-chart="manual"></div></div>
-</section>
+<section id="quantification"><h2>Amounts</h2>
+<h3>Simulated reads: against the true amount</h3><div data-fig="qsim"></div>
+<h3>Spike-ins: against the amount added</h3>
+<p>176 RNAs in four samples. Dot = mean of the samples, line = lowest to highest. Most of the difference between the tools is in the RNAs they miss: on the shared ones they are close.</p><div data-fig="qspike"></div>
+<h3>Replicates and a mix of two samples: no truth, only agreement</h3>
+<p>Three replicates of each of four samples; dot = mean of the samples, line = lowest to highest. The mix is one library of H1 stem cells and endoderm; the expected amount comes from the two pure samples. For the pooled assembly the areas under the paper's curves order the tools differently: see “Three more replicate measures”.</p><div data-fig="rep"></div>
+<details><summary>Three more replicate measures</summary><div><p>The areas are those of the curves in the paper. Resolution entropy depends strongly on the single highest amount, and the published values could not be reproduced.</p><div data-fig="area"></div></div></details></section>
 
-<section id="no-annotation">
-  <h2>Completeness of the transcripts (BUSCO)</h2>
-  <p>The paper's measure for assembly without an annotation: how many of 11,366 conserved eutherian genes appear complete among the transcripts. Mouse ES reads, BUSCO 6.1, gene set eutheria_odb10.</p><p>BUSCO counts several transcripts of one gene as duplicates.</p>
-  %BUSCO%
-</section>
-
-<section id="lowering">
-  <h2>Follow-up: lowering Rustle's wrong models</h2>
-  <p>Rustle only. Without an annotation Rustle reports 920 wrong intron chains and 635 models with the right chain but an end more than 50 bases off on the human set (829 and 294 on mouse), against 37,959 and 23,412 right models. Each test below was pre-registered with its bar before it was run. Made at an earlier state of Rustle; totals differ from the charts above.</p>
-  <h3>Wrong ends: they are too long, and an existing switch fixes most of it</h3>
-  <p>The full matches with a wrong end reach past the true end (221 at the 3′ end, 180 upstream at the 5′ end, human set). The switch <code>RUSTLE_FINAL_ENDS=both</code> moves each end to the most extended end that enough reads reach. Chains do not change.</p>
-  <div class="scroll"><table><thead><tr><th>End rule</th><th>Human sim: ends off</th><th>Human sim: right</th><th>Human sim: precision</th><th>Mouse sim: ends off</th><th>Mouse sim: right</th><th>WTC11: both ends match</th><th>WTC11: 5′ supported</th><th>WTC11: SIRV sens / prec</th><th>ES: both ends match</th><th>ES: 5′ supported</th><th>ES: SIRV sens / prec</th></tr></thead><tbody><tr class=""><td style="text-align:left;white-space:normal">Most extended read</td><td>377</td><td>37,959</td><td>0.961</td><td>190</td><td>23,412</td><td>0.264</td><td>0.784</td><td>0.78 / 0.95</td><td>0.286</td><td>0.616</td><td>0.80 / 0.96</td></tr><tr class="rustle"><td style="text-align:left;white-space:normal"><code>RUSTLE_FINAL_ENDS=both</code> (row 2427)</td><td>324</td><td>38,009</td><td>0.962</td><td>62</td><td>23,542</td><td>0.449</td><td>0.938</td><td>0.81 / 0.98</td><td>0.453</td><td>0.815</td><td>0.81 / 0.98</td></tr><tr class=""><td style="text-align:left;white-space:normal">3′ end only (row 2427)</td><td>282</td><td>38,061</td><td>0.963</td><td>118</td><td>23,486</td><td>0.293</td><td>0.784</td><td>0.80 / 0.96</td><td>0.327</td><td>0.616</td><td>0.81 / 0.98</td></tr><tr class=""><td style="text-align:left;white-space:normal">Largest read-end cluster (row 2428, closed)</td><td>459</td><td>37,875</td><td>0.959</td><td>114</td><td>23,491</td><td>0.395</td><td>0.924</td><td>0.81 / 0.98</td><td>0.408</td><td>0.783</td><td>0.81 / 0.98</td></tr></tbody></table></div>
-  <p>The switch misses the bar on the human simulation (14 % fewer wrong ends; the bar was 50 %). It holds on the mouse simulation (−67 %), and on real reads every measure rises: both ends of full matches agree with the annotation in 0.45 instead of 0.26 (WTC11), the 5′ end is supported by an annotated start or same-sample CAGE peak for 94 % instead of 78 % of known models, and spike-in precision rises to 0.98.</p>
-  <h3>Wrong chains: in the reads, not made by the assembler, and not correctable from read counts</h3>
-  <p>Removing models that no single read carries end to end removes 10.5 % of the wrong chains on the human set (8.8 % on mouse) and no right model; the bar was half of the wrong chains, so it fails. Most wrong chains are carried by many reads: 485 of 920 by more than five.</p>
-  <p>Two read-based junction corrections were then tested (pre-registered bar: wrong chains fall by 30 % or more, right models by at most 0.2 %):</p>
-  <div class="scroll"><table><thead><tr><th>Arm</th><th>Human sim: wrong chains</th><th>Human sim: right</th><th>Mouse sim: wrong chains</th><th>Mouse sim: right</th><th>WTC11 SIRV sens / prec</th><th>ES SIRV sens / prec</th><th>WTC11 curated novel chains</th></tr></thead><tbody>
-  <tr><td style="text-align:left">No correction</td><td>920</td><td>38,009</td><td>829</td><td>23,542</td><td>0.81 / 0.98</td><td>0.81 / 0.98</td><td>7</td></tr>
-  <tr><td style="text-align:left;white-space:normal">Existing read-level snap, <code>RUSTLE_READ_JUNCTION_SNAP=10</code></td><td>1,523</td><td>35,842</td><td>1,009</td><td>22,178</td><td>0.74 / 0.93</td><td>0.74 / 0.93</td><td>6</td></tr>
-  <tr><td style="text-align:left;white-space:normal">New: a model junction moves onto a read junction with 20× its reads (one site shared, other within 10 bases)</td><td>916</td><td>37,961</td><td>840</td><td>23,452</td><td>0.81 / 1.00</td><td>0.81 / 1.00</td><td>7</td></tr>
-  </tbody></table></div>
-  <p>Both fail. The existing snap makes every measure worse. The narrower rule is harmless on real reads (spike-in precision reaches 1.00, a few hundred duplicate models disappear) but fixes almost none of the simulated wrong chains. The reason: only 148 of their new junctions are a one-site shift of a true junction, and in 76 of these the reads carry the wrong junction more often than the true one (in 49 the true one has no read at all). The wrong chains are in the reads and cannot be fixed by read counts.</p>
-</section>
-
-<section id="quantification">
-  <h2>Quantification: how well does the TPM of a model follow its abundance?</h2>
-  <p>The measures follow the consortium's evaluation code as used for the paper. Each tool is scored on its own amounts: Rustle's and StringTie's TPM, FLAIR <code>quantify</code>, IsoQuant's transcript counts, scaled to one million per sample. ↑ means higher is better, ↓ lower is better.</p>
-  <h3>Simulated reads: complete truth</h3>
-  <p>The same simulated reads as in the section above, compared with the simulated abundance of every transcript a model matches exactly. SCC = Spearman correlation, MRD = median relative difference, NRMSE = root mean squared error over the standard deviation, all on log<sub>2</sub>(TPM+1) of the transcripts both sides report. The last two columns count every simulated transcript, with zero for one that is not reported.</p>
-  %Q_simt%
-  <h3>Replicates: no truth, only agreement</h3>
-  <p>Each sample has three replicates. Irreproducibility (IM) is the mean coefficient of variation of a transcript's log abundance across them; consistency (CM) is the share of transcripts that are either above 1 TPM in all replicates or in none. ACVC and ACC are the areas under the curves that the paper draws for these two measures.</p>
-  <p>Two ways were run for every tool. First, each replicate assembled on its own, so that the models differ between replicates and IM is high. Second, one assembly of all twelve replicates, quantified in each replicate: StringTie <code>-e</code>, FLAIR <code>quantify</code>, IsoQuant with the twelve files as one experiment, Rustle's multi-sample mode.</p>
-  %Q_imt%
-  %Q_cmt%
-  <details><summary>Areas under the curves (ACVC, ACC)</summary>%Q_act%%Q_acct%</details>
-  <h3>Cell mixing: a truth made from two samples</h3>
-  <p>The H1-mix library is a mix of H1 stem cells and the endoderm cells derived from them (H1-DE). The expected abundance in the mix is a·H1 + (1−a)·DE from the pure samples, compared per replicate with what is measured in the mix. The paper does not give the mixing ratio a; 0.54 reproduces the published values of a submitted pipeline (correlation within 0.001), and no correlation here changes by more than 0.012 between 0.50 and 0.58.</p>
-  %Q_mixt%
-  <h3>Spike-ins: is a known RNA given an abundance at all?</h3>
-  <p>PET is the share of spike-ins given a TPM above zero, per replicate (range over the four samples). For a spliced SIRV this needs a model with its exact intron chain. The 92 ERCCs are single-exon; every tool quantifies between 30 and 58 % of them.</p>
-  %Q_pet%
-  <h3>Spike-ins: how close is the abundance to the amount put in?</h3>
-  <p>Amount of each of the 176 spike-ins added (the consortium's figure data) against each tool's estimate per sample, the mean of its three replicates: both sides scaled to one million over the 176 spike-ins, a spike-in without an estimate counted as zero, measures on log<sub>2</sub>(TPM+1). Range over the four samples.</p>
-  <p>A spike-in that is not assembled counts as zero and pulls the correlation down.</p>
-  %Q_spike%
-  <h3>Resolution entropy</h3>
-  <p>Resolution entropy (RE) asks how evenly a tool's abundances spread over 100 equal-width bins of TPM; higher means finer resolution. The formula is the consortium's, but its value depends strongly on which transcripts enter and on the single highest TPM, and the published values could not be reproduced.</p>
-  %Q_re%
-  <p class="note">Checks of the scoring: applied to the output of one submitted pipeline, the same code reproduces its published simulation values (human SCC 0.920, MRD 0.164, NRMSE 0.386; mouse identical), its replicate measures within 0.002 (IM, CM, ACC) and 0.007 (ACVC), and its cell-mixing correlation (within 0.001; MRD and NRMSE within 0.011). Not compared: nanopore libraries and the other library types.</p>
-</section>
-
-<section id="ledgers">
-  <h2>Where the remaining gaps come from</h2>
-  <p>The table below covers all four tools; the rest of this section is about Rustle only and was made at an earlier state of it, so its totals differ from the charts above. Each miss was traced to the step that loses it, against the truth each test provides (register row 2504). A cause was to get a new rule only if it held 30 or more items and was not already ruled on by an earlier test on real reads.</p>
-  <h3>Spike-in abundance: missing spike-ins, not quantification</h3>
-  <p>On the 83 WTC11 spike-ins that all four tools estimate, without and with the annotation, the correlations with the amount put in lie between 0.79 and 0.83; Rustle is at 0.80 in both modes. Over all 176 the tools spread from 0.59 to 0.87, because spike-ins a tool does not assemble count as zero. The other three samples agree (0.75 to 0.82 on the 82 or 83 shared ones). Each replicate assembled on its own.</p>
-  %Q_common%
-  <h3>Known transcripts missed in the simulation</h3>
-  <p>Without an annotation Rustle misses 9,492 of 41,964 known simulated human transcripts. Each is counted once, at the first place it is lost; the third column gives, for the filters, the share of everything that filter removes in this simulation that is a true transcript.</p>
-  <div class="scroll"><table class="defs"><thead><tr><th>First loss</th><th>Transcripts</th><th>True share of what the step removes (simulation)</th><th>Tested on real reads</th></tr></thead><tbody>
-  <tr><td>Isoform-fraction rule (minor isoforms of a locus)</td><td>2,288</td><td>39 %</td><td>7 to 14 % of what it removes is annotated; read and score exemptions failed or gave little (rows 1063, 1719, 2244; a rescue at chain score 0.1 is already on)</td></tr>
-  <tr><td>Single-exon read floor</td><td>2,069</td><td>86 %</td><td>keeping more single-exon models cost precision on 3 of 5 samples (rows 2378, 2386)</td></tr>
-  <tr><td>Sub-chain rule (contained chains)</td><td>899</td><td>12 %</td><td>rows 859, 1840, 2247</td></tr>
-  <tr><td>Annotated non-canonical intron: every read carries it, the junction gate rejects it and the gene is lost</td><td>923</td><td>–</td><td>real reads rarely follow such annotations; read-supported non-canonical rules failed precision (row 2446); the two opt-in candidates (rows 2449, 2452) do not admit these motifs</td></tr>
-  <tr><td>No read carries the full chain</td><td>614</td><td>–</td><td>not recoverable from the reads</td></tr>
-  <tr><td>Spliced-share and retained-intron rules</td><td>335 + 231</td><td>59 %, 77 %</td><td>rows 1848, 2220, 2246, 2247</td></tr>
-  <tr><td>Right chain, an end more than 50 bases off</td><td>308</td><td>–</td><td>end rules, rows 1992, 2427, 2428</td></tr>
-  <tr><td>Same chain as another simulated transcript, credited to that one</td><td>318</td><td>–</td><td>one model per chain; second start forms, row 1132</td></tr>
-  <tr><td>Chain-score filter</td><td>230</td><td>–</td><td>cut chosen from a grid in row 1810</td></tr>
-  <tr><td>Other: single-exon models removed as contained (366), chains only in side products that are not meant for the final list (early ends, copies, one-read lists: 475), a junction moved by up to 10 bases (68), the rest (368)</td><td>1,277</td><td>–</td><td>junction replacement: SIRV loss ledger, rows 2432, 2433</td></tr>
-  </tbody></table></div>
-  <p>The pattern is the same in every row: on simulated reads each filter looks costly, because simulated reads do not have the noise these filters remove (fragments of genomic DNA and pre-mRNA, internal priming, truncated molecules). Each was relaxed before on real reads and cost precision there. The mouse simulation gives the same order (2,967 missed: 1,300 filters, 807 single-exon, 590 non-canonical or no read chain).</p>
-  <h3>One rule per cause, tested (row 2504b)</h3>
-  <p>Each cause with 30 or more transcripts that no closed lever covers got one rule, its value fixed before the run (half or double the default). Bars: known sensitivity in the human simulation up by 2 points (reference-match share on WTC11 for the start rules); on the mouse simulation and mouse ES precision down by no more than 0.005 and more correct chains gained than lost; on A119b (human testis, not LRGASP) no fewer exact chains and wrong chains up by no more than 0.5 %. <b>None of the ten passes.</b></p>
-  <div class="scroll"><table><thead><tr><th>Rule</th><th>Known sensitivity, human sim (bar +0.02)</th><th>Precision, mouse ES</th><th>Wrong chains, A119b</th></tr></thead><tbody>
-  <tr><td style="text-align:left">Isoform fraction 0.02 → 0.01</td><td>+0.0195</td><td>−0.027</td><td>+13.8 %</td></tr>
-  <tr><td style="text-align:left">Single-exon floor quantile 0.82 → 0.75</td><td>+0.001</td><td>−0.007</td><td>0.0 %</td></tr>
-  <tr><td style="text-align:left">Sub-chain ratio 0.3 → 0.15</td><td>+0.001</td><td>−0.001</td><td>+0.6 %</td></tr>
-  <tr><td style="text-align:left">Spliced share 0.05 → 0.025</td><td>+0.003</td><td>−0.002</td><td>+1.3 %</td></tr>
-  <tr><td style="text-align:left">Retained-intron ratio 10 → 20</td><td>+0.003</td><td>−0.004</td><td>+1.5 %</td></tr>
-  <tr><td style="text-align:left">Chain-score cut 0.02 → 0.01</td><td>+0.001</td><td>−0.001</td><td>+4.1 %</td></tr>
-  <tr><td style="text-align:left">One model per start cluster</td><td>0</td><td>0</td><td>+0.5 %</td></tr>
-  <tr><td style="text-align:left">Add the early-ends chains</td><td>+0.003</td><td>−0.003</td><td>+1.5 %</td></tr>
-  <tr><td style="text-align:left">Add the copies chains</td><td>+0.008</td><td>−0.031</td><td>+53.5 %</td></tr>
-  <tr><td style="text-align:left">Median 5′ end of the model's reads</td><td>−0.012 (WTC11 reference match +0.017)</td><td>+0.000</td><td>−0.6 %</td></tr>
-  </tbody></table></div>
-  <p>Only the isoform-fraction rule comes near the bar, at a cost of 2.7 points of precision on mouse ES and 14 % more wrong chains on A119b. At 0.01, known sensitivity in the human simulation rises from 0.774 to 0.793, Rustle reports 7,500 more models on WTC11 (supported novel models 25,120 to 29,340), and spike-in precision on mouse ES falls from 0.98 to 0.97; the quantification correlations, IM and CM move by 0.02 or less. Not tested, because the lever is closed or the data are absent: annotated non-canonical introns (junction gate), chains no read carries, one-read chains, junctions moved by up to 10 bases. The A119b column is against a baseline run through the same assembly step as the rules.</p>
-  <h3>Genes lost to a non-canonical intron (row 2504c)</h3>
-  <p>Of the 810 annotated non-canonical introns behind the 923 simulated misses, real WTC11 reads splice only 65 exactly (at least 5 reads); 131 are spliced a few bases away (the annotation is off, the simulation copied it). On WTC11, 14 genes with strong exact support had no Rustle model at all. A narrow rule admits a non-canonical chain only where the gene would otherwise have no model and at least 90 % of the reads spanning the intron splice it exactly.</p>
-  <div class="scroll"><table><thead><tr><th>Sample</th><th>Chains added</th><th>Correct</th><th>Precision</th><th>Without the rule</th></tr></thead><tbody>
-  <tr><td>WTC11</td><td>10</td><td>7</td><td>0.70</td><td>0.63</td></tr>
-  <tr><td>Mouse ES</td><td>8</td><td>3</td><td>0.38</td><td>0.39</td></tr>
-  <tr><td>A119b</td><td>6</td><td>2</td><td>0.33</td><td>0.24</td></tr>
-  <tr><td>HG002</td><td>3</td><td>1</td><td>0.33</td><td>0.31</td></tr></tbody></table></div>
-  <p>It fails its bar on mouse ES by 0.012 and adds a handful of genes per sample: no effect on any LRGASP measure.</p>
-  <h3>5′ ends on WTC11: often a second real start</h3>
-  <p>6,957 of Rustle's 24,975 full matches start more than 50 bases from the annotated start; 4,875 of them upstream. The same-sample CAGE peaks show which start is real.</p>
-  <div class="scroll"><table><thead><tr><th>CAGE peak at</th><th>Full matches</th><th>Reading</th></tr></thead><tbody>
-  <tr><td>both starts</td><td>3,075</td><td style="text-align:left">two real starts; the annotation lists one</td></tr>
-  <tr><td>Rustle's start only</td><td>2,270</td><td style="text-align:left">Rustle right, counted as off</td></tr>
-  <tr><td>annotated start only</td><td>681</td><td style="text-align:left">Rustle wrong</td></tr>
-  <tr><td>neither</td><td>931</td><td style="text-align:left">undecided</td></tr></tbody></table></div>
-  <p>More read 5′ ends sit at the annotated start than at Rustle's in 2,094 of these models. Mouse ES, with the generic mouse peak set rather than same-sample CAGE, shows a similar pattern: Rustle's start alone in a peak 2,198, the annotated start alone 915, both 1,177, neither 1,373.</p>
-</section>
-
-<section id="validity">
-  <h2>How far the comparison can be trusted</h2>
-  <p><b>Same alignments, same files, same formulas.</b> All four tools read the same BAM files: the consortium's cDNA-PacBio reads (three replicates per sample), oriented by their poly(A) tail, the tail cut, mapped with minimap2 to the consortium's genome. Every assembly was classified with SQANTI3 6.1 against the consortium's GENCODE, CAGE, poly(A) and short-read junction files, and one script computes every measure.</p><p><b>Check of the scoring.</b> Run on the per-transcript tables the consortium published, the script reproduces 154 of 154 published summary values (spike-in sensitivity, precision and redundancy; simulation sensitivity).</p><p><b>Two things that check uncovered.</b> The published WTC11 tables use the same-sample CAGE peaks, not the generic peak set named in the evaluation README; all four tools are scored the same way. The published mouse tables were made with a CAGE file in mm10 coordinates on the GRCm39 genome, so only about 1 % of known models have CAGE support there (43 % with the correct file). The mouse rows here use the same file, so that they compare with the paper; with the correct file Rustle's supported known models rise from 76 % to 83 %.</p><p><b>Versions and settings.</b> StringTie 3.0.3 (<code>-L</code>); FLAIR 3.0.1 (<code>collapse --trust_ends --allow_paralogs</code>); IsoQuant 4.1.0 (<code>-d pacbio_ccs --use_secondary</code>). Rustle uses secondary alignments, so FLAIR and IsoQuant run with their own switch for them; StringTie has none. IsoQuant is told that the tails were cut. StringTie gives unspliced models no strand; they were given the strand of their reads, otherwise none of the unspliced spike-ins could count for it.</p>
-  <p><b>The authors' own runs.</b> The FLAIR and IsoQuant teams submitted runs of their own to LRGASP, with the annotation, with the versions and filters they chose. The table compares them with the runs here. IsoQuant agrees closely on the spike-ins and the simulation; on real reads the submission has fewer models and more annotated ends. FLAIR's submission is much more precise than the run here on the spike-ins and has less than a third of the models, so the FLAIR rows on this page describe these settings, not the best FLAIR can do.</p>
-  %RECIPES%
-  <h3>Not measured</h3>
-  <p>The nanopore libraries and the manatee sample; the share of each model covered by long reads; the 3′ support from QuantSeq (SQANTI3 6.1 counts it differently from the consortium's version, 40 % against 58 % on the same GTF, so it is left out; the paper's supported-model measures do not use it). In the hand-annotated loci, chains with a single intron and single-exon models are not scored.</p>
-</section>
-
-<footer>
-  Reads, genomes, annotations, CAGE, short-read junction tables, simulated reads and the published evaluations are the consortium's public files (cgl.gi.ucsc.edu/data/LRGASP). Formulas follow github.com/LRGASP/lrgasp-challenge-1-evaluation.
-</footer>
+<section id="validity"><h2>Details</h2><div>
+<details><summary>The teams' own runs of FLAIR and IsoQuant, beside the runs here</summary><div><p>Both teams sent LRGASP a run with the annotation, with their own versions and filters. The FLAIR rows of this page describe the settings used here, not the best FLAIR can do.</p><div data-fig="recipes"></div></div></details>
+<details><summary>Rustle only: what it misses, and what was tried</summary><div>
+<p>Without the annotation, at an earlier state of Rustle, so the totals differ from the charts above.</p>
+<h3>Known transcripts missed in the simulated human reads, by the step that loses them</h3><div data-fig="missed" class="half"></div>
+<p>Simulated reads lack the noise these steps remove (pieces of DNA and unspliced RNA, cut molecules), so the steps look costly here.</p>
+<h3>Ten looser rules: none passes all three limits</h3>
+<p>The dashed line is the limit set before the run. Blue = within the limit, grey = not.</p><div data-fig="rules"></div>
+<h3>Wrong ends: four rules for the ends</h3><div data-fig="ends"></div>
+<h3>Wrong introns: two corrections, both fail</h3>
+<p>Wrong transcripts had to fall by 30 %. The errors are in the reads: often more reads carry the wrong junction than the true one.</p><div data-fig="junctions"></div>
+<div class="two"><div><h3>Non-canonical introns let in where the gene would be lost</h3><p>27 transcripts in four samples; it fails its limit on mouse ES.</p><div data-fig="noncanon"></div></div>
+<div><h3>Starts more than 50 bases from the annotated one: where is the CAGE peak?</h3><p>Full matches only. A peak marks a real start. The mouse peaks are a general set, not from the same sample.</p><div class="key" data-key="starts"></div><div data-stack="starts"></div></div></div></div></details>
+<details><summary>What each measure means</summary><div><dl>
+<div><dt>Spike-ins</dt><dd>SIRV-Set 4: 69 spliced and 15 long unspliced RNAs (4 to 12 kb); for amounts also 92 ERCC RNAs. Precision = correct transcripts of all reported on the spike-in sequences.</dd></div>
+<div><dt>Kinds of transcripts (SQANTI3)</dt><dd>Known = all introns of an annotated transcript (FSM). Part of a known one = a consecutive part of them (ISM). New mix of known sites = NIC. New splice site = NNC.</dd></div>
+<div><dt>Supported</dt><dd>Known (SRTM): start within 50 bases of an annotated start or in a CAGE peak, end within 50 bases of an annotated end or with a poly(A) motif. New (SNTM): the same, and short reads across every junction. The consortium's mouse files carry almost no CAGE support, so mouse values are lower for every tool that finds its own ends.</dd></div>
+<div><dt>Annotation</dt><dd>GENCODE v39 (human) and vM28 (mouse) judge the transcripts; the tools got v38 and vM27 with the spike-ins, as the participants did: Rustle <code>--guide</code>, StringTie <code>-G</code>, FLAIR <code>correct</code> and <code>collapse -f</code>, IsoQuant <code>--genedb</code>.</dd></div>
+<div><dt>Correlation and median error</dt><dd>Spearman correlation (SCC) and median relative difference (MRD) on log2(TPM+1). The paper's third measure, NRMSE, is left out: it orders the tools much as the correlation does (rank correlation 0.83 to 1.00).</dd></div>
+<div><dt>Variation and consistency</dt><dd>Variation (IM) = mean coefficient of variation of the log amount across replicates. Consistency (CM) = share of transcripts above 1 TPM in all replicates or in none. Pooled = one assembly of all twelve replicates, then counted in each: StringTie <code>-e</code>, FLAIR <code>quantify</code>, IsoQuant with twelve files, Rustle's multi-sample mode.</dd></div>
+<div><dt>Mix</dt><dd>Expected = 0.54 · H1 + 0.46 · endoderm. The paper does not give the ratio; 0.54 reproduces the published values of a submitted run, and no correlation changes by more than 0.012 between 0.50 and 0.58.</dd></div></dl></div></details>
+<details><summary>How the tools were run, and how the scoring was checked</summary><div>
+<p>Reads: three replicates per sample, oriented by their poly(A) tail, tail cut, mapped with minimap2 to the consortium's genome. Transcripts classified with SQANTI3 6.1 and the consortium's files.</p>
+<p>StringTie 3.0.3 (<code>-L</code>); FLAIR 3.0.1 (<code>collapse --trust_ends --allow_paralogs</code>); IsoQuant 4.1.0 (<code>-d pacbio_ccs --use_secondary</code>, told that the tails were cut). Rustle uses secondary alignments, so FLAIR and IsoQuant run with their switch for them; StringTie has none. Unspliced StringTie transcripts got the strand of their reads.</p>
+<p>The scoring script reproduces 154 of 154 published values for the transcripts. For the amounts it reproduces the published simulation values of one submitted run, its replicate measures within 0.007 and its mix within 0.011.</p>
+<p>The published mouse tables used a CAGE file of another genome version; the same file is used here so that the values compare with the paper. With the right file, Rustle's supported known transcripts rise from 76 to 83 %.</p>
+<p>Not measured: nanopore libraries, the manatee sample, reads covering each transcript, end support from QuantSeq.</p></div></details></div></section>
+<p class="s">Reads, genomes, annotations and published evaluations: cgl.gi.ucsc.edu/data/LRGASP. Formulas: github.com/LRGASP/lrgasp-challenge-1-evaluation.</p>
 </main>
-<script>
-const DATA = %DATA%;
-const COL = ['var(--m1)', 'var(--m2)', 'var(--m3)'];
-const NS = 'http://www.w3.org/2000/svg';
-const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
-const fmt = v => v == null ? 'n/a' : (v + 1e-9).toFixed(2);
-function draw(box) {
-  const c = DATA[box.dataset.chart]; if (!c) { box.remove(); return; }
-  box.innerHTML = '';
-  const h3 = document.createElement('h3'); h3.textContent = c.title; box.append(h3);
-  const lg = document.createElement('p'); lg.className = 'legend';
-  c.measures.forEach((m, i) => { const s = document.createElement('span'); s.style.setProperty('--c', COL[i]); s.textContent = m; lg.append(s); }); box.append(lg);
-  const W = Math.max(300, box.clientWidth - 28), wide = W > 430, L = wide ? 150 : 128, R = wide ? 38 + 38 * c.measures.length : 14, RH = 25, T = 20, H = T + RH * c.rows.length + 6;
-  const x = v => L + v * (W - L - R);
-  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': c.title + ': ' + c.measures.join(', ') + ' per tool, scale 0 to 1' });
-  [0, .25, .5, .75, 1].forEach(t => { svg.append(el('line', { class: 'grid', x1: x(t), x2: x(t), y1: T - 4, y2: H - 4 })); svg.append(el('text', { class: 'tick', x: x(t), y: 10, 'text-anchor': 'middle' }, t === 0 ? '0' : t === 1 ? '1' : t === .5 ? '0.5' : '')); });
-  const tip = document.createElement('div'); tip.className = 'tip';
-  c.rows.forEach((r, i) => {
-    const y = T + RH * i + RH / 2;
-    if (r.head) { svg.append(el('text', { class: 'head', x: 6, y: y + 5 }, r.head)); return; }
-    const g = el('g', { class: 'row', tabindex: 0 });
-    if (r.kind === 'rustle') g.append(el('rect', { class: 'band', x: 0, y: y - RH / 2 + 1, width: W, height: RH - 2, rx: 3 }));
-    g.append(el('rect', { class: 'hit', x: 0, y: y - RH / 2, width: W, height: RH }));
-    const name = wide || r.name.length < 19 ? r.name : r.name.slice(0, 17) + '…';
-    g.append(el('text', { x: 6, y: y + 4, class: r.kind === 'rustle' ? 'me' : '' }, name));
-    const vs = r.v.filter(v => v != null);
-    if (vs.length > 1) g.append(el('line', { class: 'stem', x1: x(Math.min(...vs)), x2: x(Math.max(...vs)), y1: y, y2: y }));
-    r.v.forEach((v, k) => { if (v != null) g.append(el('circle', { class: 'dot', cx: x(v), cy: y, r: 5.5, fill: COL[k] })); });
-    if (wide) r.v.forEach((v, k) => g.append(el('text', { class: 'val', x: W - R + 44 + 38 * k, y: y + 4, 'text-anchor': 'end' }, fmt(v))));
-    const show = () => { tip.innerHTML = `<b>${r.name}</b><span class="t">${r.tag}</span><br>` + c.measures.map((m, k) => `${m}: ${fmt(r.v[k])}`).join('<br>') + `<br><span class="t">${r.extra}</span>`; tip.style.display = 'block';
-      const top = svg.getBoundingClientRect().top - box.getBoundingClientRect().top + (y + RH / 2 + 4) * svg.getBoundingClientRect().height / H; tip.style.top = top + 'px'; tip.style.left = Math.min(L * .5, box.clientWidth - 310 > 0 ? L * .5 : 8) + 'px'; };
-    const hide = () => { tip.style.display = 'none'; };
-    g.addEventListener('mouseenter', show); g.addEventListener('mouseleave', hide); g.addEventListener('focus', show); g.addEventListener('blur', hide); g.addEventListener('click', show);
-    svg.append(g);
-  });
-  box.append(svg, tip);
-  const d = document.createElement('details'), s = document.createElement('summary'); s.textContent = 'Table'; d.append(s);
-  const sc = document.createElement('div'); sc.className = 'scroll';
-  sc.innerHTML = '<table><thead><tr><th>Tool</th>' + c.measures.map(m => `<th>${m}</th>`).join('') + '<th>Counts</th></tr></thead><tbody>' +
-    c.rows.map(r => r.head ? `<tr class="group"><th colspan="${c.measures.length + 2}">${r.head}</th></tr>` : `<tr class="${r.kind}"><th>${r.name}</th>` + r.v.map(v => `<td>${fmt(v)}</td>`).join('') + `<td style="white-space:normal;text-align:left">${r.extra}</td></tr>`).join('') + '</tbody></table>';
-  d.append(sc); box.append(d);
-}
-const boxes = [...document.querySelectorAll('[data-chart]')];
-const all = () => boxes.forEach(b => b.isConnected && draw(b));
-all(); let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(all, 150); });
-document.querySelectorAll('.pair').forEach(p => { if (!p.children.length) p.closest('section') && p.remove(); });
-</script>
+<script>{
+const FIG=/*FIG*/,ST=/*STACK*/;
+const $$=s=>[...document.querySelectorAll(s)],esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const neg=s=>s.replace('-','\u2212'),FM={r2:v=>(v+1e-9).toFixed(2),r3:v=>v.toFixed(3),r4:v=>v.toFixed(4),pc:v=>(100*v).toFixed(v<.0995&&v>0?1:0)+' %',n:v=>Math.round(v).toLocaleString('en-US'),s1:v=>neg((v>0?'+':'')+(100*v).toFixed(Math.abs(v)<.1?1:0))};
+const tk=(v,f)=>v===0?'0':f==='pc'?Math.round(100*v)+' %':f==='s1'?neg((v>0?'+':'')+Math.round(100*v)):f==='n'?Math.round(v).toLocaleString('en-US'):String(+v.toFixed(f==='r4'?3:2));
+// one figure = rows named once at the left, one column per measure
+function draw(box){const F=FIG[box.dataset.fig],W=box.clientWidth;if(!W)return;
+ const two=F.marks.length>1,long=(F.w||0)>200,over=long&&W<680,L=over?0:F.w||84,need=two?235:205,n=F.panels.length,fit=Math.max(1,Math.min(n,Math.floor((W-L)/need))),per=Math.ceil(n/Math.ceil(n/fit)),pw=(W-L)/per,num=two?110:62,RH=over?44:two?30:26,T=20;
+ let y=T;const Y=F.rows.map(r=>{const h=r.h?28:RH,a=y;y+=h;return[a,h]}),H=y+4;let out=two&&F.marks[0][0]!=='without the annotation'?`<div class="key">${F.marks.map(m=>`<span><i class="${m[1]?'o':''}"></i>${esc(m[0])}</span>`).join('')}</div>`:'';
+ for(let a=0;a<n;a+=per){const ps=F.panels.slice(a,a+per);let g='';
+  const heads=()=>F.rows.forEach((r,i)=>{const[t,h]=Y[i];g+=r.h?`<text class="h" x="0" y="${t+20}">${esc(r.h)}</text>`:`<text x="0" y="${over?t+16:t+h/2+5}">${esc(r.n)}</text>`});
+  ps.forEach((p,k)=>{const x0=L+k*pw+10,x1=L+(k+1)*pw-num-14,X=v=>x0+(Math.min(Math.max(v,p.ax[0]),p.ax[1])-p.ax[0])/(p.ax[1]-p.ax[0])*(x1-x0),t3=p.ax[0]<0?[p.ax[0],0,p.ax[1]]:[0,p.ax[1]/2,p.ax[1]];
+   t3.forEach((v,j)=>g+=`<path d="M${X(v)} ${T-3}V${H-4}" stroke="var(--line)"/><text class="q" x="${X(v)}" y="11" text-anchor="middle">${j===1&&v?'':tk(v,p.f)}</text>`);
+   if(two)F.marks.forEach((m,j)=>g+=`<circle cx="${x1+12+55*j+37}" cy="8" r="4" fill="${m[1]?'none':'var(--ink)'}" stroke="var(--ink)" stroke-width="1.6"/>`);
+   if(p.ref!=null)g+=`<path d="M${X(p.ref)} ${T-3}V${H-4}" stroke="var(--ink)" stroke-dasharray="4 4"/>`;
+   F.rows.forEach((r,i)=>{const v=p.v[i];if(r.h||!v)return;const[t,h]=Y[i],c=over?t+30:t+h/2,col=`var(--${r.c})`;
+    g+=`<rect class="cell" x="${x0-8}" y="${over?t+20:t}" width="${pw-6}" height="${over?20:h}" data-t="${esc([r.n+', '+p.t,...v.map((m,j)=>m?`${two?F.marks[j][0]+': ':''}${FM[p.f](m.v)}${m.t?' ('+m.t+')':''}`:'').filter(z=>z)].join('\n'))}"/>`;
+    v.forEach((m,j)=>{const cy=two?c+(j?6:-6):c,o=F.marks[j][1],nx=two?x1+12+55*j+51:x1+62;
+     g+=`<text class="v" x="${nx}" y="${c+5}" text-anchor="end">${m?FM[p.f](m.v):'–'}</text>`;if(!m)return;
+     if(p.bar){const z=X(0),e=X(m.v),ok=p.good&&(p.good>0?m.v>=p.ref:m.v<=p.ref);g+=`<rect pointer-events="none" x="${Math.min(z,e)}" y="${cy-6}" width="${Math.max(Math.abs(e-z),1.5)}" height="12" rx="2" fill="${p.good&&!ok?'var(--muted)':col}"/>`;return}
+     if(m.lo!=null)g+=`<path pointer-events="none" d="M${X(m.lo)} ${cy}H${X(m.hi)}" stroke="${col}" stroke-width="3" stroke-opacity=".45" stroke-linecap="round"/>`;
+     g+=`<circle pointer-events="none" cx="${X(m.v)}" cy="${cy}" r="4.6" fill="${o?'var(--bg)':col}" stroke="${col}" stroke-width="2"/>`})})});
+  heads();
+  const lab=ps.map(p=>p.t+': '+F.rows.map((r,i)=>p.v[i]?r.n+' '+p.v[i].map(m=>m?FM[p.f](m.v):'none').join(' and '):r.h||'').join(', ')).join('. ');
+  out+=`<div><div class="hd" style="grid-template-columns:${L}px repeat(${per},${pw}px)"><span></span>${ps.map(p=>`<div><b>${esc(p.t)}</b>${ps.some(q=>q.s)?`<small>${esc(p.s)||'&nbsp;'}</small>`:''}</div>`).join('')}</div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(lab)}">${g}</svg></div>`}
+ box.innerHTML=out}
+$$('[data-stack]').forEach(b=>{const S=ST[b.dataset.stack];b.className='st';b.innerHTML=S.rows.map(r=>{if(r.h)return`<div class="g">${r.h}</div>`;const t=r.v.reduce((a,x)=>a+x,0),q=r.v.map(x=>100*x/t);
+ return`<span>${esc(r.n)}</span><div class="bar" role="img" aria-label="${esc(S.parts.map((p,i)=>`${p} ${q[i].toFixed(1)} %`).join(', '))}">${q.map((x,i)=>`<i class="k${i}" style="flex:${x} 0 0" data-t="${esc(`${r.n}\n${S.parts[i]}: ${x.toFixed(1)} %${t>200?' ('+r.v[i].toLocaleString('en-US')+')':''}`)}">${x>=6?x.toFixed(0)+' %':''}</i>`).join('')}</div><span class="e">${r.e}</span>`}).join('')});
+$$('[data-key]').forEach(b=>b.innerHTML=ST[b.dataset.key].parts.map((p,i)=>`<span><i class="q k${i}"></i>${esc(p)}</span>`).join(''));
+const all=()=>$$('[data-fig]').forEach(draw);all();let w=innerWidth,z;addEventListener('resize',()=>{clearTimeout(z);z=setTimeout(()=>{if(innerWidth!==w){w=innerWidth;all()}},120)});
+$$('details').forEach(d=>d.addEventListener('toggle',()=>d.querySelectorAll('[data-fig]').forEach(draw)));
+const tip=document.createElement('div');tip.id='tip';tip.hidden=true;document.body.append(tip);
+const show=e=>{const t=e.target.dataset?.t;tip.hidden=!t;if(!t)return;tip.textContent=t;tip.style.left=Math.max(8,Math.min(e.pageX+14,document.documentElement.clientWidth-300))+'px';tip.style.top=e.pageY+16+'px'};
+addEventListener('mousemove',show);addEventListener('click',show);
+}</script>
 </body>
 </html>

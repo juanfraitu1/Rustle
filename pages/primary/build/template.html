@@ -38,9 +38,9 @@ table{border-collapse:collapse;font-size:14px;margin:0 0 14px}td,th{padding:6px 
 <div id="same"></div></div></header>
 
 <section><div class="in"><h2>All spliced reads that fit PRY and PRY2 best</h2>
-<p>One dot is one read, coloured by the primary minimap2 wrote: <span class="a">PRY</span> or <span class="b">PRY2</span>. Click a dot to load the read below.</p>
+<p>One dot is one read, coloured by the primary minimap2 wrote: <span class="a">PRY</span> or <span class="b">PRY2</span>. Click a dot to load the read below.</p><p>minimap2 compares the scores first. It looks at the hash only when the scores are equal.</p>
 <div class="g2"><div><h3 id="h1"></h3><svg id="f1" viewBox="0 0 460 440" role="img" aria-label="Hash at PRY against hash at PRY2 for reads with equal scores: every read below the diagonal has PRY as primary, every read above it PRY2"></svg><p class="s" id="c1"></p></div>
-<div><h3 id="h2"></h3><svg id="f2" viewBox="0 0 460 440" role="img" aria-label="The same plot for reads with unequal scores: the diagonal does not separate the colours"></svg><p class="s" id="c2"></p></div></div></div></section>
+<div><h3 id="h2"></h3><svg id="f2" viewBox="0 0 460 440" role="img" aria-label="Difference in score against difference in hash for reads with unequal scores: every read with a higher score at PRY has PRY as primary, every other read PRY2, at any hash"></svg><p class="s" id="c2"></p></div></div></div></section>
 
 <section id="try"><div class="in"><h2>Give a read another name and its primary changes</h2>
 <p>The sequence, the score and the genome stay the same. This page repeats minimap2’s calculation for whatever you type.</p>
@@ -119,11 +119,19 @@ const plot=(id,R,lab)=>{$(id).innerHTML=`<path d="M52 16V396H442" fill="none" st
  R.map(o=>`<circle data-i="${P.indexOf(o)}" cx="${X(o[7][0][2])}" cy="${Y(o[7][1][2])}" r="3.6" fill="var(--p${o[2]})" fill-opacity=".8"><title>${esc(o[0])}: score ${f(o[7][0][1])} at PRY, ${f(o[7][1][1])} at PRY2; primary ${N[o[2]]}</title></circle>`).join('')+lab;
  $(id).onclick=e=>{const i=e.target.dataset?.i;if(i!=null){pick(+i);$('try').scrollIntoView()}}};
 const tag=(x,y,t,c)=>`<text x="${x}" y="${y}" text-anchor="middle" style="font-size:15px;font-weight:650;fill:var(--p${c});paint-order:stroke;stroke:var(--bg);stroke-width:10px">${t}</text>`;
-plot('f1',eq,tag(330,330,'PRY has the larger hash',0)+tag(165,70,'PRY2 has the larger hash',1));plot('f2',ne,'');
+plot('f1',eq,tag(330,330,'PRY has the larger hash',0)+tag(165,70,'PRY2 has the larger hash',1));
+// unequal scores: score difference across, hash difference up
+{const U=d=>247+Math.sign(d)*Math.log2(1+Math.abs(d))*27,Q=d=>206-d/TOP*185,sg=x=>x>0?'+'+x:x<0?'−'+-x:'0';
+$('f2').innerHTML=`<rect x="52" y="16" width="195" height="380" fill="var(--p1)" opacity=".07"/><rect x="247" y="16" width="195" height="380" fill="var(--p0)" opacity=".07"/><path d="M52 16V396H442" fill="none" stroke="var(--line)"/><path d="M247 16V396" stroke="var(--ink)" stroke-width="1.5"/><path d="M52 206H442" stroke="var(--soft)" stroke-dasharray="5 5"/>`+
+ [-50,-10,-3,0,3,10,50].map(d=>`<text class="q" x="${U(d)}" y="414" text-anchor="middle">${sg(d)}</text>`).join('')+[-4,-2,0,2,4].map(b=>`<text class="q" x="44" y="${Q(b*1e9)+4}" text-anchor="end">${sg(b)}</text>`).join('')+
+ `<text x="247" y="434" text-anchor="middle">Score at PRY minus score at PRY2</text><text transform="translate(12 206) rotate(-90)" text-anchor="middle">Hash at PRY minus hash at PRY2 (billions)</text>`+
+ ne.map(o=>{const[a,b]=o[7];return`<circle data-i="${P.indexOf(o)}" cx="${U(a[1]-b[1])}" cy="${Q(a[2]-b[2])}" r="3.6" fill="var(--p${o[2]})" fill-opacity=".8"><title>${esc(o[0])}: score ${f(a[1])} at PRY, ${f(b[1])} at PRY2; hash ${f(a[2])} and ${f(b[2])}; primary ${N[o[2]]}</title></circle>`}).join('')+
+ `<text x="149" y="8" text-anchor="middle" style="font-weight:650;fill:var(--p1)">PRY2 has the higher score</text><text x="345" y="8" text-anchor="middle" style="font-weight:650;fill:var(--p0)">PRY has the higher score</text>`;
+$('f2').onclick=e=>{const i=e.target.dataset?.i;if(i!=null){pick(+i);$('try').scrollIntoView()}}}
 const big=R=>R.filter(o=>+(o[7][1][2]>o[7][0][2])===+o[2]).length,hi=ne.filter(o=>+(o[7][1][1]>o[7][0][1])===+o[2]).length;
 $('h1').textContent=`Equal scores, ${f(eq.length)} reads`;$('h2').textContent=`Different scores, ${f(ne.length)} reads`;
 $('c1').textContent=`The primary is the copy with the larger hash in ${f(big(eq))} of ${f(eq.length)} reads.`;
-$('c2').textContent=`The primary is the copy with the higher score in ${f(hi)} of ${f(ne.length)} reads. It has the larger hash in ${f(big(ne))}: the hash is not used.`;
+$('c2').textContent=`The primary is the copy with the higher score in ${f(hi)} of ${f(ne.length)} reads. It has the larger hash in ${f(big(ne))} and the smaller one in ${f(ne.length-big(ne))}, about half each, as expected when the hash plays no part. One point is enough: ${(o=>`${o[0]} scores ${f(o[7][0][1])} at PRY and ${f(o[7][1][1])} at PRY2, so PRY is the primary although its hash is smaller`)(ne.find(o=>o[7][0][1]-o[7][1][1]===1))}.`;
 
 // 3. calculator
 const opt=o=>`<option value="${P.indexOf(o)}">${esc(o[0])}</option>`;

@@ -4,7 +4,7 @@ Two tabs of one layout (user, 24 Dec 2026), made by one builder and one template
 same switches, two columns, groups and dataset names, then one bar per tool, then the values. Left column: precision | amount within
 2-fold, of those found (or rank agreement); right column: share found. A choice of alignments or of lines / scatter carries over to the other tab.
 The six human and ape simulated libraries are in both tabs, from the same runs (comparison/tables/quant). Fly, mouse, zebrafish and yeast
-are in Assembly only: no amounts were scored on them. The old pages open as closed sections (#simulations, #comparison, #lrgasp; quant.html).
+are in Assembly only: no amounts were scored on them. The old pages open as closed sections (#simulations, #comparison; quant.html); LRGASP is its own tab since 2026-12-30.
 
   python3 performance/build/build.py OUT_DIR      (site.py runs it with the rest)
 

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rustle: pipeline, rules and results</title>
-<meta name="claude:search" content="Step-by-step description of the Rustle long-read transcript pipeline: aligning reads, assembling isoforms, grouping loci into gene families, reporting what the reads show for each copy, phasing haplotypes and counting reads, with schematic figures. A second tab lists every assembly rule with its cost. Two tabs of the same layout show how FLAIR, IsoQuant, Rustle and StringTie assemble and how they quantify on simulated reads, spike-ins and real human, ape and mouse libraries, with the LRGASP benchmark in a closed section. Further tabs cover phasing, splicing of paralogs, segmental-duplication genes, near-identical copies, reads by the number of PSVs they cross, trees and the data.">
+<meta name="claude:search" content="Step-by-step description of the Rustle long-read transcript pipeline: aligning reads, assembling isoforms, grouping loci into gene families, reporting what the reads show for each copy, phasing haplotypes and counting reads, with schematic figures. A second tab lists every assembly rule with its cost. Two tabs of the same layout show how FLAIR, IsoQuant, Rustle and StringTie assemble and how they quantify on simulated reads, spike-ins and real human, ape and mouse libraries, with the LRGASP benchmark in its own tab. Further tabs cover phasing, splicing of paralogs, segmental-duplication genes, near-identical copies, reads by the number of PSVs they cross, trees and the data.">
 <style>
 :root{
   color-scheme:light;
@@ -154,7 +154,7 @@ footer{margin-top:32px; padding-top:14px; border-top:1px solid var(--rule); font
   <b>Rustle</b>
   <nav aria-label="Tabs">
     <div><span>Method</span><a href="#steps">Pipeline steps</a><a href="#rules">Assembly rules</a></div>
-    <div><span>Results</span><a href="#performance">Assembly</a><a href="#family">Family-wise assembly</a><a href="#quantification">Quantification</a><a href="#usage">Differential usage</a><a href="#phasing">Phasing</a></div>
+    <div><span>Results</span><a href="#performance">Assembly</a><a href="#family">Family-wise assembly</a><a href="#quantification">Quantification</a><a href="#lrgasp">LRGASP benchmark</a><a href="#usage">Differential usage</a><a href="#phasing">Phasing</a></div>
     <div><span>Between species</span><a href="#trees">Trees</a></div>
     <div><span>Gene copies</span><a href="#family-proof">Family finding, tested</a><a href="#paralog-splicing">Splicing of paralogs</a><a href="#soto">SD genes</a><a href="#yag">Y gene families</a><a href="#primary">Primary among equal scores</a><a href="#psv">Primary alignment and PSVs</a><a href="#psv-effect">Reads by number of PSVs</a></div>
     <div><span>Sources</span><a href="#data">Data</a></div>
@@ -171,6 +171,7 @@ footer{margin-top:32px; padding-top:14px; border-top:1px solid var(--rule); font
   <div class="panel" id="panel-performance"><iframe data-src="performance.html" title="Assembly: FLAIR, IsoQuant, Rustle, StringTie on simulated and real reads"></iframe></div>
   <div class="panel" id="panel-family"><iframe data-src="family.html" title="Family-wise assembly: what gene families add"></iframe></div>
   <div class="panel" id="panel-quantification"><iframe data-src="quantification.html" title="Quantification: FLAIR, IsoQuant, Rustle, StringTie on simulated and real reads"></iframe></div>
+  <div class="panel" id="panel-lrgasp"><iframe data-src="lrgasp.html" title="LRGASP benchmark: FLAIR, IsoQuant, Rustle, StringTie"></iframe></div>
   <div class="panel" id="panel-usage"><iframe data-src="usage.html" title="Differential isoform usage: FLAIR, IsoQuant, Rustle, StringTie with DEXSeq, DRIMSeq, edgeR, satuRn"></iframe></div>
   <div class="panel" id="panel-phasing"><iframe data-src="comparison/phased.html" title="Phasing into haplotypes: Rustle, FLAIR2, IsoPhase, HapIso"></iframe></div>
   <div class="panel" id="panel-paralog-splicing"><iframe data-src="paralog_splicing.html" title="Splicing of paralogs, side by side"></iframe></div>
@@ -186,7 +187,7 @@ footer{margin-top:32px; padding-top:14px; border-top:1px solid var(--rule); font
 
 <script>
 (function(){
-  var links = document.querySelectorAll("#side a"), OLD = ["simulations", "comparison", "lrgasp"];   // tabs until 24 Dec 2026, now closed sections of "performance"
+  var links = document.querySelectorAll("#side a"), OLD = ["simulations", "comparison"];   // tabs until 24 Dec 2026, now closed sections of "performance"
   function show(name){
     var old = OLD.indexOf(name) >= 0 ? name : "";
     if (old) name = "performance";

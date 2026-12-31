@@ -1,7 +1,8 @@
 Pseudocode artifact: pages "Simulations" and "LRGASP benchmark"
 ===============================================================
 
-Since 2026-12-24 both are closed sections of the tab "Assembly" (LRGASP also of "Quantification") (../performance/HOWTO.txt).
+Simulations is a closed section of the tab "Assembly" (../performance/HOWTO.txt). LRGASP is its own tab (#lrgasp) since 2026-12-30 (user): charts only, no tables, each number once;
+all charts come from lrgasp/tables (build.py: tools() = one row per tool, stack() = share bars, plain() = the Rustle-only charts from tables/rustle_only.json). A few numbers in sentences of template.html are typed.
 
 Artifact: "Pseudocode", public, slug 088b74f1-27b3-4420-b5fb-33fd94a65ef9
 Served files made here:
