@@ -234,9 +234,9 @@ for v in 'pmg':
     for g in range(4): X = [r for r in A if r[0] == v and r[1] == g]; X and print('assembly', v, G[g], len(X), 'datasets; Rustle most precise', best(X, 0), 'finds most', best(X, 1))
 sizes = {v: (sum(r[0] == v for r in A), sum(r[0] == v for r in Q)) for v in 'pmg'}; print(sizes, len(C))
 head = open(f'{P}/pseudocode/rules/head.html').read(); head = head[:head.index('</head>')] if '</head>' in head else head; TPL = open(f'{H}/template.html').read()
-def page(out, title, desc, foot, more, truth='', agree='', each='', second='', depth='', **D):
+def page(out, title, desc, foot, more, truth='', agree='', each='', second='', depth='', ties='', **D):
     h = re.sub(r'<meta name="claude:search"[^>]*>', lambda m: f'<meta name="claude:search" content="{desc}">', head).replace('<title>Simulations</title>', f'<title>Rustle: {title.lower()}</title>'); s = TPL
-    for k, v in (('/*DATA*/', json.dumps(D, separators=(',', ':'), ensure_ascii=False).replace('</', '<\\/')), ('<!--TITLE-->', title), ('<!--FOOT-->', foot), ('<!--NUMBERS-->', '<details id="numbers"><summary>Every value with its counts</summary><div class="scroll" id="N"></div></details>' if D['q'] else ''), ('<!--AGREE-->', agree), ('<!--SECOND-->', second), ('<!--DEPTH-->', depth), ('<!--TRUTH-->', truth), ('<!--MORE-->', each + ''.join(f'<details id="{i}"><summary>{t}</summary><iframe data-src="{u}" title="{t}"></iframe></details>' for i, t, u in more))): assert s.count(k) == 1, k; s = s.replace(k, v)
+    for k, v in (('/*DATA*/', json.dumps(D, separators=(',', ':'), ensure_ascii=False).replace('</', '<\\/')), ('<!--TITLE-->', title), ('<!--FOOT-->', foot), ('<!--NUMBERS-->', '<details id="numbers"><summary>Every value with its counts</summary><div class="scroll" id="N"></div></details>' if D['q'] else ''), ('<!--AGREE-->', agree), ('<!--SECOND-->', second), ('<!--DEPTH-->', depth), ('<!--TIES-->', ties), ('<!--TRUTH-->', truth), ('<!--MORE-->', each + ''.join(f'<details id="{i}"><summary>{t}</summary><iframe data-src="{u}" title="{t}"></iframe></details>' for i, t, u in more))): assert s.count(k) == 1, k; s = s.replace(k, v)
     s = re.sub(r'(-?\d+\.\d{4})\d+', r'\1', s); open(f'{sys.argv[1]}/{out}', 'w').write(h + s)
     print(out, len(re.sub(r'<style.*?</style>|<script.*?</script>|<[^>]+>', ' ', s, flags=re.S).split()), 'words outside the charts')
 # Rustle with a second library of the species (row 2635): comparison/tables/second_library.tsv
@@ -252,10 +252,119 @@ pair = lambda n: n in dict(APE) or n in ('testis', 'es')
 SECOND = ("<section id='second'><h2>Rustle with a second library of the same species</h2><div class='no'>Option <code>--partners</code> with <code>RUSTLE_PARTNER_DROP=1</code>, off by default. A transcript seen in one read is added when the second library has it too; one of at most two reads is dropped when the second library reads the gene well and never shows it. "
           "Primary alignments. The other tools were run on one library each, so this is not in the charts above. Correct = same introns as an annotated transcript; – = not judged by CAT.</div><div class='card scroll'><table class='tb two'><tr><th>Library</th><th>Second library</th><th>Correct transcripts</th><th>Precision alone (change)</th><th>Correct, by CAT</th><th>Precision alone, by CAT</th></tr>"
           + part('Testis and a cell line (human and apes by RefSeq and by CAT, mouse by GENCODE)', pair) + part('Other pairs (by GENCODE)', lambda n: not pair(n)) + '</table></div></section>')
+# ---------- exact ties and the rules, each switched on and off (jobs/ties: sets.sh, run.sbatch, score.py, table.py; Y copies: comparison/tables/mm)
+def tied_loci():
+    R = json.load(open(f'{H}/../tables/ties_loci.json')); nm = {**{i: n for i, n, _ in OWN}, **dict(APE), **{'sim_' + i: n for i, n in QUANT}}; pc = lambda a, b: '>99.9 %' if a < b and 100 * a / b >= 99.95 else f'{100 * a / b:.1f} %'
+    CP, CT, CN = 'var(--accent)', 'var(--s2)', 'var(--line)'
+    # the drawing: reads (one row each) at two identical paralogs; one = where the aligner put the primary of each read
+    def pair(x0, reads, ties, found):
+        o = ''
+        for g, (nm_, y) in enumerate((('A', 0), ('B', 0))):
+            x = x0 + g * 150; o += f'<rect x="{x}" y="14" width="34" height="9" fill="var(--ink)"/><path d="M{x + 34} 18.5H{x + 86}" stroke="var(--ink)"/><rect x="{x + 86}" y="14" width="34" height="9" fill="var(--ink)"/><text x="{x + 60}" y="9" text-anchor="middle">paralog {nm_}</text>'; y = 31
+            for r in reads:
+                p = r == nm_
+                if p or ties: o += f'<g fill="{CP if p else CT}" stroke="{CP if p else CT}"><rect x="{x}" y="{y}" width="34" height="5" stroke="none"/><path d="M{x + 34} {y + 2.5}H{x + 86}" stroke-width=".8"/><rect x="{x + 86}" y="{y}" width="34" height="5" stroke="none"/></g>'; y += 8
+            o += f'<text x="{x + 60}" y="{y + 13}" text-anchor="middle" font-weight="650">{"found" if found[g] else "missed"}</text>'
+        return o
+    def scene(t, reads, found, note):
+        return f'<figure><figcaption><b>{t}</b></figcaption><div class="tg">' + ''.join(f'<div><div class="no">{h}</div><svg viewBox="0 0 272 {50 + 8 * len(reads)}" role="img" aria-label="{t}, {h.lower()}: paralog A {"found" if f[0] else "missed"}, paralog B {"found" if f[1] else "missed"}">{pair(1, reads, k, f)}</svg></div>' for h, k, f in (('Primary alignments only', 0, found), ('With tied alignments', 1, (1, 1)))) + f'</div><p class="no">{note}</p></figure>'
+    draw = scene('Eight reads fit both paralogs', 'ABAABABA', (1, 1), 'Each read gets its primary at one of the two, by chance, so both paralogs keep some reads.') + scene('Two reads fit both paralogs', 'AA', (1, 0), 'Few reads: all primaries can land on one paralog. Rustle mostly needs 2 reads for a transcript.')
+    def bar(n, parts, num, tip): return f'<div class="n">{n}</div><div data-t="{tip}" tabindex="0"><p class="tb1" role="img" aria-label="{tip}">' + ''.join(f'<em style="flex:{max(v, 0)} 0 0;background:{c}"></em>' for v, c in parts) + f'</p><span>{num}</span></div>'
+    hd = lambda t: f'<div></div><div class="hd"><span></span><span>{t}</span></div>'; real = hd('primaries alone + added by ties')
+    for r in (r for r in R if r['kind'] == 'real'):
+        a, b, n = r['also_primary'], r['loci_ties'], nm[r['set']]; real += bar(n, [(a, CP), (b - a, CT)], f'<b>{pc(a, b)}</b> + {pc(b - a, b)} <small>{n0(b - a)} of {n0(b)}</small>', f'{n}: {n0(b)} loci with tied alignments, {n0(a)} of them with primary alignments alone')
+    S = [r for r in R if r['set'].startswith('sim_')]; sim = hd('primaries alone + added by ties'); tot = collections.Counter()
+    for r in S:
+        c = collections.Counter()
+        for b in r['expressed'].values(): c.update(b)
+        tot.update(c); a, t, m, n = c['primary'], c['only_ties'], c['loci'], nm[r['set']]; sim += bar(n, [(a, CP), (t, CT), (m - a - t, CN)], f'<b>{pc(a, m)}</b> + {pc(t, m)} <small>{n0(t)} of {n0(m)}</small>', f'{n}: {n0(m)} loci with at least 2 reads; {n0(a)} found with primary alignments alone, {n0(t)} more with ties, {n0(m - a - t)} not found')
+    X = {k: sum((collections.Counter(r[k]) for r in S), collections.Counter()) for k in ('extra', 'primary_sample')}; true = ''
+    for k, n in (('extra', 'Loci only ties find'), ('primary_sample', 'Loci primaries find <small class="no">(400 per library, drawn at random)</small>')):
+        a, m = X[k]['made_there'], X[k]['loci']; true += bar(n, [(a, CP if k != 'extra' else CT), (m - a, CN)], f'<b>{pc(a, m)}</b> <small>{n0(a)} of {n0(m)}</small>', f'{n0(a)} of {n0(m)} loci hold a read that was made there')
+    ev = sum((collections.Counter(r['expressed']['every']) for r in S), collections.Counter())
+    print('loci: simulated', dict(tot), 'every read tied', dict(ev), 'real?', X)
+    k = lambda c, t: f'<span><i style="background:{c}"></i>{t}</span>'
+    return ('<section id="ties"><h2>What tied reads add to the loci found</h2><div class="no">Paralogs can be identical over the length of a read. The read then fits both equally well, and the aligner writes one place as its <b>primary</b>, by chance. The other place is a <b>tied</b> alignment. '
+            'Rustle was run twice on each library: on the primary alignments only, and with the tied ones.</div>'
+            f'<div class="key sq">{k(CP, "primary alignment, or locus found with these alone")}{k(CT, "tied alignment, or locus found only with ties")}{k(CN, "locus not found")}</div>'
+            f'<div class="card tf"><h3>1 · One read, two places</h3><div class="ts">{draw}</div>'
+            f'<h3>2 · Loci found, real reads</h3><p class="no">Full bar = all loci Rustle finds with ties.</p><div class="tr">{real}</div>'
+            f'<h3>3 · Loci found, simulated reads</h3><p class="no">Here the true loci are known. Full bar = every locus that at least 2 reads were made from. Of the loci not found, {100 * tot["neither_under5"] / tot["neither"]:.0f} % have fewer than 5 reads.</p><div class="tr">{sim}</div>'
+            f'<h3>4 · Do the loci hold reads that were made there?</h3><p class="no">Simulated reads of the six species. Every read is traced back to the place it was made from. Grey = all reads there come from another place. Loci of unspliced and other reads outside the known transcripts count here too, so there are more than in 3.</p><div class="tr">{true}</div></div></section>')
+def reach():
+    """what the reads show with the annotation in hand, no assembler: tables/reach.json"""
+    R = json.load(open(f'{H}/../tables/reach.json')); nm = {**{i: n for i, n, _ in OWN}, **dict(APE)}; pc = lambda a, b: '>99.9 %' if a < b and 100 * a / b >= 99.95 else f'{100 * a / b:.1f} %'
+    C = ('var(--accent)', 'color-mix(in srgb,var(--accent) 45%,var(--panel))', 'var(--s2)', '#d9a63a', '#8b6f9e'); CN = 'var(--line)'; CX = 'var(--muted)'
+    def bar(n, parts, num, tip): return f'<div class="n">{n}</div><div data-t="{tip}" tabindex="0"><p class="tb1" role="img" aria-label="{tip}">' + ''.join(f'<em style="flex:{max(v, 0)} 0 0;background:{c}"></em>' for v, c in parts) + f'</p><span>{num}</span></div>'
+    k = lambda c, t: f'<span><i style="background:{c}"></i>{t}</span>'; q = lambda *v: '<span class="q4">' + ''.join(f'<span>{x}</span>' for x in v) + '</span>'
+    real = [r for r in R if r['kind'] == 'real']; S = [r for r in R if r.get('reads')]; tot = lambda f: [sum(x) for x in zip(*map(f, S))]
+    def lib(w):
+        o = '<div></div><div class="hd"><span></span>' + q('primaries', '+ tied', '+ within 10', '+ all others') + '</div>'
+        for r in real:
+            a, h, i, n = r[w]['2']['added'], r[w]['2']['rustle_has']['ties'][0], r['inside']['two'] if w == 'transcripts' else 0, nm[r['set']]
+            o += bar(n, [(h, C[0]), (i, C[1]), (a[0] - h - i, CX)] + list(zip(a[1:], C[2:])), q(f'<b>{n0(a[0])}</b>', *(f'+{n0(x)}' for x in a[1:])), f'{n}: primaries show {n0(a[0])} {w}, {n0(h)} of them in the output of Rustle{f", {n0(i)} only as part of a longer one" if i else ""}; tied alignments add {n0(a[1])}, those within 10 points {n0(a[2])}, all others {n0(a[3])}')
+        return f'<div class="tr t4">{o}</div>'
+    near = '<div></div><div class="hd"><span></span><span>primary at the true place</span></div>'
+    for key, n in (('tied', 'Another place fits equally well'), ('near', 'The next place is 1 to 10 points lower'), ('far', 'The next place is more than 10 points lower')):
+        m, a, b = (sum(r['reads'][key][x] for r in S) for x in ('reads', 'primary_right', 'right_within')); near += bar(n, [(a, C[0]), (b, C[2]), (m - a - b, CN)], f'<b>{pc(a, m)}</b> <small>{n0(a)} of {n0(m)} reads</small>', f'{n}: primary at the true place for {n0(a)} of {n0(m)} reads, the other place for {n0(b)}')
+    sh, fa = tot(lambda r: r['expressed']['shown']), tot(lambda r: r['expressed']['false']); add = '<div></div><div class="hd"><span></span><span>expressed</span></div>'
+    for n, a, b in zip(('Shown by primaries', 'Added by tied alignments', 'Added by those within 10 points', 'Added by all others'), sh, fa): add += bar(n, [(a, C[0]), (b, CN)], f'<b>{pc(a, a + b)}</b> <small>{n0(a)} of {n0(a + b)}</small>', f'{n}: {n0(a)} of {n0(a + b)} transcripts had reads made from them')
+    by = '<div></div><div class="hd"><span></span><span>in the output of Rustle</span></div>'
+    B = [[sum(r['transcripts']['by_reads']['ties'][i][j] for r in real) for j in (0, 1)] + [sum(r['inside']['by_reads'][i] for r in real)] for i in range(5)]
+    for n, (m, h, i) in zip(('1 read', '2 to 4', '5 to 9', '10 to 49', '50 and more'), B): by += bar(n, [(h, C[0]), (i, C[1]), (m - h - i, CX)], f'<b>{pc(h, m)}</b> <small>{n0(h)} of {n0(m)}</small>', f'{n}: {n0(h)} of {n0(m)} transcripts are in the output of Rustle, {n0(i)} only as part of a longer one')
+    print('reach: reads', {x: tot(lambda r: list(r['reads'][x].values())) for x in ('tied', 'near', 'far')}, 'then', tot(lambda r: r['reads']['then'] + [r['reads']['never'], r['reads']['primaries'], r['reads']['right']]), 'transcripts', sh, fa, 'by reads', B)
+    return ('<section id="reach"><h2>What the reads show, without an assembler</h2><div class="no">The annotation is taken as given. A transcript counts as shown when at least 2 reads have exactly its introns. '
+            'First only the primary alignment of each read is used, then more of its other places: those that fit equally well (tied), those up to 10 points of alignment score (ms) lower, and all others in the file.</div>'
+            f'<div class="card tf"><h3>1 · Annotated transcripts shown, real reads</h3><div class="key sq">{k(C[0], "in the output of Rustle")}{k(C[1], "only as part of a longer transcript there")}{k(CX, "not there")}{k(C[2], "added: tied")}{k(C[3], "added: within 10 points")}{k(C[4], "added: all others")}</div>{lib("transcripts")}'
+            f'<details><summary>The same for genes (at least 2 reads with one of its introns)</summary>{lib("genes")}</details>'
+            f'<h3>2 · Shown transcripts by their number of reads</h3><p class="no">The {len(real)} real libraries together, primary alignments.</p><div class="tr">{by}</div>'
+            f'<h3>3 · Is the primary the true place?</h3><p class="no">Simulated reads of six species, only reads with more than one place. They were made from the reference genome itself; the genome of a real donor differs from it.</p><div class="key sq">{k(C[0], "primary is the true place")}{k(C[2], "the other place is")}{k(CN, "neither")}</div><div class="tr">{near}</div>'
+            f'<h3>4 · Are the added transcripts expressed?</h3><p class="no">Same simulated reads, transcripts with at least 1 read. Grey = no read was made from the transcript.</p><div class="tr">{add}</div></div></section>')
+def ties():
+    R = json.load(open(f'{H}/../tables/ties.json')); nm = {**{i: n for i, n, _ in OWN}, **dict(APE), **{'sim_' + i: n for i, n in QUANT}}; sg = lambda v, t: (f'{v:+{t}}' if float(f'{v:{t}}'.replace(',', '')) else f'{0:{t}}').replace('-', '−')
+    for r in R:   # rules on = the runs of the first chart: same counts
+        for v, a in (('p', 'rules'), ('m', 'rules_ties')):
+            x = next(q for q in A if q[0] == v and q[2] == nm[r['set']] and q[1] == (0 if r['kind'] == 'sim' else 2))[3][0]; c, n = [int(y.replace(',', '')) for y in re.match(r'([\d,]+) correct of ([\d,]+)', x[1]).groups()]
+            assert abs(c - r['arms'][a][1]) <= 3 and abs(n - r['arms'][a][0]) <= 3, (r['set'], a, c, n, r['arms'][a])
+    top = 5000 * -(-max(x[1] for r in R for x in r['arms'].values()) // 5000)
+    mark = lambda x, y, c: f'<circle cx="{100 * x:.2f}%" cy="{y}" r="3" fill="var({c})"/>', lambda x, y, c: f'<circle cx="{100 * x:.2f}%" cy="{y}" r="5.5" fill="none" stroke="var({c})" stroke-width="1.8"/>'
+    grid = ''.join(f'<line x1="{x}%" x2="{x}%" y1="0" y2="100%" stroke="var(--line)"/>' for x in (0, 50, 100))
+    def strip(lanes, num, tip):   # lanes = [(primary only, with ties, colour)]
+        ys = (6, 16) if len(lanes) == 2 else (11,); g = grid + ''.join(f(x, y, c) for (a, b, c), y in zip(lanes, ys) for f, x in zip(mark, (a, b)) if x is not None)
+        return f'<div data-t="{e(tip)}" tabindex="0"><div class="r"><svg role="img" aria-label="{e(tip)}">{g}</svg><span>{num}</span></div></div>'
+    e = lambda t: t.replace('&', '&amp;').replace('"', '&quot;').replace('<', '&lt;'); axis = lambda l, h: '<div class="ax"><span>' + ''.join(f'<i>{x}</i>' for x in l) + f'</span><span style="text-align:right;white-space:nowrap">{h}</span></div>'
+    o = f'<div class="x"></div><div class="x"><div style="width:100%">Precision{axis((0, .5, 1), "by rules / by ties")}</div></div><div class="x"><div style="width:100%">Correct transcripts reported{axis((0, n0(top // 2), n0(top)), "by rules / by ties")}</div></div>'
+    for k, t in (('sim', 'Simulated reads'), ('real', 'Real reads: correct = in the annotation')):
+        o += f'<div class="t">{t}</div>'
+        for r in (r for r in R if r['kind'] == k):
+            a = r['arms']; n = nm[r['set']]; P = {x: a[x][1] / a[x][0] if x in a else None for x in ('raw', 'raw_ties', 'rules', 'rules_ties')}; C = {x: a[x][1] if x in a else None for x in P}   # None = not run yet
+            o += f'<div class="n">{n}</div>'
+            for w, V, z, f, ch in (('Precision', P, 1, lambda x: f'{x:.4f}', ('.2f', '.3f')), ('Correct transcripts', C, top, n0, (',', ','))):
+                q = {x: 'not run yet' if y is None else f(y) for x, y in V.items()}; d = '–' if V['raw'] is None else sg(V['rules'] - V['raw'], ch[0])
+                o += strip([tuple(None if V[x] is None else V[x] / z for x in k) + (c,) for k, c in ((('raw', 'raw_ties'), '--muted'), (('rules', 'rules_ties'), '--accent'))], f'{d} / {sg(V["rules_ties"] - V["rules"], ch[1])}',
+                           f'{n}\n{w}, primary alignments only / with tied alignments\nwithout the rules {q["raw"]} / {q["raw_ties"]}\nwith the rules {q["rules"]} / {q["rules_ties"]}')
+    one = f'<div class="card"><div class="ti">{o}</div></div>'
+    B = [[sum(r['by_tie'][b][j] for r in R if r['set'].startswith('sim_')) for j in ('all', 'rules', 'rules_ties')] for b in range(4)]; tot = sum(b[0] for b in B)
+    o = f'<div class="x"></div><div class="x"><div style="width:100%">Share of all{axis(("0 %", "50 %", "100 %"), "")}</div></div><div class="x"><div style="width:100%">Found{axis(("0 %", "50 %", "100 %"), "primary → ties")}</div></div><div class="t">Simulated spliced transcripts of six species with at least 2 reads, by how many of these reads are tied</div>'
+    def row(n, k, m, a, b, what):
+        s = 100 * k / m; pc = f'{s:.0f} %' if s >= 99.95 else f'{s:.1f} %'
+        return f'<div class="n">{n}</div><div><div class="r"><svg role="img" aria-label="{pc} of {n0(m)}">{grid}<rect x="0" y="6" width="{s:.3f}%" height="10" fill="var(--muted)"/></svg><span>{pc} <small>{n0(k)} {what}</small></span></div></div>' \
+            + strip([(a / k, b / k, '--accent')], f'{100 * a / k:.0f} % → {100 * b / k:.0f} % <small>{n0(a)} → {n0(b)}</small>', f'{n}: {n0(k)} {what}\nfound with primary alignments only {n0(a)}, with tied alignments {n0(b)}')
+    for n, b in zip(('No read tied', 'Fewer than half', 'Half or more, not all', 'Every read tied'), B): o += row(n, b[0], tot, b[1], b[2], 'transcripts')
+    o += '<div class="t">Real testis reads: annotated members of the Y gene families that get a transcript</div>'
+    for d, n in (('a1', 'Human A119b'), ('or', 'Gorilla')):
+        x = [l for l in tsv(f'{CMP}/mm/{d}/copies.tsv') if l[0] == 'ALL'][0]; o += f'<div class="n">{n}</div><div></div>' + strip([(int(x[3].split()[0]) / int(x[1]), int(x[4].split()[0]) / int(x[1]), '--accent')], f'{x[3].split()[0]} → {x[4].split()[0]} <small>of {x[1]} members</small>', f'{n}: {x[1]} annotated members\nwith a transcript: {x[3].split()[0]} with primary alignments only, {x[4].split()[0]} with tied alignments')
+    dot = lambda c, k: f'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="{3 if k == 0 else 6}" ' + (f'fill="var({c})"' if k == 0 else f'fill="none" stroke="var({c})" stroke-width="1.8"') + '/></svg>'
+    for r in R: print('ties', r['set'], r['arms'])
+    print('by share of tied reads', B); left = sum('raw_ties' not in r['arms'] for r in R)
+    return ('<details id="ruleties"><summary>Rules and tied reads, each switched on and off: precision and correct transcripts per library</summary><div class="scroll">'
+            '<div class="no">With primary alignments only a tied read counts at one of its places; with ties at all of them.' + (f' Runs without the rules are still being added: {len(R) - left} of {len(R)} libraries are complete; – = not run yet.' if left else '') + '</div>'
+            f'<div class="key"><span>{dot("--ink", 0)}primary alignments only</span><span>{dot("--ink", 1)}with tied alignments</span><span>{dot("--muted", 0)}without the rules</span><span>{dot("--accent", 0)}with the rules</span></div>{one}'
+            f'<h3 style="margin:.8rem 0 0">Transcripts, with the rules on</h3><div class="card"><div class="ti ti2">{o}</div></div></div></details>')
 SW = 'Switch between primary alignments, secondary alignments and a partial annotation; detailed pages fold out.'
 page('performance.html', 'Assembly', f'How FLAIR, IsoQuant, Rustle and StringTie assemble transcripts from long reads: precision and share found, and the kinds of transcripts reported, on simulated reads, spike-ins and real human, ape and mouse libraries. {SW}',
      '– = the tool reported no transcript there, so precision (correct ÷ reported) has no value; its share found is 0. ' + TWO + IQN + SIMTXT + 'Simulated: found = of the transcripts with at least 2 whole reads (reads that show all introns), LRGASP: of all. Precision counts every reported transcript. Real: found = of the annotated transcripts any of the four finds, so a wrong one may be real but not annotated. gffcompare: sensitivity = of the whole reference, expressed or not. Spliced transcripts, matched by all their introns, unless a row says otherwise.',
-     [('simulations', 'Spike-ins that Rustle misses, and why', 'simulations.html'), ('comparison', 'Human and apes: RefSeq or CAT, class codes, full output', 'comparison/index.html')], second=SECOND, q=0, A=A, C=C, G=G, K=[c[0] for c in CLS], N=NOTE, F=F, LEV=LEV, E=E, U=U, KE=[c[0] for c in CODE])
+     [('simulations', 'Spike-ins that Rustle misses, and why', 'simulations.html'), ('comparison', 'Human and apes: RefSeq or CAT, class codes, full output', 'comparison/index.html')], second=SECOND, ties=tied_loci() + reach(), each=ties(), q=0, A=A, C=C, G=G, K=[c[0] for c in CLS], N=NOTE, F=F, LEV=LEV, E=E, U=U, KE=[c[0] for c in CODE])
 FOOT = IQN + 'Typical error = median of |amount − truth| ÷ truth, over the transcripts or loci the tool found. Every tool’s amounts are TPM, scaled to one million; a tool that leaves genes out shares the million among fewer transcripts, which raises all its other amounts; on the spike-ins one more factor per tool puts them on the scale of the added amounts. The four human LRGASP libraries hold the same spike-in mix, so they show how well a result repeats, not four separate tests; the error on only the spike-ins that all four tools find is under Details. Transcripts of the six simulated species: only those with at least 2 whole reads, in both charts and under Details. Rank agreement (Details) = Spearman correlation over all that are counted, a missed one counts as zero. Spliced transcripts, matched by all their introns. Mitochondrial genes are left out of the simulated amounts.'
 page('quantification.html', 'Quantification', f'How FLAIR, IsoQuant, Rustle and StringTie quantify transcripts and loci from long reads: share found and typical error per 100, on simulated reads, spike-ins and replicates. {SW}',
      '',
