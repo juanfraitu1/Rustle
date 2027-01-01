@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """reach.py SET OUT.json [PROCS]: no assembler: which annotated spliced genes and transcripts do the reads show, with more and more of a read's alignments:
-0 primary, 1 + ties (ms equal to the read's best), 2 + within 10 ms, 3 + every secondary in the BAM (minimap2 -p 0.8 -N 50).
+0 primary, 1 + ties (ms equal to the read's best), 2 + within 10 ms, 3 + every secondary in the BAM (minimap2 -N 50, chaining score >= 0.8 of the best).
 transcript = reads (whole) whose introns are exactly its introns; gene = reads with at least one of its introns. Counted at >= 1 and >= 2 reads; Rustle's output beside it.
 Simulated libraries with origin.tsv: an alignment is right when the read was made there; a gene / transcript is real when one of its reads was. `reach.py --selftest`"""
 import collections, gzip, json, multiprocessing as mp, os, re, subprocess, sys

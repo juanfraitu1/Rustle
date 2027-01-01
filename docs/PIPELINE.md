@@ -652,6 +652,106 @@ python3 $X/places_proteins.py blocks|repeats|proteins|mask|fasta|judge ...      
 python3 $X/tied_primaries.py run BAM BAM.as_table.tsv OUT --annot gorilla|human                                     # row 2558
 ```
 
+### 13. Standing answer: how much is lost by reading primaries only (row 2699, 2026-12-31 / 2027-01-01)
+
+**The question.** Among exact ties the primary is arbitrary (section 1). Does an assembler that reads only primaries
+therefore lose a large part of the transcriptome, and would more multimappers bring it back?
+
+**The answer.** No for finding loci and transcripts; yes for near-identical paralogs, and for the amount given to each of
+them. Most annotated transcripts that the reads show and Rustle does not report are minor isoforms of genes it does report.
+
+Everything here is described, not pre-registered. Rustle 5f111084 at its defaults. 14 real libraries (two human, ten ape,
+two mouse) and simulated reads of six species (about 1 M each; every read's origin known). BAMs: `minimap2 -ax splice:hq
+-N 50 -p 0.8`: at most 50 secondaries, each with a chaining score of at least 0.8 of the best. Gaps are in `ms`.
+Figures: public page, Assembly tab, sections `#ties` and `#reach`; method in `pages/performance/HOWTO.txt`.
+
+**1. Loci Rustle finds** (one run on primaries only, one with exact ties)
+
+| reads | measure | primaries only | added by ties |
+|---|---|---|---|
+| real, 14 libraries | share of the loci found with ties | 0.974-0.999 (together 262,966 of 265,595) | 0.001-0.026 |
+| simulated, 6 species | share of all 90,075 loci with >= 2 reads | 0.833 (75,027) | 226 loci, 0.003 |
+| simulated, loci whose reads are all tied | 539 loci | 268 found | 426 found with ties |
+| simulated, loci found | holds a read made there | 2,399 of 2,400 drawn | 878 of 1,233 (0.71) |
+
+With ties a few loci of the primaries-only run are not found again, so 75,027 + 226 is more than the 75,209 found with ties.
+Correct transcripts change by -30 to +77 per library (23 libraries) and precision by at most 0.0024. Y ampliconic families:
+members with a transcript 25 -> 41 of 60 (A119b), 18 -> 20 of 27 (OR6737).
+
+**2. What the reads show when the annotation is given, no assembler.** A transcript is shown when >= 2 reads have exactly its
+introns. Each step adds places of the same reads.
+
+| alignments read | annotated transcripts shown, real | added to primaries | expressed among the added, simulated (>= 1 read) |
+|---|---|---|---|
+| primaries | 371,597 | - | 203,087 of 203,265 (0.999) |
+| + exact ties | +591 | 0.16 % | 163 of 303 (0.54) |
+| + within 10 `ms` | +731 | 0.20 % | 55 of 326 (0.17) |
+| + all others in the BAM | +2,948 | 0.79 % | 319 of 1,414 (0.23) |
+
+**3. Is the primary the true place?** Simulated reads, by their closest other place.
+
+| closest other place | reads | primary is the true place |
+|---|---|---|
+| exact tie | 21,558 | 0.412 |
+| 1-10 `ms` lower | 25,440 | 0.986 |
+| more than 10 `ms` lower | 299,343 | 0.999 |
+
+These reads were made from the reference itself. With a donor whose genome differs, near places matter more: on HG002 family
+reads 0.89-0.91 of the places 1-5 `ms` lower are ones the molecule can come from (section 7).
+
+**4. Why Rustle does not report the rest.** Rustle reports 0.87 of the transcripts that primaries show (0.73 at 2-4 reads, 0.85 at
+5-9, 0.925 at 10-49, 0.98 at >= 50); another 0.04 are part of a longer transcript it reports. 48,235 are missing; 0.90 of them lie in a
+gene with another reported annotated transcript, and for 114 (0.002) most reads have mapping quality 0.
+
+| cause | share of the missing | annotated among all it removes (>= 2 reads) |
+|---|---|---|
+| isoform fraction (`frac`) | 0.433 | 0.048 |
+| sub-chain of a longer one (`ism`) | 0.202 | 0.010 |
+| never built, no record | 0.117 | 0.025 |
+| retained intron (`ret`) | 0.050 | 0.024 |
+| chain score | 0.048 | 0.012 |
+| junction snap, merged duplicates (`collapsed_or_other`) | 0.043 | 0.095 |
+| `spliced_share` | 0.041 | 0.044 |
+| final filters | 0.041 | 0.019 |
+| splice sites other than GT-AG, GC-AG, AT-AC | 0.024 | 0.003 |
+
+For comparison, 0.34 of what Rustle reports with >= 2 such reads is annotated. "Never built" is duplicates: in 600 of 655 checked (five
+libraries) all reads start and end at the same bases, so they count as one molecule; 0 of 750 reported transcripts with
+2-4 reads look like that. Isoform fraction off: OR6737 +926 correct, +11,181 others; mouse ES +687, +14,134; mouse heart +95, +968. User,
+2027-01-01: no rule changes.
+
+**What is conceded**
+
+- Near-identical paralogs: ties decide whether many of them are found at all (the 539 loci and the Y families above).
+- Amounts: with the primary only, a tied HG002 family read has 0.50 of its weight at a wrong place, with the tied places
+  sharing it 0.044 (section 7). This section is about finding transcripts, not about counting them.
+
+**Do not say**
+
+- "Primaries find over 90 % of all loci." It is 0.83 of the expressed loci in the simulation; 0.974-0.999 is relative to the loci
+  found with ties.
+- "Every locus that only ties find is real." 0.71 hold a read made there.
+- "Near ties are always wrong", or that minimap2 is right about them for any donor.
+
+**Limits**
+
+- Part 2 sees annotated transcripts only; a paralog missing from the annotation is not counted. Part 1 does not use the annotation.
+- A read that is cut short can have exactly the introns of a shorter annotated transcript, so the missing share is rather too high;
+  by how much was not measured.
+- Not annotated is not the same as wrong. In the simulation more than 0.90 of what `frac` and `ret` remove at >= 5 reads is annotated, but
+  those reads lack much of the noise of real libraries.
+- Part 4 joins the reads per transcript of the log of 2026-12-28 with the runs of 2026-12-29; strand counts there, hence 371,258
+  transcripts in place of 371,597.
+
+**Rerun** (`pages/performance/jobs/ties/`; workspace `ties_and_rules_2026-12-31`, where `sets.txt` names the runs)
+
+```bash
+sbatch run.sbatch SET; python3 loci.py SET loci/SET.json          # part 1
+sbatch origin.sbatch TAG; sbatch reach.sbatch SET...              # parts 2 and 3: origin of simulated reads, then the counts
+python3 why.py SET LOG/SET.chains.tsv.gz why/SET.json             # part 4; LOG = bench/improvement_log
+python3 dup.py SET                                                # part 4, the duplicates
+```
+
 ## Introns or exons: which comparison each part uses (standing answer, row 2567, 2026-12-21)
 
 Question: a transcript is an intron chain, so could parts that compare exons compare introns instead, and are both
