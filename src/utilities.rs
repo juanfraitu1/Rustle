@@ -519,26 +519,23 @@ pub enum Cmd {
     /// FINAL.gtf without the transcripts whose intron > 200 kb is a cross-copy jump, and the table of every such intron
     /// (register 2511, RUSTLE_LONG_INTRON_RIVAL).rs).
     LongIntronRival { bam: String, gtf: String, out_gtf: String, out_tsv: String, #[arg(default_value_t = 10)] window: i64, #[arg(default_value_t = 8)] threads: usize },
-    /// GTF without the transcripts of one intron that has a direct repeat of --min bases or more at its two edges
-    /// (template switching; register 2631, RUSTLE_TEMPLATE_SWITCH)
-    TemplateSwitch { gtf: String, fasta: String, out: String, #[arg(long, default_value_t = 10)] min: usize },
-    /// GTF without the transcripts of one intron that every read with exactly this chain misaligns within 3 bases of (register 2678,
-    /// RUSTLE_MISALIGNED)
-    Misaligned { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
-    /// GTF without the spliced transcripts whose reads have 30 or more unaligned bases at an end (register 2688, RUSTLE_UNALIGNED_ENDS)
-    UnalignedEnds { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
-    /// GTF without the unspliced transcripts of 3 kb or more of which no read covers half (register 2686, RUSTLE_UNSPANNED)
-    Unspanned { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
-    /// GTF without the transcripts of fewer than 5 reads that lie wholly inside a longer one (register 2682, RUSTLE_CONTAINED)
-    Contained { gtf: String, out: String },
-    /// GTF without the transcripts that join two loci with under a tenth of the reads of each, and with one gene_id per separate piece
-    /// (register 2683, RUSTLE_SEPARATE_LOCI)
-    SeparateLoci { gtf: String, out: String },
-    /// GTF without the pieces of longer transcripts that priming inside the RNA made, when the library shows such priming (register
-    /// 2684, RUSTLE_PRIMED_PIECES)
-    PrimedPieces { gtf: String, fasta: String, out: String },
+    /// GTF through the filters of PREFIX.final.gtf named in --filters, in that order; one that fails is skipped and says so
+    GtfFilters {
+        gtf: String,
+        out: String,
+        #[arg(long, value_delimiter = ',', required = true)]
+        filters: Vec<gtf_filters::Filter>,
+        /// reads, for misaligned, unspanned, unaligned-ends
+        #[arg(long)]
+        bam: Option<String>,
+        /// genome, for template-switch, primed-pieces
+        #[arg(long)]
+        fasta: Option<String>,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
     /// IN.gtf + one single-exon model per place of unspliced reads that are spliced like a gene elsewhere (register 1995,
-    /// RUSTLE_UNSPLICED_RELATIVES=1).rs).
+    /// RUSTLE_UNSPLICED_RELATIVES=1)
     UnsplicedRelatives { gtf: String, bam: String, table: String, out: String, #[arg(default_value_t = 4)] threads: usize },
     /// Coding region, protein and source of the reading frame of every transcript (stage `proteins`): OUT.gtf, OUT.faa, OUT.tsv.
     /// gffread on PATH, with --annotation also orfanage and miniprot.
@@ -716,13 +713,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::Shiftdrop { gtf, bam, out, threads } => gtf_filters::shiftdrop(&gtf, &bam, &out, threads),
         Cmd::AltEnds { gtf, bam, fasta, out, threads } => gtf_filters::alt_ends(&gtf, &bam, &fasta, &out, threads),
         Cmd::LongIntronRival { bam, gtf, out_gtf, out_tsv, window, threads } => gtf_filters::long_intron_rival(&bam, &gtf, &out_gtf, &out_tsv, window, threads),
-        Cmd::TemplateSwitch { gtf, fasta, out, min } => gtf_filters::template_switch(&gtf, &fasta, &out, min),
-        Cmd::Misaligned { gtf, bam, out, threads } => gtf_filters::misaligned(&gtf, &bam, &out, threads),
-        Cmd::UnalignedEnds { gtf, bam, out, threads } => gtf_filters::unaligned_ends(&gtf, &bam, &out, threads),
-        Cmd::Unspanned { gtf, bam, out, threads } => gtf_filters::unspanned(&gtf, &bam, &out, threads),
-        Cmd::Contained { gtf, out } => gtf_filters::contained(&gtf, &out),
-        Cmd::SeparateLoci { gtf, out } => gtf_filters::separate_loci(&gtf, &out),
-        Cmd::PrimedPieces { gtf, fasta, out } => gtf_filters::primed_pieces(&gtf, &fasta, &out),
+        Cmd::GtfFilters { gtf, out, filters, bam, fasta, threads } => gtf_filters::run(&gtf, &out, &filters, bam.as_deref(), fasta.as_deref(), threads),
         Cmd::UnsplicedRelatives { gtf, bam, table, out, threads } => gtf_filters::unspliced_relatives(&gtf, &bam, &table, &out, threads),
     }
 }

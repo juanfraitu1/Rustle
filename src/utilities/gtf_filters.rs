@@ -87,6 +87,65 @@ fn write_without<'a>(text: &'a str, out: &str, gone: impl Fn(&'a str) -> bool) -
     Ok(w.flush()?)
 }
 
+/// `text` without the lines of the transcripts (contig, id) in `gone`
+fn without(text: &str, gone: &HashSet<(&str, &str)>) -> String {
+    let named = |l: &&str| {
+        let f: Vec<&str> = l.split('\t').collect();
+        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
+    };
+    text.split_inclusive('\n').filter(|l| !named(l)).collect()
+}
+
+/// One filter of `rustle gtf-filters`; each is a switch of the driver (RUSTLE_ and the name in capitals).
+#[derive(Clone, Copy, Debug, PartialEq, clap::ValueEnum)]
+pub enum Filter {
+    /// drop the transcripts of one intron with a direct repeat of 10 bases or more at its two edges (register 2631)
+    TemplateSwitch,
+    /// drop the transcripts of one intron that every read with exactly this chain misaligns within 3 bases of (register 2678)
+    Misaligned,
+    /// drop the unspliced transcripts of 3 kb or more of which no read covers half (register 2686)
+    Unspanned,
+    /// drop the transcripts of fewer than 5 reads that lie wholly inside a longer one (register 2682)
+    Contained,
+    /// drop the transcripts that join two loci with under a tenth of the reads of each, and give each separate piece its gene_id (register 2683)
+    SeparateLoci,
+    /// drop the pieces of longer transcripts that priming inside the RNA made, in a library that shows such priming (register 2684)
+    PrimedPieces,
+    /// drop the spliced transcripts whose reads have 30 or more unaligned bases at an end (register 2688)
+    UnalignedEnds,
+}
+
+/// OUT = GTF through `filters` in the order given; prints one line per filter. One that fails is skipped and says so.
+pub fn run(gtf: &str, out: &str, filters: &[Filter], bam: Option<&str>, fasta: Option<&str>, threads: usize) -> Result<()> {
+    use Filter::*;
+    let mut text = read_text(gtf)?;
+    let mut left = filters;
+    while let Some(&f) = left.first() {
+        let pair = left.starts_with(&[Misaligned, Unspanned]); // they judge different transcripts: one pass over the reads
+        let bam = || bam.context("needs --bam");
+        let fasta = || fasta.context("needs --fasta");
+        let one = |x: (String, String)| (x.0, vec![x.1]);
+        let done = (|| match f {
+            TemplateSwitch => template_switch(&text, fasta()?, 10).map(one),
+            Misaligned | Unspanned => unshown(&text, bam()?, threads, f == Misaligned, f == Unspanned || pair),
+            Contained => contained(&text).map(one),
+            SeparateLoci => pool(threads)?.install(|| separate_loci(&text)).map(one),
+            PrimedPieces => primed_pieces(&text, fasta()?).map(one),
+            UnalignedEnds => unaligned_ends(&text, bam()?, threads).map(one),
+        })();
+        let n = 1 + usize::from(pair);
+        match done {
+            Ok((t, said)) => {
+                text = t;
+                said.iter().for_each(|l| println!("{l}"));
+            }
+            Err(e) => println!("WARNING {:?} failed and is skipped: {e:#}", &left[..n]),
+        }
+        left = &left[n..];
+    }
+    std::fs::write(out, text).with_context(|| format!("write {out}"))
+}
+
 // ---- tools/trunc5.py ----
 
 /// cnt: read chain -> primary reads; cand: model chain -> strand. Chains with >= 1 full-chain read and at least as many
@@ -434,29 +493,20 @@ fn edge_repeat(don: &[u8], acc: &[u8]) -> usize {
 
 /// IN.gtf without the transcripts of one intron whose edges carry a direct repeat of `min` bases or more: the sign of a
 /// reverse transcriptase that jumped between the two copies, not of splicing.
-pub fn template_switch(gtf: &str, fasta: &str, out: &str, min: usize) -> Result<()> {
-    let text = read_text(gtf)?;
+fn template_switch(text: &str, fasta: &str, min: usize) -> Result<(String, String)> {
     let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
-    let mut drop = HashSet::default();
-    for ((c, _, t), e) in &exons(&text, |_| true)? {
+    let mut gone = HashSet::default();
+    for ((c, _, t), e) in &exons(text, |_| true)? {
         if let [(a, b)] = chain(e)[..] {
             let at = |p: i64| fa.fetch(c, p - 15, p + 15).with_context(|| format!("contig {c} is not in {fasta}"));
             // an edge within 15 bases of the contig start has no full window: kept
             if a >= 15 && edge_repeat(&at(a)?, &at(b)?) >= min {
-                drop.insert((*c, *t));
+                gone.insert((*c, *t));
             }
         }
     }
-    let mut kept = String::with_capacity(text.len());
-    for l in text.split_inclusive('\n') {
-        let f: Vec<&str> = l.split('\t').collect();
-        if f.len() < 9 || !drop.contains(&(f[0], tid(f[8])?)) {
-            kept.push_str(l);
-        }
-    }
-    std::fs::write(out, kept)?;
-    println!("template_switch: {} transcripts of one intron with a direct repeat of >= {min} bases at its edges removed", drop.len());
-    Ok(())
+    let said = format!("template_switch: {} transcripts of one intron with a direct repeat of >= {min} bases at its edges removed", gone.len());
+    Ok((without(text, &gone), said))
 }
 
 /// The first `n` aligned bases on both sides of the intron `ops[k]` hold no mismatch, insertion or deletion (a CIGAR with M hides mismatches).
@@ -475,62 +525,99 @@ fn clean_edges(ops: &[(Kind, i64)], k: usize, n: i64) -> bool {
     side(&mut ops[..k].iter().rev()) && side(&mut ops[k + 1..].iter())
 }
 
-/// OUT = GTF without the transcripts of one intron that no primary read with exactly this chain aligns well at: every such read has a
-/// mismatch, insertion or deletion within the 3 bases on one side of the intron or the other (register 2678). A transcript without
-/// such a read is kept.
-pub fn misaligned(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
+/// Two filters on one pass over the primary reads; a transcript without any read to judge it by is kept.
+/// `misaligned` (register 2678) drops a transcript of one intron when every read with exactly this chain has a mismatch, insertion or
+/// deletion within the 3 bases on one side of the intron or the other.
+/// `unspanned` (register 2686) drops an unspliced transcript of 3 kb or more when no unspliced read of the strand covers half of it: it
+/// was put together from scattered shorter reads. Shorter ones stay: the reads of a short gene with copies often have their primary
+/// alignment at another copy.
+fn unshown(text: &str, bam: &str, threads: usize, misaligned: bool, unspanned: bool) -> Result<(String, Vec<String>)> {
     const EDGE: i64 = 3;
-    let text = read_text(gtf)?;
-    let ex = exons(&text, |_| true)?;
-    let mut cand: HashMap<&str, HashMap<Iv, Vec<&str>>> = HashMap::default(); // contig -> intron -> its transcripts
-    for ((c, _, t), e) in &ex {
-        if let [i] = chain(e)[..] {
-            cand.entry(*c).or_default().entry(i).or_default().push(*t);
+    const LONG: i64 = 3000;
+    #[derive(Default)]
+    struct Cand<'a> {
+        one: HashMap<Iv, Vec<&'a str>>,    // intron -> the transcripts that have it alone
+        mono: Vec<(Iv, bool, &'a str)>,    // span, minus strand, transcript, by start
+        longest: i64,
+    }
+    let ex = exons(text, |_| true)?;
+    let mut cand: HashMap<&str, Cand> = HashMap::default();
+    for ((c, s, t), e) in &ex {
+        match e[..] {
+            [x] if unspanned && x.1 - x.0 >= LONG => cand.entry(c).or_default().mono.push((x, *s == "-", t)),
+            [a, b] if misaligned => cand.entry(c).or_default().one.entry((a.1, b.0)).or_default().push(t),
+            _ => {}
         }
+    }
+    for k in cand.values_mut() {
+        k.mono.sort_unstable();
+        k.longest = k.mono.iter().map(|m| m.0 .1 - m.0 .0).max().unwrap_or(0);
     }
     let lens = rustle::bam::contig_lengths(bam)?;
     let contigs: Vec<&str> = cand.keys().copied().filter(|c| lens.contains_key(*c)).collect();
     let parts = per_contig(bam, &lens, &contigs, threads, |c, w| {
+        let k = &cand[c];
         let mut fits: HashMap<Iv, bool> = HashMap::default(); // intron of a read -> one read aligns well at it
+        let mut most: HashMap<usize, i64> = HashMap::default(); // transcript of `mono` -> most bases of it in one read
         scan_span(bam, c, w, |r| {
             let fl = r.flags();
             if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
                 return Ok(());
             }
-            let Some((_, ch, _)) = span(r)? else { return Ok(()) };
-            if let [i] = ch[..] {
-                if cand[c].contains_key(&i) && !fits.get(&i).copied().unwrap_or(false) {
+            let Some((a, ch, b)) = span(r)? else { return Ok(()) };
+            match ch[..] {
+                [i] if k.one.contains_key(&i) && !fits.get(&i).copied().unwrap_or(false) => {
                     let ops = r.cigar().iter().map(|o| o.map(|o| (o.kind(), o.len() as i64))).collect::<std::io::Result<Vec<_>>>()?;
                     fits.insert(i, ops.iter().position(|o| o.0 == Kind::Skip).is_some_and(|k| clean_edges(&ops, k, EDGE)));
                 }
+                [] => {
+                    let from = k.mono.partition_point(|m| m.0 .0 < a - k.longest);
+                    for (i, (x, minus, _)) in k.mono.iter().enumerate().skip(from).take_while(|(_, m)| m.0 .0 < b) {
+                        if x.1 > a && *minus == fl.is_reverse_complemented() {
+                            let n = most.entry(i).or_default();
+                            *n = (*n).max(b.min(x.1) - a.max(x.0));
+                        }
+                    }
+                }
+                _ => {}
             }
             Ok(())
         })?;
-        Ok(fits)
+        Ok((fits, most))
     })?;
     let mut gone: HashSet<(&str, &str)> = HashSet::default();
-    for (c, p) in contigs.iter().zip(parts) {
+    for (c, p) in contigs.iter().zip(&parts) {
         let mut fits: HashMap<Iv, bool> = HashMap::default();
-        p.into_iter().flatten().for_each(|(i, ok)| *fits.entry(i).or_default() |= ok);
-        gone.extend(fits.iter().filter(|x| !x.1).flat_map(|(i, _)| cand[c][i].iter().map(|t| (*c, *t))));
+        p.iter().flat_map(|x| &x.0).for_each(|(i, ok)| *fits.entry(*i).or_default() |= ok);
+        gone.extend(fits.iter().filter(|x| !x.1).flat_map(|(i, _)| cand[c].one[i].iter().map(|t| (*c, *t))));
     }
-    write_without(&text, out, |l| {
-        let f: Vec<&str> = l.split('\t').collect();
-        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
-    })?;
-    println!("misaligned: {} transcripts of one intron with an alignment error within {EDGE} bases of it in every read removed", gone.len());
-    Ok(())
+    let n_one = gone.len();
+    for (c, p) in contigs.iter().zip(&parts) {
+        let mut most: HashMap<usize, i64> = HashMap::default();
+        p.iter().flat_map(|x| &x.1).for_each(|(i, n)| {
+            let m = most.entry(*i).or_default();
+            *m = (*m).max(*n);
+        });
+        gone.extend(most.iter().map(|(i, n)| (cand[c].mono[*i], n)).filter(|((x, _, _), n)| 2 * *n < x.1 - x.0).map(|(m, _)| (*c, m.2)));
+    }
+    let mut said = Vec::new();
+    if misaligned {
+        said.push(format!("misaligned: {n_one} transcripts of one intron with an alignment error within {EDGE} bases of it in every read removed"));
+    }
+    if unspanned {
+        said.push(format!("unspanned: {} unspliced transcripts of {LONG} bases or more of which no read covers half removed", gone.len() - n_one));
+    }
+    Ok((without(text, &gone), said))
 }
 
 /// OUT = GTF without the spliced transcripts whose reads do not align to their ends: at least three quarters of the primary reads with
 /// exactly this chain have 30 or more soft-clipped bases at one end (register 2688). Such a molecule goes on somewhere the alignment
 /// does not follow. A clip at the 3' end that starts as a poly-A tail does not count. A library where 0.2 or more of these reads have
 /// such an end was not trimmed: OUT = GTF. A transcript without such a read is kept.
-pub fn unaligned_ends(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
+fn unaligned_ends(text: &str, bam: &str, threads: usize) -> Result<(String, String)> {
     const CLIP: usize = 30;
     const UNTRIMMED: f64 = 0.2;
-    let text = read_text(gtf)?;
-    let ex = exons(&text, |s| s == "+" || s == "-")?;
+    let ex = exons(text, |s| s == "+" || s == "-")?;
     let mut cand: HashMap<&str, HashMap<Chain, Vec<(&str, bool)>>> = HashMap::default(); // contig -> chain -> its transcripts, on the minus strand
     for ((c, s, t), e) in ex.iter().filter(|x| x.1.len() > 1) {
         cand.entry(*c).or_default().entry(chain(e)).or_default().push((*t, *s == "-"));
@@ -585,77 +672,15 @@ pub fn unaligned_ends(gtf: &str, bam: &str, out: &str, threads: usize) -> Result
     if !trimmed {
         gone.clear();
     }
-    write_without(&text, out, |l| {
-        let f: Vec<&str> = l.split('\t').collect();
-        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
-    })?;
-    println!("unaligned-ends: {} transcripts whose reads have {CLIP} or more unaligned bases at an end removed ({share:.3} of all their reads do{})", gone.len(), if trimmed { "" } else { ": not a trimmed library, nothing removed" });
-    Ok(())
-}
-
-/// OUT = GTF without the long unspliced transcripts no read shows: 3 kb or more, and no primary unspliced read of the strand covers half of
-/// it, so it was put together from scattered shorter reads (register 2686). A transcript without any such read is kept, and so is a shorter
-/// one: the reads of a short gene with copies often have their primary alignment at another copy.
-pub fn unspanned(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
-    const LONG: i64 = 3000;
-    let text = read_text(gtf)?;
-    let ex = exons(&text, |_| true)?;
-    let mut mono: HashMap<&str, Vec<(Iv, bool, &str)>> = HashMap::default(); // contig -> (span, minus strand, transcript) by start
-    for ((c, s, t), e) in &ex {
-        if let Some(&x) = e.first().filter(|x| e.len() == 1 && x.1 - x.0 >= LONG) {
-            mono.entry(*c).or_default().push((x, *s == "-", *t));
-        }
-    }
-    mono.values_mut().for_each(|v| v.sort_unstable());
-    let lens = rustle::bam::contig_lengths(bam)?;
-    let contigs: Vec<&str> = mono.keys().copied().filter(|c| lens.contains_key(*c)).collect();
-    let parts = per_contig(bam, &lens, &contigs, threads, |c, w| {
-        let v = &mono[c];
-        let longest = v.iter().map(|m| m.0 .1 - m.0 .0).max().unwrap_or(0);
-        let mut most: HashMap<usize, i64> = HashMap::default(); // transcript -> most bases of it in one read
-        scan_span(bam, c, w, |r| {
-            let fl = r.flags();
-            if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
-                return Ok(());
-            }
-            let Some((a, ch, b)) = span(r)? else { return Ok(()) };
-            if ch.is_empty() {
-                let from = v.partition_point(|m| m.0 .0 < a - longest);
-                for (i, (x, minus, _)) in v.iter().enumerate().skip(from).take_while(|(_, m)| m.0 .0 < b) {
-                    if x.1 > a && *minus == fl.is_reverse_complemented() {
-                        let n = most.entry(i).or_default();
-                        *n = (*n).max(b.min(x.1) - a.max(x.0));
-                    }
-                }
-            }
-            Ok(())
-        })?;
-        Ok(most)
-    })?;
-    let mut gone: HashSet<(&str, &str)> = HashSet::default();
-    for (c, p) in contigs.iter().zip(parts) {
-        let mut most: HashMap<usize, i64> = HashMap::default();
-        p.into_iter().flatten().for_each(|(i, n)| {
-            let m = most.entry(i).or_default();
-            *m = (*m).max(n);
-        });
-        gone.extend(most.iter().map(|(i, n)| (mono[c][*i], n)).filter(|((x, _, _), n)| 2 * *n < x.1 - x.0).map(|(m, _)| (*c, m.2)));
-    }
-    write_without(&text, out, |l| {
-        let f: Vec<&str> = l.split('\t').collect();
-        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
-    })?;
-    println!("unspanned: {} unspliced transcripts of {LONG} bases or more of which no read covers half removed", gone.len());
-    Ok(())
+    Ok((without(text, &gone), format!("unaligned-ends: {} transcripts whose reads have {CLIP} or more unaligned bases at an end removed ({share:.3} of all their reads do{})", gone.len(), if trimmed { "" } else { ": not a trimmed library, nothing removed" })))
 }
 
 /// OUT = GTF without the thin transcripts that lie wholly inside a longer one: fewer than 5 reads, introns that are a contiguous run of
 /// the longer one's on the same strand, and every end where introns are missing inside the longer one's exon (register 2682). The
 /// reads come from broken molecules of the longer transcript. A transcript without a `reads` value is kept.
-pub fn contained(gtf: &str, out: &str) -> Result<()> {
+fn contained(text: &str) -> Result<(String, String)> {
     const READS: i64 = 5;
-    let text = read_text(gtf)?;
-    let ex = exons(&text, |_| true)?;
+    let ex = exons(text, |_| true)?;
     let mut thin: HashSet<(&str, &str, &str)> = HashSet::default();
     for l in text.lines() {
         let f: Vec<&str> = l.split('\t').collect();
@@ -676,12 +701,7 @@ pub fn contained(gtf: &str, out: &str) -> Result<()> {
         };
         thin.contains(*k) && introns_of(e).next().is_some_and(|x| at[&(k.0, k.1, x)].iter().any(inside))
     }).map(|(k, _)| (k.0, k.2)).collect();
-    write_without(&text, out, |l| {
-        let f: Vec<&str> = l.split('\t').collect();
-        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
-    })?;
-    println!("contained: {} transcripts of fewer than {READS} reads that lie inside a longer one removed", gone.len());
-    Ok(())
+    Ok((without(text, &gone), format!("contained: {} transcripts of fewer than {READS} reads that lie inside a longer one removed", gone.len())))
 }
 
 /// OUT = GTF without the pieces of a longer transcript that priming inside the RNA or broken molecules made, in a library where priming is
@@ -693,7 +713,7 @@ pub fn contained(gtf: &str, out: &str) -> Result<()> {
 /// - the 3' part is missing, every cut end lies inside the longer one's exons, 8 or more A's follow, under 10 times its reads.
 ///
 /// The last two spare what the read-end rescue kept (`rescued "ends_..."`). A transcript without a `reads` value is kept.
-pub fn primed_pieces(gtf: &str, fasta: &str, out: &str) -> Result<()> {
+fn primed_pieces(text: &str, fasta: &str) -> Result<(String, String)> {
     const PIECES: usize = 50;
     const SHARE: f64 = 0.15;
     #[derive(Default)]
@@ -705,9 +725,8 @@ pub fn primed_pieces(gtf: &str, fasta: &str, out: &str) -> Result<()> {
         a: usize,      // A's in the 20 bases after the 3' end
         signal: bool,  // AATAAA or ATTAAA 10 to 35 bases before it
     }
-    let text = read_text(gtf)?;
     let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
-    let ex = exons(&text, |_| true)?;
+    let ex = exons(text, |_| true)?;
     let mut info: HashMap<(&str, &str, &str), (i64, bool)> = HashMap::default(); // reads, kept by the read-end rescue
     for l in text.lines() {
         let f: Vec<&str> = l.split('\t').collect();
@@ -773,24 +792,18 @@ pub fn primed_pieces(gtf: &str, fasta: &str, out: &str) -> Result<()> {
             n < 3 * p.inside5 || !rescued && (p.a >= 12 && !p.signal && n < 3 * p.past3 || p.a >= 8 && n < 10 * p.inside3)
         })
     }).map(|(k, _)| (k.0, k.2)).collect();
-    write_without(&text, out, |l| {
-        let f: Vec<&str> = l.split('\t').collect();
-        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
-    })?;
-    println!("primed-pieces: {} pieces of a longer transcript removed ({share:.2} of {cut} pieces cut at the 3' side end before A's: the library {} primed)", gone.len(), if primed { "is" } else { "is not" });
-    Ok(())
+    Ok((without(text, &gone), format!("primed-pieces: {} pieces of a longer transcript removed ({share:.2} of {cut} pieces cut at the 3' side end before A's: the library {} primed)", gone.len(), if primed { "is" } else { "is not" })))
 }
 
 /// OUT = GTF with separate loci kept apart (register 2683). (1) A spliced transcript is dropped when, at one of its introns or where
 /// another transcript starts inside one of its exons, the transcripts wholly on EACH side hold at least 10 times the reads of those that
 /// cross; only spliced transcripts of the strand that share an exon base with it count. (2) A gene_id whose transcripts then fall into
 /// pieces without a common exon base is split: the piece with the most-read transcript keeps the id, the others get `<id>.rg<k>`.
-pub fn separate_loci(gtf: &str, out: &str) -> Result<()> {
+fn separate_loci(text: &str) -> Result<(String, String)> {
     const TIMES: i64 = 10;
     const SHORT: i64 = 30; // a shorter gap is a deletion, not an intron
     const BIN: i64 = 2000;
-    let text = read_text(gtf)?;
-    let ex = exons(&text, |_| true)?;
+    let ex = exons(text, |_| true)?;
     let (mut reads, mut gene): (HashMap<(&str, &str, &str), i64>, HashMap<(&str, &str, &str), &str>) = Default::default();
     for l in text.lines() {
         let f: Vec<&str> = l.split('\t').collect();
@@ -875,7 +888,7 @@ pub fn separate_loci(gtf: &str, out: &str) -> Result<()> {
         }
         split += usize::from(!names.is_empty());
     }
-    let mut w = create(out)?;
+    let mut kept = String::with_capacity(text.len());
     for l in text.split_inclusive('\n') {
         let f: Vec<&str> = l.split('\t').collect();
         let k = if f.len() > 8 { quoted(f[8], TID).map(|t| (f[0], f[6], t)) } else { None };
@@ -883,13 +896,11 @@ pub fn separate_loci(gtf: &str, out: &str) -> Result<()> {
             continue;
         }
         match k.and_then(|k| Some((gene.get(&k)?, renamed.get(&k)?))) {
-            Some((g, n)) => w.write_all(l.replacen(&format!("gene_id \"{g}\""), &format!("gene_id \"{n}\""), 1).as_bytes())?,
-            None => w.write_all(l.as_bytes())?,
+            Some((g, n)) => kept += &l.replacen(&format!("gene_id \"{g}\""), &format!("gene_id \"{n}\""), 1),
+            None => kept += l,
         }
     }
-    w.flush()?;
-    println!("separate-loci: {} transcripts that join two loci with under a tenth of the reads of each removed, {split} gene ids split", gone.len());
-    Ok(())
+    Ok((kept, format!("separate-loci: {} transcripts that join two loci with under a tenth of the reads of each removed, {split} gene ids split", gone.len())))
 }
 
 // ---- tools/long_intron_rival.py ----
@@ -1164,7 +1175,7 @@ mod tests {
         ]
         .concat();
         std::fs::write(p("i.gtf"), &gtf).unwrap();
-        contained(&p("i.gtf"), &p("o.gtf")).unwrap();
+        run(&p("i.gtf"), &p("o.gtf"), &[Filter::Contained], None, None, 2).unwrap();
         assert_eq!(rustle::read_text(&p("o.gtf")).unwrap(), gtf.split_inclusive('\n').filter(|l| !l.contains("GONE")).collect::<String>());
     }
 
@@ -1206,7 +1217,7 @@ mod tests {
         let gtf: String = (0..).zip(&cases).map(|(k, (t, s, more, ex))| tx(k, &format!("long{k}"), s, " reads \"10\";", &long) + &tx(k, t, s, more, ex)).collect();
         let run = |gtf: &str| {
             std::fs::write(p("i.gtf"), gtf).unwrap();
-            primed_pieces(&p("i.gtf"), &p("g.fa"), &p("o.gtf")).unwrap();
+            run(&p("i.gtf"), &p("o.gtf"), &[Filter::PrimedPieces], None, Some(&p("g.fa")), 2).unwrap();
             rustle::read_text(&p("o.gtf")).unwrap()
         };
         assert_eq!(run(&gtf), gtf); // under 50 pieces: not judged
@@ -1230,7 +1241,7 @@ mod tests {
         let through_exon = [(101, 200), (301, 1200), (1301, 1400)];
         let run = |gtf: &str| {
             std::fs::write(p("i.gtf"), gtf).unwrap();
-            separate_loci(&p("i.gtf"), &p("o.gtf")).unwrap();
+            run(&p("i.gtf"), &p("o.gtf"), &[Filter::SeparateLoci], None, None, 2).unwrap();
             read_text(&p("o.gtf")).unwrap()
         };
         for link in [&over_intron[..], &through_exon[..]] {
@@ -1269,8 +1280,28 @@ mod tests {
             sam += &format!("r\t0\tc\t{at}\t60\t{cg}\t*\t0\t0\t{}\t*\n", "A".repeat(q));
         }
         let bam = crate::bam_tables::toy_bam(&d.path().join("x.bam"), &sam);
-        misaligned(&p("i.gtf"), &bam, &p("o.gtf"), 2).unwrap();
+        run(&p("i.gtf"), &p("o.gtf"), &[Filter::Misaligned], Some(&bam), None, 2).unwrap();
         assert_eq!(rustle::read_text(&p("o.gtf")).unwrap(), gtf.split_inclusive('\n').filter(|l| !l.contains("none_fits")).collect::<String>());
+    }
+
+    /// One pass for both read filters = one after the other; a filter that cannot run is skipped, the others still work.
+    #[test]
+    fn filters_share_a_pass_and_survive_a_failed_one() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        let tx = |t: &str, ex: &[Iv]| ex.iter().map(|(a, b)| format!("c\tx\texon\t{a}\t{b}\t.\t+\t.\ttranscript_id \"{t}\";\n")).collect::<String>();
+        let keep = tx("fits", &[(101, 200), (301, 400)]) + &tx("covered", &[(10001, 13000)]);
+        std::fs::write(p("i.gtf"), keep.clone() + &tx("GONE_misaligned", &[(1101, 1200), (1301, 1400)]) + &tx("GONE_pieces", &[(6001, 9000)])).unwrap();
+        let mut sam = String::from("@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:c\tLN:30000\n");
+        for (at, cg, q) in [(101, "100=100N100=", 200), (1101, "99=1X100N100=", 200), (6001, "1000=", 1000), (10001, "2000=", 2000)] {
+            sam += &format!("r\t0\tc\t{at}\t60\t{cg}\t*\t0\t0\t{}\t*\n", "A".repeat(q));
+        }
+        let bam = crate::bam_tables::toy_bam(&d.path().join("x.bam"), &sam);
+        use Filter::*;
+        for f in [&[Misaligned, Unspanned][..], &[Unspanned, Misaligned], &[TemplateSwitch, Misaligned, Unspanned, Contained]] {
+            run(&p("i.gtf"), &p("o.gtf"), f, Some(&bam), None, 2).unwrap(); // no --fasta: TemplateSwitch fails
+            assert_eq!(read_text(&p("o.gtf")).unwrap(), keep, "{f:?}");
+        }
     }
 
     #[test]
@@ -1305,7 +1336,7 @@ mod tests {
             }
             std::fs::write(p("i.gtf"), &gtf).unwrap();
             let bam = crate::bam_tables::toy_bam(&d.path().join("x.bam"), &sam);
-            unaligned_ends(&p("i.gtf"), &bam, &p("o.gtf"), 2).unwrap();
+            run(&p("i.gtf"), &p("o.gtf"), &[Filter::UnalignedEnds], Some(&bam), None, 2).unwrap();
             (gtf, rustle::read_text(&p("o.gtf")).unwrap())
         };
         let (gtf, out) = run(50); // 10 of 65 reads
@@ -1327,7 +1358,7 @@ mod tests {
             sam += &format!("r\t{flag}\tc\t{at}\t60\t{cg}\t*\t0\t0\t{}\t*\n", "A".repeat(q));
         }
         let bam = crate::bam_tables::toy_bam(&d.path().join("x.bam"), &sam);
-        unspanned(&p("i.gtf"), &bam, &p("o.gtf"), 2).unwrap();
+        run(&p("i.gtf"), &p("o.gtf"), &[Filter::Unspanned], Some(&bam), None, 2).unwrap();
         assert_eq!(rustle::read_text(&p("o.gtf")).unwrap(), gtf.split_inclusive('\n').filter(|l| !l.contains("GONE")).collect::<String>());
     }
 
@@ -1349,11 +1380,9 @@ mod tests {
         std::fs::write(p("g.fa.fai"), "c\t400\t3\t400\t401\n").unwrap();
         let ex = |t: &str, e: &[(i64, i64)]| e.iter().map(|(a, b)| format!("c\tR\texon\t{}\t{b}\t.\t+\t.\ttranscript_id \"{t}\";\n", a + 1)).collect::<String>();
         let (one, two, mono) = (ex("one", &[(50, 100), (200, 250)]), ex("two", &[(50, 100), (200, 250), (300, 350)]), ex("mono", &[(50, 250)]));
-        std::fs::write(p("i.gtf"), [one.as_str(), &two, &mono].concat()).unwrap();
-        template_switch(&p("i.gtf"), &p("g.fa"), &p("o.gtf"), 10).unwrap();
-        assert_eq!(std::fs::read_to_string(p("o.gtf")).unwrap(), [two.as_str(), &mono].concat());
-        template_switch(&p("i.gtf"), &p("g.fa"), &p("o.gtf"), 11).unwrap();
-        assert_eq!(std::fs::read_to_string(p("o.gtf")).unwrap(), [one.as_str(), &two, &mono].concat());
+        let all = [one.as_str(), &two, &mono].concat();
+        assert_eq!(template_switch(&all, &p("g.fa"), 10).unwrap().0, [two.as_str(), &mono].concat());
+        assert_eq!(template_switch(&all, &p("g.fa"), 11).unwrap().0, all);
     }
 
     #[test]

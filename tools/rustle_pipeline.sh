@@ -2482,67 +2482,15 @@ final_partner_drop() {
     mv -f "$OUT.final.gtf.pd.tmp" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.partner_drop.log") from $OUT.final.gtf"
   else rm -f "$OUT.final.gtf.pd.tmp"; say "assemble: WARNING the partner filter failed (see $OUT.partner_drop.log); $OUT.final.gtf keeps them"; fi
 }
-# RUSTLE_TEMPLATE_SWITCH (DEFAULT 1 since 2026-12-25, user, row 2631; 0 = off): FILE loses the transcripts of one intron with a direct repeat of >= 10 bases at its two
-# edges. A failure leaves FILE as it was.
-template_switch() {
-  [ "${RUSTLE_TEMPLATE_SWITCH:-1}" = 1 ] && [ -s "$1" ] || return 0
-  if rs_run template-switch "$1" "$FASTA" "$1.ts.tmp" > "$OUT.template_switch.log" 2>&1; then mv -f "$1.ts.tmp" "$1"; say "assemble: $(tail -1 "$OUT.template_switch.log") from $1"
-  else rm -f "$1.ts.tmp"; say "assemble: WARNING the template-switching filter failed (see $OUT.template_switch.log); $1 keeps them"; fi
-}
-# RUSTLE_MISALIGNED (DEFAULT 1 since 2026-12-29, user, row 2678; 0 = off): $OUT.final.gtf loses the transcripts of one intron when every primary read with exactly that chain has a
-# mismatch, insertion or deletion within the 3 bases on one side of it: the aligner opened the intron to fit a read that belongs elsewhere or has
-# errors there. A failure leaves $OUT.final.gtf as it was.
-final_misaligned() {
-  [ "${RUSTLE_MISALIGNED:-1}" = 1 ] || return 0
-  local t="$OUT.final.gtf.ma.tmp"
-  if rs_run misaligned "$OUT.final.gtf" "${RP_SHORTEXONS_FROM:-$BAM}" "$t" "${JOB_THREADS:-$THREADS}" > "$OUT.misaligned.log" 2>&1 && [ -s "$t" ]; then
-    mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.misaligned.log") from $OUT.final.gtf"
-  else rm -f "$t"; say "assemble: WARNING the misalignment filter failed (see $OUT.misaligned.log); $OUT.final.gtf keeps them"; fi
-}
-# RUSTLE_UNSPANNED (DEFAULT 1 since 2026-12-29, user, row 2686; 0 = off): $OUT.final.gtf loses the unspliced transcripts of 3 kb or more of which no primary unspliced read covers half: spans put together from scattered shorter reads, which no molecule
-# shows. A failure leaves $OUT.final.gtf as it was.
-final_unspanned() {
-  [ "${RUSTLE_UNSPANNED:-1}" = 1 ] || return 0
-  local t="$OUT.final.gtf.us.tmp"
-  if rs_run unspanned "$OUT.final.gtf" "${RP_SHORTEXONS_FROM:-$BAM}" "$t" "${JOB_THREADS:-$THREADS}" > "$OUT.unspanned.log" 2>&1 && [ -s "$t" ]; then
-    mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.unspanned.log") from $OUT.final.gtf"
-  else rm -f "$t"; say "assemble: WARNING the unspanned filter failed (see $OUT.unspanned.log); $OUT.final.gtf keeps them"; fi
-}
-# RUSTLE_CONTAINED (DEFAULT 1 since 2026-12-29, user, row 2682; 0 = off): $OUT.final.gtf loses the transcripts of fewer than 5 reads whose introns are a run of a longer transcript's and whose cut ends lie inside
-# its exons: reads of broken molecules, nothing the longer one does not show. A failure leaves $OUT.final.gtf as it was.
-final_contained() {
-  [ "${RUSTLE_CONTAINED:-1}" = 1 ] || return 0
-  local t="$OUT.final.gtf.co.tmp"
-  if rs_run contained "$OUT.final.gtf" "$t" > "$OUT.contained.log" 2>&1 && [ -s "$t" ]; then
-    mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.contained.log") from $OUT.final.gtf"
-  else rm -f "$t"; say "assemble: WARNING the containment filter failed (see $OUT.contained.log); $OUT.final.gtf keeps them"; fi
-}
-# RUSTLE_SEPARATE_LOCI (DEFAULT 1 since 2026-12-29, user, row 2683; 0 = off): $OUT.final.gtf loses the transcripts that cross from one locus into another with under a tenth of the reads of the transcripts on each side, and a gene_id
-# whose transcripts then share no exon base falls into one id per piece. Before the amounts, which are per gene_id. A failure leaves $OUT.final.gtf as it was.
-final_separate_loci() {
-  [ "${RUSTLE_SEPARATE_LOCI:-1}" = 1 ] || return 0
-  local t="$OUT.final.gtf.sl.tmp"
-  if rs_run separate-loci "$OUT.final.gtf" "$t" > "$OUT.separate_loci.log" 2>&1 && [ -s "$t" ]; then
-    mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.separate_loci.log") in $OUT.final.gtf"
-  else rm -f "$t"; say "assemble: WARNING the separate-loci step failed (see $OUT.separate_loci.log); $OUT.final.gtf is as before"; fi
-}
-# RUSTLE_UNALIGNED_ENDS=1 (OPT-IN, row 2688): $OUT.final.gtf loses the spliced transcripts when three quarters of the primary reads with exactly that chain have 30 or more soft-clipped bases at one end,
-# a poly-A tail not counted. Nothing is removed when 0.2 or more of all these reads have such an end (an untrimmed library). A failure leaves $OUT.final.gtf as it was.
-final_unaligned_ends() {
-  [ "${RUSTLE_UNALIGNED_ENDS:-0}" = 1 ] || return 0
-  local t="$OUT.final.gtf.ue.tmp"
-  if rs_run unaligned-ends "$OUT.final.gtf" "${RP_SHORTEXONS_FROM:-$BAM}" "$t" "${JOB_THREADS:-$THREADS}" > "$OUT.unaligned_ends.log" 2>&1 && [ -s "$t" ]; then
-    mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.unaligned_ends.log") from $OUT.final.gtf"
-  else rm -f "$t"; say "assemble: WARNING the unaligned-ends filter failed (see $OUT.unaligned_ends.log); $OUT.final.gtf keeps them"; fi
-}
-# RUSTLE_PRIMED_PIECES (DEFAULT 1 since 2026-12-29, user, row 2684; 0 = off): when at least 0.15 of the pieces of longer transcripts that miss the 3' part end before 12+ genomic A's, $OUT.final.gtf loses the pieces that end before A's
-# or start inside an exon of the longer one with few reads against it. Any other library is left alone. A failure leaves $OUT.final.gtf as it was.
-final_primed_pieces() {
-  [ "${RUSTLE_PRIMED_PIECES:-1}" = 1 ] || return 0
-  local t="$OUT.final.gtf.pp.tmp"
-  if rs_run primed-pieces "$OUT.final.gtf" "$FASTA" "$t" > "$OUT.primed_pieces.log" 2>&1 && [ -s "$t" ]; then
-    mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.primed_pieces.log") from $OUT.final.gtf"
-  else rm -f "$t"; say "assemble: WARNING the primed-pieces filter failed (see $OUT.primed_pieces.log); $OUT.final.gtf keeps them"; fi
+# gtf_filters FILE NAME...: FILE through those filters of `rustle gtf-filters` whose switch is on (see the switch list at the top; what each one
+# drops and why: src/utilities/gtf_filters.rs). One that fails is skipped; when the whole step fails FILE stays as it was.
+gtf_filters() {
+  local f=$1 on="" x v l; shift; [ -s "$f" ] || return 0
+  for x; do v=RUSTLE_${x^^}; v=${v//-/_}; l=1; [ "$x" != unaligned-ends ] || l=0; [ "${!v:-$l}" != 1 ] || on+=",$x"; done
+  [ -n "$on" ] || return 0
+  if rs_run gtf-filters "$f" "$f.flt.tmp" --filters "${on#,}" --bam "${RP_SHORTEXONS_FROM:-$BAM}" --fasta "$FASTA" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.gtf_filters.log" 2>&1 && [ -e "$f.flt.tmp" ]; then
+    mv -f "$f.flt.tmp" "$f"; while read -r l; do say "assemble: $l ($f)"; done < "$OUT.gtf_filters.log"
+  else rm -f "$f.flt.tmp"; say "assemble: WARNING the filters${on//,/ } failed (see $OUT.gtf_filters.log); $f is as before"; fi
 }
 # RUSTLE_FINAL_ENDS=3|5|both (DEFAULT both since 2026-12-15, user, row 2427; opt-in 2026-12-14): the supported-end rule of stage_ends on $OUT.final.gtf, last, so the rescued and
 # one-read models get it too. No second 3' models here (no genome passed). A failure leaves $OUT.final.gtf as it was.
@@ -2683,7 +2631,7 @@ family_flags() { echo "--min-exons ${RUSTLE_FAMILY_MIN_EXONS:-3}"; [ "${RUSTLE_F
 final_family_members() {
   rm -f "$OUT".{family_members,family_members.primed,relative_rescue}.gtf; [ "${RUSTLE_FAMILY_MEMBERS:-0}" = 1 ] || return 0
   if [ -s "$OUT.ranked.gtf" ] && rs_run family-members "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" $(family_flags) > "$OUT.family_members.log" 2>&1; then
-    template_switch "$OUT.family_members.gtf"
+    gtf_filters "$OUT.family_members.gtf" template-switch
     if final_append "$OUT.family_members.gtf"; then say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; fi; [ ! -s "$OUT.family_members.gtf" ] || gtf_tpm "$OUT.final.gtf"
   else rm -f "$OUT.family_members.gtf"; say "assemble: WARNING the family member step failed (see $OUT.family_members.log); $OUT.final.gtf is without it"; fi
 }
@@ -2701,7 +2649,7 @@ family_wise() {
     LC_ALL=C awk -F'\t' '{ t = match($9, /transcript_id "[^"]+"/) ? substr($9, RSTART, RLENGTH) : "" } NR == FNR { if ($3 == "transcript" && $9 ~ /rescued "(family|relative)"/) d[t] = 1; next } !(t in d)' "$f" "$f" > "$w.final.gtf" && mv -f "$w.final.gtf" "$f"
   fi
   if rs_run family-members "$f" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$w.cand.gtf" "${JOB_THREADS:-$THREADS}" --dna $(family_flags) > "$log" 2>&1; then
-    template_switch "$w.cand.gtf"
+    gtf_filters "$w.cand.gtf" template-switch
     if [ ! -s "$w.cand.gtf" ]; then say "families: family-wise assembly: no left-out transcript has a DNA-similar locus"
     elif cat "$FAM_GTF" "$w.cand.gtf" > "$w.families.gtf" \
       && ( unset RUSTLE_FAMILY_EXTRA_PAF; RUSTLE_FAMILY_MEMBERS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; RUSTLE_UNSPLICED_MEMBERS=0; FAM_GTF=$w.families.gtf; OUT=$w; stage_families ) > "$w.log" 2>&1 \
@@ -2720,7 +2668,7 @@ family_wise() {
     # a primed pile left out above is not proposed again: its place counts as taken
     [ ! -s "$pr" ] || cat "$f" "$pr" > "$g.in"
     if rs_run family-members "$([ -s "$g.in" ] && echo "$g.in" || echo "$f")" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$g" "${JOB_THREADS:-$THREADS}" $(family_flags) > "$l" 2>&1 && sed -i 's/rescued "family"/rescued "relative"/' "$g"; then
-      template_switch "$g"; if final_append "$g"; then say "families: relative rescue: $(tail -1 "$l" | sed 's/candidate members //'), appended to $f ($g)"; fi
+      gtf_filters "$g" template-switch; if final_append "$g"; then say "families: relative rescue: $(tail -1 "$l" | sed 's/candidate members //'), appended to $f ($g)"; fi
     else rm -f "$g"; say "families: WARNING the relative rescue failed (see $l); $f is without it"; fi
     rm -f "$g.in"
   fi
@@ -2746,13 +2694,7 @@ layered_report() {
     final_noncanon
     final_long_intron_rival
     final_partner_drop
-    template_switch "$OUT.final.gtf"
-    final_misaligned
-    final_unspanned
-    final_contained
-    final_separate_loci
-    final_primed_pieces
-    final_unaligned_ends
+    gtf_filters "$OUT.final.gtf" template-switch misaligned unspanned contained separate-loci primed-pieces unaligned-ends   # before the amounts, which are per gene_id
     gtf_tpm "$OUT.final.gtf"
     final_nmd
     ranked_list   # tier 1 = this final.gtf, after the ends, ptc and non-canonical steps
