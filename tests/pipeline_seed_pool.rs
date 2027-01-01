@@ -391,14 +391,13 @@ fn merged_env_for(pool: &str, ratio: &str, contig: &str) -> String {
 #[test]
 fn the_merged_resume_key_of_the_default_and_of_primary_is_unchanged() {
     // the lines the driver wrote before the switch, then (audit 2026-12-07) the size and time of both inputs: a BAM or FASTA
-    // replaced under the same path must not be taken for the one a finished run read; last (2026-12-28) the family step, written although
-    // off is the default: a record without the line is from the time when it was on, and that run must be redone; and (2026-12-29) the
-    // misalignment filter, for the same reason
+    // replaced under the same path must not be taken for the one a finished run read. Switches are in the record as the caller set them,
+    // defaults through the driver's own size and time (a default flipped there reruns the stages)
     for (pool, sec) in [("good", 1), ("primary", 0)] {
         let k = merged_env(pool, "0.98");
         let head = format!("bam=<dir>/reads.bam\nfasta=<dir>/g.fa\nthreads=4\nseed_sec={sec}\nbridge=f1v2\n");
         let rest: Vec<&str> = k.strip_prefix(head.as_str()).unwrap_or_else(|| panic!("{k}")).lines().collect();
-        assert!(rest.len() == 8 && rest[0].starts_with("bam_stat 0 ") && rest[1].starts_with("fasta_stat 0 ") && rest[2] == "family_members=0" && rest[3] == "misaligned=1" && rest[4] == "contained=1" && rest[5] == "separate_loci=1" && rest[6] == "primed_pieces=1" && rest[7] == "unspanned=1", "{k}");
+        assert!(rest.len() == 2 && rest[0].starts_with("bam_stat 0 ") && rest[1].starts_with("fasta_stat 0 "), "{k}");
     }
 }
 

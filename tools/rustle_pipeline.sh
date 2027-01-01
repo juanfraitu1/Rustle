@@ -956,7 +956,7 @@ while [ $# -gt 0 ]; do
     --seed-pool) SEED_POOL=$2; shift 2;; --seed-metric) RUSTLE_SEED_METRIC=$2; shift 2;; --seed-ties) RUSTLE_SEED_TIES=$2; shift 2;; --seed-as-ratio) SEED_RATIO=$2; SEED_RATIO_FLAG=1; shift 2;; --as-table) AS_TABLE=$2; shift 2;;
     --contig) CONTIG=$2; CONTIG_FLAG=1; shift 2;;
     --seed-secondaries) SEED_POOL=good; shift;; --no-seed-secondaries) SEED_POOL=primary; shift;;
-    --cache) CACHE=1; shift;; --no-cache) CACHE=0; shift;; --debug) RP_DEBUG_FLAG=1; shift;; --inspect) INSPECT=1; shift;;
+    --cache) CACHE=1; shift;; --no-cache) CACHE=0; shift;; --debug) shift;; --inspect) INSPECT=1; shift;;
     --piecewise) PIECEWISE=1; shift;; --max-pieces) MAX_PIECES=$2; shift 2;; --budget-s) BUDGET_S=$2; shift 2;;
     --piece-records) PIECE_RECORDS=$2; shift 2;; --piece) PIECE=$2; shift 2;;
     --legacy-catalog) LEGACY_CATALOG=1; shift;; --candidates) CANDIDATES=1; shift;; --no-candidates) CANDIDATES=0; shift;;
@@ -1587,27 +1587,14 @@ case "${RUSTLE_FAMILY_MEMBERS:-0}" in 0) ;; 1) _fm=; for v in mmseqs minimap2; d
   *) echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS must be 0, 1 or dna (got '$RUSTLE_FAMILY_MEMBERS')" >&2; exit 2 ;; esac
 case "${RUSTLE_RELATIVE_RESCUE:-0}" in 0) ;; 1) [ "${RUSTLE_FAMILY_MEMBERS:-0}" = dna ] || { echo "[rustle_pipeline] RUSTLE_RELATIVE_RESCUE=1 needs RUSTLE_FAMILY_MEMBERS=dna (1 already finds these transcripts)" >&2; exit 2; } ;;
   *) echo "[rustle_pipeline] RUSTLE_RELATIVE_RESCUE must be 0 or 1 (got '$RUSTLE_RELATIVE_RESCUE')" >&2; exit 2 ;; esac
-case "${RUSTLE_FAMILY_FRAGMENTS:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILY_FRAGMENTS must be 0 or 1 (got '$RUSTLE_FAMILY_FRAGMENTS')" >&2; exit 2 ;; esac
 case "${RUSTLE_FAMILY_MIN_EXONS:-3}" in [1-9]|[1-9][0-9]) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILY_MIN_EXONS must be a whole number from 1 to 99 (got '$RUSTLE_FAMILY_MIN_EXONS')" >&2; exit 2 ;; esac
 case "${RUSTLE_FAMILY_PRIMED_DROP:-0}" in 0) ;; 1) [ "${RUSTLE_FAMILY_MEMBERS:-0}" = dna ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_PRIMED_DROP=1 needs RUSTLE_FAMILY_MEMBERS=dna" >&2; exit 2; } ;;
   *) echo "[rustle_pipeline] RUSTLE_FAMILY_PRIMED_DROP must be 0 or 1 (got '$RUSTLE_FAMILY_PRIMED_DROP')" >&2; exit 2 ;; esac
 # the one-read switches (audit 2026-12-17: checked inside the stages, a typo cost the assembly or silently dropped the one-read models)
 case "${RUSTLE_ONEREAD_MODEL:-r1899}" in r1899|r1806) ;; *) echo "[rustle_pipeline] RUSTLE_ONEREAD_MODEL must be r1899 or r1806 (got '$RUSTLE_ONEREAD_MODEL')" >&2; exit 2 ;; esac
 case "${RUSTLE_RANKED_TAIL:-tables}" in 0|1|tables) ;; *) echo "[rustle_pipeline] RUSTLE_RANKED_TAIL must be 0, 1 or tables (got '$RUSTLE_RANKED_TAIL')" >&2; exit 2 ;; esac
-# RUSTLE_NONCANON's second assembly cuts and indexes a sub-BAM
-case "${RUSTLE_LONG_INTRON_RIVAL:-1}" in 0|1) ;;
-  *) echo "[rustle_pipeline] RUSTLE_LONG_INTRON_RIVAL must be 0 or 1 (got '$RUSTLE_LONG_INTRON_RIVAL')" >&2; exit 2 ;; esac
-case "${RUSTLE_GTF_SHARE_TIES:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_SHARE_TIES must be 0 or 1 (got '$RUSTLE_GTF_SHARE_TIES')" >&2; exit 2 ;; esac
 case "${RUSTLE_GTF_COUNTS:-2}" in 0|1|2) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_COUNTS must be 0, 1 or 2 (got '$RUSTLE_GTF_COUNTS')" >&2; exit 2 ;; esac
-case "${RUSTLE_MISALIGNED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_MISALIGNED must be 0 or 1 (got '$RUSTLE_MISALIGNED')" >&2; exit 2 ;; esac
-case "${RUSTLE_UNSPANNED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_UNSPANNED must be 0 or 1 (got '$RUSTLE_UNSPANNED')" >&2; exit 2 ;; esac
-case "${RUSTLE_CONTAINED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_CONTAINED must be 0 or 1 (got '$RUSTLE_CONTAINED')" >&2; exit 2 ;; esac
-case "${RUSTLE_SEPARATE_LOCI:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_SEPARATE_LOCI must be 0 or 1 (got '$RUSTLE_SEPARATE_LOCI')" >&2; exit 2 ;; esac
-case "${RUSTLE_PRIMED_PIECES:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_PRIMED_PIECES must be 0 or 1 (got '$RUSTLE_PRIMED_PIECES')" >&2; exit 2 ;; esac
-case "${RUSTLE_UNALIGNED_ENDS:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_UNALIGNED_ENDS must be 0 or 1 (got '$RUSTLE_UNALIGNED_ENDS')" >&2; exit 2 ;; esac
-case "${RUSTLE_PARTNER_DROP:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_PARTNER_DROP must be 0 or 1 (got '$RUSTLE_PARTNER_DROP')" >&2; exit 2 ;; esac
 [ "${RUSTLE_PARTNER_DROP:-0}" = 0 ] || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] || { echo "[rustle_pipeline] RUSTLE_PARTNER_DROP=1 needs --partners (other libraries of the species)" >&2; exit 2; }
-case "${RUSTLE_TEMPLATE_SWITCH:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_TEMPLATE_SWITCH must be 0 or 1 (got '$RUSTLE_TEMPLATE_SWITCH')" >&2; exit 2 ;; esac
 case "${RUSTLE_FINAL_ENDS:-both}" in 0|3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_FINAL_ENDS must be 0, 3, 5 or both (got '$RUSTLE_FINAL_ENDS')" >&2; exit 2 ;; esac   # refused before any work (see final_ends)
 # RUSTLE_POLISH_SPLICED_SHARE / RUSTLE_POLISH_MONO_OVERLAP_RATIO (opt-in, r1801; unset or 0 = off, the same command)
 # RUSTLE_POLISH_SPLICED_SHARE: unset = 0.05, the default since row 1848 (user 2026-11-21, after row 1847); 0 = off, the command before
@@ -1623,7 +1610,9 @@ case "${RUSTLE_POLISH_MONO_OVERLAP_RATIO:-}" in ""|0) ;; *[!0-9.]*) echo "[rustl
 # frag3_reads = the dropped single-exon transcripts lying in their last exon and ending within 50 bp of their 3' end.
 # audit 2026-12-12: `yes` turned a default step off. Audit 2026-12-19: every plain 0 / 1 switch is checked here, at start-up, not
 # hours later inside its stage
-for v in RUSTLE_FRAC_RESCUE RUSTLE_END_RESCUE RUSTLE_ONEREAD RUSTLE_TIED_FRAGMENTS RUSTLE_ONE_READ_CHAINS RUSTLE_ONEREAD_GATE RUSTLE_RANKED_LIST \
+for v in RUSTLE_FAMILY_FRAGMENTS RUSTLE_GTF_SHARE_TIES RUSTLE_MISALIGNED RUSTLE_UNSPANNED RUSTLE_CONTAINED RUSTLE_SEPARATE_LOCI \
+    RUSTLE_PRIMED_PIECES RUSTLE_UNALIGNED_ENDS RUSTLE_PARTNER_DROP RUSTLE_TEMPLATE_SWITCH RUSTLE_LONG_INTRON_RIVAL \
+    RUSTLE_FRAC_RESCUE RUSTLE_END_RESCUE RUSTLE_ONEREAD RUSTLE_TIED_FRAGMENTS RUSTLE_ONE_READ_CHAINS RUSTLE_ONEREAD_GATE RUSTLE_RANKED_LIST \
     RUSTLE_UNSPLICED_RELATIVES RUSTLE_FAMILIES_ADDITIONS RUSTLE_UNSPLICED_MEMBERS RUSTLE_COPIES_UNSPLICED RUSTLE_COPIES_SUPPORT RUSTLE_RESCUE_OWN_READ RUSTLE_RESCUE_GROUP RUSTLE_COPIES_CLUSTERS RUSTLE_COPY_PARTNER_PSV RUSTLE_COPIES_GROUP_COUNTS RUSTLE_COPIES_EXPRESSED \
     RUSTLE_MULTICOPY_MONO RUSTLE_MULTICOPY_GATE RUSTLE_HAP_HOM RUSTLE_FAMGTF_MEMBERS_ONLY RUSTLE_PSEUDOGENES_READS RUSTLE_PROTEINS_SIMILAR RUSTLE_SD_CONTEXT RUSTLE_GRAPH \
     RUSTLE_SHORTEXONS_KEEP RUSTLE_SEEDPOOL_KEEP; do
@@ -3689,7 +3678,6 @@ stage_haplotypes() {
   # >= 0.015, else PASS) and PREFIX.hom.callable.bed (the positions that could be called). Limits: on a library's own genome
   # PASS rows are mostly heterozygous sites expressing only the non-reference allele (9-19 per callable Mb, RNA cannot tell
   # them apart); substitutions only; family genes are left out (needs the families' loci); nothing about the sex chromosomes.
-  case "${RUSTLE_HAP_HOM:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_HAP_HOM must be 0 or 1 (got '$RUSTLE_HAP_HOM')" >&2; exit 2 ;; esac
   if [ "${RUSTLE_HAP_HOM:-0}" = 1 ]; then
     [ -s "${FASTA:-}" ] || { echo "[rustle_pipeline] RUSTLE_HAP_HOM=1 needs --fasta" >&2; exit 2; }
     [ -n "$fam" ] || { echo "[rustle_pipeline] RUSTLE_HAP_HOM=1 needs $OUT.fam.loci.tsv (run families first): family genes are left out" >&2; exit 2; }
@@ -4115,34 +4103,8 @@ merged_env() {
   if [ "$SEED_POOL" = all ]; then printf 'seed_pool=all\n'; fi
   if [ "$SEED_POOL" = own ]; then printf 'seed_pool=own mapq=%s ratio=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}" "$RP_OWN_RATIO"; fi
   if [ "${RP_ASM_OWN:-0}" = 1 ]; then printf 'seed_pool_main=own mapq=%s ratio=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}" "$RP_OWN_RATIO"; fi
-  # as + gated (the rule before 2026-12-07) writes no line, so a record made before that date differs from today's default
-  # (ms + all) and its assembly is redone, as it must be
-  if { [ "$SEED_POOL" = own ] || [ "${RP_ASM_OWN:-0}" = 1 ]; } && [ "$RUSTLE_SEED_METRIC:$RUSTLE_SEED_TIES" != as:gated ]; then printf 'seed_metric=%s seed_ties=%s%s\n' "$RUSTLE_SEED_METRIC" "$RUSTLE_SEED_TIES" "$([ "$RUSTLE_SEED_TIES" = strict ] && echo " min_mapq=$RUSTLE_SEED_MIN_MAPQ tie_gap=$RUSTLE_SEED_TIE_GAP$([ "${RUSTLE_SEED_REPICK:-0}" != 1 ] || echo " repick=1")")"; fi
   if [ "$SEED_POOL" = good ] && [ "$SEED_RATIO" != 0.98 ]; then printf 'seed_ratio=%s\n' "$SEED_RATIO"; fi
-  if [ "${RUSTLE_ONE_READ_LOCI:-}" = 0 ]; then printf 'one_read_loci=0\n'; fi
-  if [ "${RUSTLE_ONE_READ_CHAINS:-}" = 0 ]; then printf 'one_read_chains=0\n'; fi
-  if [ "${RUSTLE_SUPPORTED_ENDS:-3}" != 3 ]; then printf 'supported_ends=%s\n' "$RUSTLE_SUPPORTED_ENDS"; fi
-  if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
-  if [ "${RUSTLE_FINAL_ENDS:-both}" != both ]; then printf 'final_ends=%s\n' "$RUSTLE_FINAL_ENDS"; fi
-  if [ -n "${RUSTLE_NONCANON:-}" ]; then printf 'noncanon=%s\n' "$RUSTLE_NONCANON"; fi
-  # written for the default 0 too: a record without the line is from the time when 1 was the default, and that run is redone
-  if [ "${RUSTLE_FAMILY_MEMBERS:-0}" != 1 ]; then printf 'family_members=%s\n' "${RUSTLE_FAMILY_MEMBERS:-0}"; fi
-  if [ "${RUSTLE_FAMILY_FRAGMENTS:-0}" != 0 ]; then printf 'family_fragments=%s\n' "$RUSTLE_FAMILY_FRAGMENTS"; fi
-  if [ "${RUSTLE_FAMILY_MIN_EXONS:-3}" != 3 ]; then printf 'family_min_exons=%s\n' "$RUSTLE_FAMILY_MIN_EXONS"; fi
-  printf 'misaligned=%s\n' "${RUSTLE_MISALIGNED:-1}"   # written for the default too: a record without the line is from before the filter, and that run is redone
-  printf 'contained=%s\n' "${RUSTLE_CONTAINED:-1}"   # as misaligned
-  printf 'separate_loci=%s\n' "${RUSTLE_SEPARATE_LOCI:-1}"   # as misaligned
-  printf 'primed_pieces=%s\n' "${RUSTLE_PRIMED_PIECES:-1}"   # as misaligned
-  printf 'unspanned=%s\n' "${RUSTLE_UNSPANNED:-1}"   # as misaligned
-  if [ "${RUSTLE_UNALIGNED_ENDS:-0}" != 0 ]; then printf 'unaligned_ends=%s\n' "$RUSTLE_UNALIGNED_ENDS"; fi
-  if [ "${RUSTLE_PARTNER_DROP:-0}" != 0 ]; then printf 'partner_drop=%s\n' "$RUSTLE_PARTNER_DROP"; fi
-  if [ "${RUSTLE_TEMPLATE_SWITCH:-1}" != 1 ]; then printf 'template_switch=%s\n' "$RUSTLE_TEMPLATE_SWITCH"; fi
-  if [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" != 1 ]; then printf 'long_intron_rival=%s\n' "$RUSTLE_LONG_INTRON_RIVAL"; fi
   if [ "${RP_ASM_JUNCTIONS:-strict}" != strict ]; then printf 'asm_junctions=%s\n' "$RP_ASM_JUNCTIONS"; fi
-  if [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" != 0 ]; then printf 'unspliced_relatives=%s\n' "$RUSTLE_UNSPLICED_RELATIVES"; fi
-  if [ "${RUSTLE_UNSPLICED_MEMBERS:-1}" != 1 ]; then printf 'unspliced_members=%s\n' "$RUSTLE_UNSPLICED_MEMBERS"; fi
-  if [ "${RUSTLE_FAMILIES_ADDITIONS:-1}" != 1 ]; then printf 'families_additions=%s\n' "$RUSTLE_FAMILIES_ADDITIONS"; fi
-  if [ "${RUSTLE_LOCUS_EXON_UNION:-1}" != 1 ]; then printf 'locus_exon_union=%s\n' "$RUSTLE_LOCUS_EXON_UNION"; fi
   if [ -n "$CONTIG" ]; then printf 'contig=%s\n' "$CONTIG"; fi
   # the SEDEF sidecar the families stage picks up when RUSTLE_SEDEF_BED is unset (round-4 audit)
   if [ -z "${RUSTLE_SEDEF_BED+x}" ] && [ -s "$FASTA.sedef.bed" ]; then stat -L -c "sedef_sidecar %s %Y" "$FASTA.sedef.bed"; fi
@@ -4154,7 +4116,9 @@ merged_env() {
   # and the binaries: a rebuild must rerun the stages it changes, not replay the old products (audit 2026-11-07, second pass)
   local b; for b in rustle; do
     [ -n "${BIN:-}" ] && [ -e "$BIN/$b" ] && stat -L -c "bin $b %s %Y" "$BIN/$b"
-  done; true
+  done
+  # and the driver: a default flipped here reaches neither (round-10 audit); stage merged too since 2027-01-02
+  [ -f "$0" ] && stat -L -c "driver %s %Y" "$0"; true
 }
 stage_merged() {
   # computed once, before stage_families sets RUSTLE_SEDEF_BED from the sidecar: the record written at the end used to lack
@@ -4254,14 +4218,12 @@ stage_all_env() {
   printf 'candidates=%s\nlegacy=%s\ngff=%s\nindex=%s\nindex_gb=%s\nregion_threads=%s\npoa=%s\n' "$CANDIDATES" "$LEGACY_CATALOG" \
     "$GFF" "${INDEX:-$OUT.splice.mmi}" "$INDEX_GB" "${RUSTLE_REGION_THREADS:-8}" "${RUSTLE_POA_DIAGNOSTIC:-0}"
   printf 'max_window_records=%s\n' "$MAX_WINDOW_RECORDS"
-  # settings only one stage reads go only into that stage's record (a flag-only option re-runs flag alone; round-23 audit),
-  # and the driver itself everywhere (a default flipped here reaches no binary stat; round-10 audit)
+  # settings only one stage reads go only into that stage's record (a flag-only option re-runs flag alone; round-23 audit)
   case "$1" in
     flag) printf 'confirm=%s\nforeign=%s\n' "${CONFIRM[*]-}" "${FOREIGN[*]-}";;
     candidates) printf 'delta=%s\ncand_max=%s\n' "$DELTA" "$CAND_MAX";;
     catalog|assign) printf 'inspect=%s\n' "$INSPECT";;
   esac
-  [ -f "$0" ] && stat -L -c "driver %s %Y" "$0"; true
 }
 # stage_all: every stage as its own driver call under /usr/bin/time (PREFIX.<stage>.time: wall seconds, peak RSS of the stage's
 # process tree, exit). Resume: a stage whose product exists and is not newer than its time record (a direct stage call rewrote
@@ -4377,7 +4339,7 @@ stage_all() {
   time_record() { { cat "$OUT.$1.time.tmp" 2>/dev/null | grep -E '^(wall_s|peak_rss_kb)' || true; printf 'exit\t%s\n' "$2"; } > "$OUT.$1.time"; rm -f "$OUT.$1.time.tmp"; }
   all_bg_stop() {
     if [ -n "$scan_pid" ]; then kill_tree "$scan_pid"; fi
-    rm -f "$OUT.final.gtf.app.tmp" "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp" "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.pre.gtf.tmp" "$OUT.frac_rescue.pre.gtf.union.tmp" "$OUT.end_rescue.gtf.tmp" "$OUT.oneread.cut.gtf.tmp" "$OUT.final.raw.gtf.tmp"
+    rm -f "$OUT".final.gtf.*.tmp "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp" "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.pre.gtf.tmp" "$OUT.frac_rescue.pre.gtf.union.tmp" "$OUT.end_rescue.gtf.tmp" "$OUT.oneread.cut.gtf.tmp" "$OUT.final.raw.gtf.tmp"
     if [ -n "${hap_pid:-}" ]; then kill_tree "$hap_pid"; rm -f "$OUT.hap.bg.err"; fi
     if [ -n "${sdc_pid:-}" ]; then kill_tree "$sdc_pid"; rm -f "$OUT.sdcontext.bg.err" "$OUT.fam.sd_context.tsv.tmp"; fi
     if [ -n "${mc_pid:-}" ]; then kill_tree "$mc_pid"; rm -f "$OUT.multicopy.bg.err" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; fi
