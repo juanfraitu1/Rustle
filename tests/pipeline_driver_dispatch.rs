@@ -1115,7 +1115,7 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
 }
 
 /// Register 2424 (user 2026-12-14): `RUSTLE_HAP_HOM=1` adds `hap-phase hom-rows` after the report, on the family loci and
-/// the genome; off by default, refused with any other value or without the genome or the family loci.
+/// the genome; off by default, refused without the genome or the family loci (any other value: pipeline_driver_units).
 #[test]
 fn haplotypes_writes_homozygous_rows_only_when_asked() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("haplotypes_hom");
@@ -1145,7 +1145,6 @@ fn haplotypes_writes_homozygous_rows_only_when_asked() {
     let (rc, l) = run("RUSTLE_HAP_HOM=1", &all);
     let o = out.display();
     assert!(rc == Some(0) && l.lines().last() == Some(format!("rs_run hap-phase hom-rows {o}.final.gtf {o}.fam.loci.tsv {o}.bam {o}.fa {o} 2").as_str()), "{rc:?} {l}");
-    assert_eq!(run("RUSTLE_HAP_HOM=yes", &all).0, Some(2), "a bad value");
     assert_eq!(run("RUSTLE_HAP_HOM=1", &["final.gtf", "fam.loci.tsv", "bam"]).0, Some(2), "no genome");
     assert_eq!(run("RUSTLE_HAP_HOM=1", &["final.gtf", "bam", "fa"]).0, Some(2), "no family loci");
 }
