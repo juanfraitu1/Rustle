@@ -50617,6 +50617,16 @@ pub mod fam_from_gtf {
             (kept, reduced)
         }
 
+        /// `--down-weight-repeats` (opt-in, row 2710): multiply every edge with a node marked in `of` by `f`. Returns the edges changed.
+        pub fn down_weight_edges_of(g: &mut HomologyGraph, of: &[bool], f: f64) -> usize {
+            let mut n = 0;
+            for (_, w) in g.edges.iter_mut().filter(|(k, _)| of[k.0] || of[k.1]) {
+                *w *= f;
+                n += 1;
+            }
+            n
+        }
+
         /// `--sd-add-edges W` (opt-in, row 1581): an edge of weight `w` between every SD-linked node pair with no
         /// homology edge (no identity recorded: the §6er abstention forecast ignores it). Returns the edges added.
         pub fn add_sd_edges(g: &mut HomologyGraph, linked: &BTreeSet<(usize, usize)>, w: f64) -> usize {
@@ -51502,6 +51512,10 @@ pub mod fam_from_gtf {
                 assert_eq!(down_weight_non_sd_edges(&mut g, &linked, 0.25), (1, 1));
                 assert_eq!(g.edges[&(0, 1)], 0.9);
                 assert!((g.edges[&(0, 2)] - 0.2).abs() < 1e-12);
+                // --down-weight-repeats: every edge of a marked node, SD-held or not
+                let mut r = g.clone();
+                assert_eq!(down_weight_edges_of(&mut r, &[false, true, false], 0.25), 1);
+                assert_eq!((r.edges[&(0, 1)], r.edges[&(0, 2)]), (0.225, g.edges[&(0, 2)]));
                 // --sd-add-edges: the only linked pair already has an edge, so nothing is added; drop it and it comes back at w
                 assert_eq!(add_sd_edges(&mut g, &linked, 0.15), 0);
                 g.edges.remove(&(0, 1));

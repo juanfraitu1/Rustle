@@ -151,6 +151,14 @@ fn avoid_leaves_the_reads_of_a_bed_out_of_every_stage() {
     assert_eq!(std::fs::metadata(dir.join("one.avoid.bam")).unwrap().modified().unwrap(), made, "made again from the same files");
     run("a.bam,b.bam", "two", "--avoid r.bed");
     assert_eq!(places("two"), rest);
+    // the same place as an element of a repeat class: its transcript is spliced and stays, an unspliced read in it goes
+    std::fs::write(dir.join("rep.bed"), format!("{}\t{}\t{}\tSINE/Alu\n", first[0], first[1].parse::<i64>().unwrap() - 1, first[2])).unwrap();
+    sh(&dir, &format!("{{ samtools view -h a.bam; printf 'alu\\t0\\t{}\\t{}\\t60\\t20=\\t*\\t0\\t0\\t*\\t*\\n'; }} | samtools sort -o c.bam - && samtools index c.bam", first[0], first[1]), &[]);
+    run("c.bam", "rep", "--avoid-repeats rep.bed --avoid-classes Alu");
+    assert_eq!(places("rep"), all);
+    assert_eq!(count("rep.avoid.bam"), count("a.bam"));
+    run("c.bam,b.bam", "rep2", "--avoid-repeats rep.bed --avoid-classes SINE");
+    assert_eq!(places("rep2"), all);
     let o = Command::new("bash").args([driver.as_str(), "assemble", "--bam", "a.bam", "--fasta", "ref.fa", "--out", "bad", "--bin", bin.as_str(), "--avoid", "none.bed"]).current_dir(&dir).output().unwrap();
     assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("--avoid: no such BED"));
 }

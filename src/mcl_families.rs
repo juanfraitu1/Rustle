@@ -17,7 +17,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use rustle::annotation_families::{
     build_clusters, fold_graph, fold_parts_into_loci_opt, graph_from_paf_loci_stranded, loci_from_exon_blocks, parse_gene_key,
-    mcl_pair_rule_counted, sd_blocks, down_weight_non_sd_edges, add_sd_edges, sd_linked_pairs, Cluster, CoreStatus, GeneKey, GraphParams, PairRule, SdPairs,
+    mcl_pair_rule_counted, sd_blocks, down_weight_edges_of, down_weight_non_sd_edges, add_sd_edges, sd_linked_pairs, Cluster, CoreStatus, GeneKey, GraphParams, PairRule, SdPairs,
 };
 use rustle::fam_from_gtf::{
     clip_extents_to_neighbours, exonic_blocks, gene_strands,
@@ -214,6 +214,13 @@ struct Args {
     /// (byte-identical to a run without the BED).
     #[arg(long, alias = "sd-damp")]
     sd_down_weight: Option<f64>,
+    /// Opt-in (row 2710): RepeatMasker .out, or BED with the class in column 4 (.gz or not). Every edge of a locus with at least half of
+    /// its exon bases in `--down-weight-classes` is multiplied by 0.25 before MCL, after `--sd-down-weight` and also when an SD holds the pair.
+    #[arg(long)]
+    down_weight_repeats: Option<String>,
+    /// Classes, families or class/family of `--down-weight-repeats`
+    #[arg(long, default_value = "SINE,LINE", requires = "down_weight_repeats")]
+    down_weight_classes: String,
     /// Opt-in (row 1581): add an edge of this weight between every pair of loci that one SD pair of `--sd-down-weight-bed`
     /// links (the `--sd-down-weight` rule) but that have no homology edge. Applied after `--sd-down-weight`. Off when unset.
     #[arg(long, requires = "sd_down_weight_bed")]
@@ -1602,6 +1609,18 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             Some((kept, reduced, added))
         }
         _ => None,
+    };
+    let repeat_edges = match &args.down_weight_repeats {
+        Some(file) => {
+            let el = crate::annot_utils::gtf_repeats::of_classes(file, &args.down_weight_classes)?;
+            let el: BTreeMap<String, Vec<(u64, u64)>> = el.into_iter().map(|(c, (s, e))| (c, s.iter().zip(&e).map(|(s, e)| (*s as u64 - 1, *e as u64)).collect())).collect();
+            anyhow::ensure!(g.n_nodes() == 0 || g.genes.iter().any(|k| el.contains_key(&k.0)), "--down-weight-repeats {file}: none of its contigs is a contig of the loci");
+            let repeat: Vec<bool> = g.genes.iter().map(|k| blocks.get(k).and_then(|b| rep_frac_in(&el, &k.0, b)).is_some_and(|x| x >= 0.5)).collect();
+            let n = down_weight_edges_of(&mut g, &repeat, 0.25);
+            eprintln!("[mcl_families] --down-weight-repeats: {n} edge(s) of {} loci mostly in {} down-weighted", repeat.iter().filter(|x| **x).count(), args.down_weight_classes);
+            Some(n)
+        }
+        None => None,
     };
     if let Some(path) = &args.dump_graph {
         let mut f = std::fs::File::create(path)?;
@@ -3033,6 +3052,11 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         writeln!(ph, "{k}\t{v}")?;
     }
     // PREREG DENOVOFAM opt-in arms: rows only when on, so a default run's params.tsv is unchanged
+    if let Some(n) = repeat_edges {
+        writeln!(ph, "down_weight_repeats\t{}", args.down_weight_repeats.as_deref().unwrap_or(""))?;
+        writeln!(ph, "down_weight_classes\t{}", args.down_weight_classes)?;
+        writeln!(ph, "down_weight_repeats_edges\t{n}")?;
+    }
     if let Some((kept, reduced, added)) = sd_down_weight_counts {
         writeln!(ph, "sd_down_weight\t{}", args.sd_down_weight())?;
         writeln!(ph, "sd_down_weight_bed\t{}", args.sd_down_weight_bed.as_deref().unwrap_or(""))?;

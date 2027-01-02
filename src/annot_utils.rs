@@ -253,7 +253,7 @@ pub enum Cmd {
 
 mod exon_map;
 mod family_wise;
-mod gtf_repeats;
+pub(crate) mod gtf_repeats;
 mod relative_links;
 mod family_report;
 mod sd_context;

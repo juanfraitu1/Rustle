@@ -684,6 +684,11 @@
 #                         then reads PREFIX.avoid.bam (a copy of the BAM; reused while BAM and BED are the same files). BED contigs must be named
 #                         as in the BAM. Called stage by stage, give --avoid each time. RUSTLE_EXCLUDE_BED is another thing: it
 #                         keeps the transcripts and skips families in `assign`. docs/PIPELINE.md, section 11e.
+#                         --avoid-repeats FILE, --avoid-classes LIST (OPT-IN, row 2710; default SINE,LINE): the same for the elements
+#                         of repeat classes: a class, a family or both (SINE, Alu, L1, LINE/L1). FILE = RepeatMasker's .out or a BED with the
+#                         class in column 4, .gz or not. Only reads without an intron go: spliced transcripts in these elements include
+#                         annotated ones. Works with --avoid in one pass. RUSTLE_ON=repeat-links also weakens (x 0.25) the family links
+#                         of loci with half of their exon bases in these classes, on top of the SD down-weighting. docs/PIPELINE.md, section 11e.
 #                         --label-repeats FILE (OPT-IN; = RUSTLE_LABEL_REPEATS): transcripts of PREFIX.final.gtf with at least half of their exon
 #                         bases in one repeat class get repeat_class and repeat_share (`rustle gtf-repeats`). FILE = RepeatMasker's .out
 #                         or a BED with the class in column 4, .gz or not. A label only: no read or transcript is left out.
@@ -810,7 +815,7 @@ fi
 if [ "${RP_OWNER_PID:-}" = "$$" ]; then trap 'rm -f "$RP_SNAPSHOT"' EXIT; fi
 # step_on WORD DEFAULT: is this step on? RUSTLE_OFF=word,word turns steps off, RUSTLE_ON=word,word on (row 2701: one word per step in place of one variable);
 # off wins, and a word in neither list leaves the step at its default (0 | 1, given at the call)
-STEP_WORDS=" ptc contained separate-loci primed-pieces template-switch long-intron-rival unspanned misaligned frac-rescue end-rescue chainscore haplotypes graph famreps sdcore copy-label capstarts earlyends oneread oneread-tier ranked-list families-additions alt-ends one-read-chains unspliced-members copies-extend copies-group-counts copies-merged-counts copies-psv copies-read-class copies-support copies-unspliced rescue-group rescue-own-read hap-phased gtf-share-ties unresolved-copies multicopy-eq proteins-similar proteins-open-all sd-context shortexons assembly-layers final-subchain polish-mono-overlap nmd partner-drop tied-fragments copy-partner-psv family-primed-drop relative-rescue copies-clusters copies-expressed copies-sequences hap-hom hap-sensitive unspliced-relatives family-fragments seed-repick multicopy-mono pseudogenes-reads famgtf-members-only keep-intermediates unaligned-ends strict-families sd-allow-unmasked guide-close-gaps guide-junctions guide-partial graph-sites unspliced-by-strand expansions-segments "
+STEP_WORDS=" repeat-links ptc contained separate-loci primed-pieces template-switch long-intron-rival unspanned misaligned frac-rescue end-rescue chainscore haplotypes graph famreps sdcore copy-label capstarts earlyends oneread oneread-tier ranked-list families-additions alt-ends one-read-chains unspliced-members copies-extend copies-group-counts copies-merged-counts copies-psv copies-read-class copies-support copies-unspliced rescue-group rescue-own-read hap-phased gtf-share-ties unresolved-copies multicopy-eq proteins-similar proteins-open-all sd-context shortexons assembly-layers final-subchain polish-mono-overlap nmd partner-drop tied-fragments copy-partner-psv family-primed-drop relative-rescue copies-clusters copies-expressed copies-sequences hap-hom hap-sensitive unspliced-relatives family-fragments seed-repick multicopy-mono pseudogenes-reads famgtf-members-only keep-intermediates unaligned-ends strict-families sd-allow-unmasked guide-close-gaps guide-junctions guide-partial graph-sites unspliced-by-strand expansions-segments "
 step_on() {
   case ",${RUSTLE_OFF:-}," in *",$1,"*) return 1 ;; esac
   case ",${RUSTLE_ON:-}," in *",$1,"*) return 0 ;; esac
@@ -826,6 +831,7 @@ case "$STAGE" in
     echo "  all       assemble, gene families, per-family report, missing copies; the transcripts are PREFIX.final.gtf"
     echo "  all --bam a.bam,b.bam --samples A,B   several samples: one pooled assembly and PREFIX.counts.tsv (reads per transcript and sample)"
     echo "  --avoid REGIONS.bed   any of these runs without the reads of those regions (rRNA arrays, other repeats)"
+    echo "  --avoid-repeats RMSK.out|CLASSES.bed [--avoid-classes SINE,LINE]   ... and without the unspliced reads in these repeat classes (Alu, L1, LTR, ...)"
     echo "  --label-repeats RMSK.out|CLASSES.bed   mark the transcripts that lie mostly in repeats (repeat_class, repeat_share); none is dropped"
     echo "  usage     differential isoform usage and splicing after a multi-sample all:  usage PREFIX DESIGN.tsv OUT_DIR [--contrast B:A] [--threads N]"
     echo "            (usage --help lists the options, the tables and the single steps)"
@@ -898,7 +904,7 @@ case "$STAGE" in
   map) stage_map "${ORIG_ARGS[@]}"; exit 0;;
   usage) stage_usage "${ORIG_ARGS[@]}"; exit $?;;
 esac
-BAM=""; AVOID=""; FASTA=""; OUT=""; INDEX=""; GFF=""; GUIDE=""; NAMES=""; THREADS=4; THREADS_SET=0; BIN="${RUSTLE_BIN:-$RP_DRIVER_DIR/../target/release}"; CONFIRM=(); FOREIGN=(); SEED_POOL=${RUSTLE_SEED_POOL:-}; SEED_RATIO=${RUSTLE_SEED_AS_RATIO:-0.98}; SEED_RATIO_FLAG=0; AS_TABLE=""; CONTIG=""; CONTIG_FLAG=0; CACHE=1; INSPECT=0
+BAM=""; AVOID=""; AVOID_REPEATS=""; AVOID_CLASSES=SINE,LINE; FASTA=""; OUT=""; INDEX=""; GFF=""; GUIDE=""; NAMES=""; THREADS=4; THREADS_SET=0; BIN="${RUSTLE_BIN:-$RP_DRIVER_DIR/../target/release}"; CONFIRM=(); FOREIGN=(); SEED_POOL=${RUSTLE_SEED_POOL:-}; SEED_RATIO=${RUSTLE_SEED_AS_RATIO:-0.98}; SEED_RATIO_FLAG=0; AS_TABLE=""; CONTIG=""; CONTIG_FLAG=0; CACHE=1; INSPECT=0
 PIECEWISE=0; MAX_PIECES=0; BUDGET_S=0; PIECE_RECORDS=0; PIECE=""
 LEGACY_CATALOG=0; CANDIDATES=0; DELTA=0.00958; CAND_MAX=1000
 # `all --to STAGE` stops after STAGE (the escape hatch: `--to families` = the loci and their copy table before any read is
@@ -915,6 +921,8 @@ while [ $# -gt 0 ]; do
     --guide) GUIDE=$2; shift 2;;
     --names) NAMES=$2; shift 2;;
     --avoid) AVOID=$2; [ -s "$AVOID" ] || { echo "[rustle_pipeline] --avoid: no such BED, or an empty one: '$AVOID'" >&2; exit 2; }; shift 2;;
+    --avoid-repeats) AVOID_REPEATS=$2; [ -s "$AVOID_REPEATS" ] || { echo "[rustle_pipeline] --avoid-repeats: no such file, or an empty one: '$AVOID_REPEATS'" >&2; exit 2; }; shift 2;;
+    --avoid-classes) AVOID_CLASSES=$2; shift 2;;
     --label-repeats) [ -s "$2" ] || { echo "[rustle_pipeline] --label-repeats: no such file, or an empty one: '$2'" >&2; exit 2; }; export RUSTLE_LABEL_REPEATS=$2; shift 2;;
     --target) TARGET=$2; shift 2;; --target-gtf) TARGET_GTF=$2; shift 2;;   # stage xlift (register 2526)
     --target-bam) TARGET_BAM=$2; shift 2;; --boundary) XLIFT_BOUNDARY=1; shift;;   # stage xlift: read check, boundary check (registers 2530 / 2536b)
@@ -1216,14 +1224,15 @@ sdscan_bed() {
   echo "[rustle_pipeline] $(date +%H:%M:%S) SD BED from sd-scan: $RUSTLE_SEDEF_BED" >&2   # not say: stages sd / soto / expansions call this before say exists
 }
 # --avoid BED: from here on BAM is PREFIX.avoid.bam, the BAM without the reads of the BED's regions. Top-level call only: the stages
-# `all` starts get --bam PREFIX.avoid.bam.
+# `all` starts get --bam PREFIX.avoid.bam. --avoid-repeats FILE, --avoid-classes LIST: the same for unspliced reads in repeat elements.
 avoid_reads() {
-  if [ -z "$AVOID" ] || [ -z "$BAM" ] || [ "${RP_OWNER_PID:-}" != "$$" ]; then return 0; fi
+  if [ -z "$AVOID$AVOID_REPEATS" ] || [ -z "$BAM" ] || [ "${RP_OWNER_PID:-}" != "$$" ]; then return 0; fi
   mkdir -p "$(dirname "$OUT")"
-  rs_run avoid-regions "$BAM" "$AVOID" "$OUT.avoid.bam" --threads "$JOB_THREADS" || { echo "[rustle_pipeline] --avoid $AVOID failed (above)" >&2; exit 1; }
+  rs_run avoid-regions "$BAM" "${AVOID:--}" "$OUT.avoid.bam" --threads "$JOB_THREADS" ${AVOID_REPEATS:+--repeats "$AVOID_REPEATS" --classes "$AVOID_CLASSES"} || { echo "[rustle_pipeline] --avoid / --avoid-repeats $AVOID $AVOID_REPEATS failed (above)" >&2; exit 1; }
   local i; for ((i = 0; i + 1 < ${#ORIG_ARGS[@]}; i++)); do [ "${ORIG_ARGS[$i]}" != --bam ] || ORIG_ARGS[i + 1]=$OUT.avoid.bam; done
   BAM=$OUT.avoid.bam
 }
+[ -z "$AVOID_REPEATS" ] || export RP_AVOID_REPEATS=$AVOID_REPEATS RP_AVOID_CLASSES=$AVOID_CLASSES
 case "$STAGE" in
   sd) stage_sd; exit 0;;
   soto) stage_soto; exit 0;;
@@ -2943,6 +2952,11 @@ stage_families() {
     say "families: SD down-weighting 0.25 with $RUSTLE_SEDEF_BED"
   elif [ -z "${RUSTLE_SEDEF_BED+x}" ]; then
     say "families: SD down-weighting OFF: there is no $FASTA.sedef.bed (name the genome's SEDEF table in RUSTLE_SEDEF_BED; RUSTLE_SEDEF_BED= turns it off without this line)"
+  fi
+  # RUSTLE_ON=repeat-links with --avoid-repeats (opt-in, row 2710): links of loci that lie mostly in the avoided classes x 0.25 as well
+  if step_on repeat-links 0; then
+    [ -n "${RP_AVOID_REPEATS:-}" ] || { echo "[rustle_pipeline] RUSTLE_ON=repeat-links needs --avoid-repeats FILE" >&2; exit 2; }
+    sd+=(--down-weight-repeats "$RP_AVOID_REPEATS" --down-weight-classes "$RP_AVOID_CLASSES"); say "families: links of loci mostly in $RP_AVOID_CLASSES down-weighted 0.25 with $RP_AVOID_REPEATS"
   fi
   # an earlier run's copy table must not survive a run that writes none (a binary older than the copy table): assign would read it
   rm -f "$OUT".fam.copies.{tsv,fa,regions,merged.tsv} "$OUT".fam.base.copies.{tsv,fa,regions} "$OUT.fam.sdcore.tsv" \

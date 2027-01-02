@@ -574,11 +574,17 @@ pub enum Cmd {
     FastaIndex { fasta: String },
     /// BED12 of the reads for `flair collapse -q`, as `flair align` writes it, from an existing BAM: FLAIR sees the other tools' alignments.
     BamToBed12 { bam: String, bed: String },
-    /// A copy of the BAM without the reads of the regions of a BED (rRNA arrays, other repeats): the driver's --avoid.
+    /// A copy of the BAM without the reads of the regions of a BED (rRNA arrays, other repeats; `-` = none): the driver's --avoid.
     AvoidRegions {
         bam: String,
         bed: String,
         out: String,
+        /// RepeatMasker .out table, or a BED with the class in column 4 (.gz or not): unspliced reads in its elements go too
+        #[arg(long)]
+        repeats: Option<String>,
+        /// of --repeats: classes, families or class/family
+        #[arg(long, default_value = "SINE,LINE", requires = "repeats")]
+        classes: String,
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
@@ -653,7 +659,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed, psv } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref(), psv.as_deref()),
         Cmd::BamToBed12 { bam, bed } => bed12::bam_to_bed12(&bam, &bed),
-        Cmd::AvoidRegions { bam, bed, out, threads } => avoid::avoid_regions(&bam, &bed, &out, threads),
+        Cmd::AvoidRegions { bam, bed, out, repeats, classes, threads } => avoid::avoid_regions(&bam, &bed, repeats.as_deref().map(|r| (r, &classes[..])), &out, threads),
         Cmd::CopiesBench { step } => copies_bench::run(step),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, drop, shares, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, drop, shares.as_deref(), threads),
         Cmd::HapPhase { cmd } => hap::main(cmd),

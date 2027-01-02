@@ -20,10 +20,11 @@ if [ "${RS_OWNER_PID:-}" = "$$" ]; then trap 'rm -f "$RS_SNAPSHOT"' EXIT; fi
 STAGE=${1:?stage}; shift
 say() { echo "[rustle_samples] $*" >&2; [ -n "${OUT:-}" ] && echo "$(date '+%F %T') $*" >> "$OUT.samples.log"; return 0; }
 die() { echo "[rustle_samples] $*" >&2; exit 2; }
-BAMS=""; AVOID=""; NAMES=""; OUT=""; BIN="${RUSTLE_BIN:-$RS_DIR/../target/release}"; THREADS=4; REST=()
+BAMS=""; AVOID=""; AVOID_REPEATS=""; AVOID_CLASSES=SINE,LINE; NAMES=""; OUT=""; BIN="${RUSTLE_BIN:-$RS_DIR/../target/release}"; THREADS=4; REST=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --bam) BAMS=$2; shift 2;; --avoid) AVOID=$2; [ -s "$AVOID" ] || die "--avoid: no such BED, or an empty one: '$AVOID'"; shift 2;; --samples) NAMES=$2; shift 2;; --out) OUT=$2; shift 2;;
+    --avoid-repeats) AVOID_REPEATS=$2; [ -s "$AVOID_REPEATS" ] || die "--avoid-repeats: no such file, or an empty one: '$AVOID_REPEATS'"; shift 2;; --avoid-classes) AVOID_CLASSES=$2; shift 2;;
     --bin) BIN=$2; REST+=("$1" "$2"); shift 2;; --threads) THREADS=$2; REST+=("$1" "$2"); shift 2;;
     --candidates|--legacy-catalog|--to|--from|--as-table) die "$1 is not supported in multi-sample runs (v1; the as-table is built from the pooled BAM)";;
     *) REST+=("$1"); shift;;
@@ -90,10 +91,11 @@ for i in "${!B[@]}"; do
   [ "$rc" != 3 ] || die "refused: Rustle works on long reads only and '$b' (${S[$i]}) holds short reads"
   [ "$rc" != 4 ] || say "WARNING: '$b' (${S[$i]}) lacks multimappers or =/X CIGARs (above); realign it Rustle's way with: $RS_DIR/rustle_pipeline.sh map --reads $b --reads-type TYPE --fasta FASTA --out NEW"
 done
-# --avoid BED: each sample without the reads of those regions, before pooling, so assembly, counts and assign read the same reads
-if [ -n "$AVOID" ]; then
+# --avoid BED, --avoid-repeats FILE: each sample without the reads of those regions, before pooling, so assembly, counts and assign read the same reads
+[ -z "$AVOID_REPEATS" ] || export RP_AVOID_REPEATS=$AVOID_REPEATS RP_AVOID_CLASSES=$AVOID_CLASSES   # RUSTLE_ON=repeat-links
+if [ -n "$AVOID$AVOID_REPEATS" ]; then
   for i in "${!B[@]}"; do
-    "$BIN/rustle" avoid-regions "${B[$i]}" "$AVOID" "$OUT.${S[$i]}.avoid.bam" --threads "$THREADS" || die "--avoid $AVOID failed on ${B[$i]} (${S[$i]}; above)"
+    "$BIN/rustle" avoid-regions "${B[$i]}" "${AVOID:--}" "$OUT.${S[$i]}.avoid.bam" --threads "$THREADS" ${AVOID_REPEATS:+--repeats "$AVOID_REPEATS" --classes "$AVOID_CLASSES"} || die "--avoid / --avoid-repeats $AVOID $AVOID_REPEATS failed on ${B[$i]} (${S[$i]}; above)"
     B[i]=$OUT.${S[$i]}.avoid.bam
   done
 fi

@@ -554,9 +554,50 @@ secondary / supplementary alignments of other reads left out; transcripts overla
 - `RUSTLE_EXCLUDE_BED` (families skipped by `assign`) and `RUSTLE_FAMILIES_EXCLUDE_BED` (loci left out of the families) work later and
   keep the transcripts; with `--avoid` neither is needed for the same regions.
 
+**Interspersed repeats by class (`--avoid-repeats FILE`, row 2710).** FILE is RepeatMasker's `.out` table or a BED with the class in column 4,
+gzipped or not. `--avoid-classes` names what to avoid: classes, families or both (`SINE`, `Alu`, `L1`, `LINE/L1`, `LTR`); default `SINE,LINE`,
+which holds the Alus. A name the table does not have stops the run and lists those it has. It can be combined with `--avoid BED`.
+
+```
+tools/rustle_pipeline.sh all --bam READS.bam --fasta GENOME.fa --out PREFIX --avoid-repeats GENOME.repeatMasker.out.gz
+tools/rustle_pipeline.sh all ... --avoid-repeats GENOME.repeatMasker.out.gz --avoid-classes Alu      # Alus only
+```
+
+The measure is that of `--avoid` (half of the aligned bases, here in all chosen classes together), but **only alignments without an intron are left out**.
+Spliced transcripts in these elements include annotated ones; unspliced ones hardly ever lie on annotated exons (A119b LINE 4 %, mouse ES SINE 1 %).
+What stays can still be marked with `--label-repeats`.
+
+Five libraries, `all --to families`, RepeatMasker tables of CHM13, gorilla and mm39, default classes. "Plain" = the same elements given to `--avoid`, so
+spliced reads go too. Exact = intron chains of the annotation found without the option; genes = annotated genes with a transcript on their exons.
+
+| library | reads left out | unspliced SINE / LINE transcripts | exact lost (plain) | genes lost (plain) |
+|---|---|---|---|---|
+| A119b, human testis | 7.83 % | 2,099 -> 8 | 2 of 37,888 (355) | 17 of 22,699 (224) |
+| HG002, human cell line | 2.31 % | 895 -> 0 | 0 of 33,113 (198) | 15 of 15,292 (103) |
+| OR6737, gorilla testis | 0.75 % | 22 -> 0 | 0 of 25,855 (106) | 0 of 15,828 (65) |
+| mouse ES | 8.27 % | 3,834 -> 0 | 0 of 17,886 (26) | 24 of 14,636 (39) |
+| mouse heart | 0.85 % | 16 -> 0 | 0 of 13,212 (21) | 0 of 11,763 (12) |
+
+`--avoid-classes Alu` on A119b: 0.25 % of the reads, unspliced Alu transcripts 20 -> 6, one exact chain and two genes lost. Few transcripts are mostly Alu
+(120 of 169,450 there); in mouse the large SINE group is B2. The run is longer, not shorter: the BAM is copied first (A119b 1,295 s against 710 s).
+Gene families: the right and wrong pairs of coding genes are as many with and without it.
+
+**Family links in these repeats (`RUSTLE_ON=repeat-links`, with `--avoid-repeats`).** Every family link of a locus with at least half of its exon bases in
+the avoided classes is multiplied by 0.25 before clustering, on top of the SD down-weighting and also when a segmental duplication holds the pair.
+The transcripts do not change. SEDEF tables in use on all three; pairs of coding genes against Compara:
+
+| library | families made mostly of SINE / LINE copies | right pairs | wrong pairs |
+|---|---|---|---|
+| A119b, human testis | 80 -> 30 | 1,180 -> 1,177 | 375 -> 380 |
+| HG002, human cell line | 43 -> 26 | 160 -> 160 | 35 -> 35 |
+| OR6737, gorilla testis | 11 -> 5 | 12 -> 11 | 8 -> 8 |
+
+It takes most repeat families out; it does not make the families of coding genes more accurate (the bar for that, +0.005 precision, is missed on all
+three), so it has its own word. The repeat families are non-coding: whether any of them is of use was not judged.
+
 ### 11f. Opt-in: label the transcripts that lie in repeats (`--label-repeats FILE`, 2026-12-27)
 
-Avoiding interspersed repeats (11e) would take real genes with them, so their transcripts are marked instead:
+Spliced transcripts in interspersed repeats stay even with `--avoid-repeats` (11e), because real genes are among them. To see them, mark them:
 
 ```
 tools/rustle_pipeline.sh all --bam READS.bam --fasta GENOME.fa --out PREFIX --label-repeats GENOME.repeatMasker.out.gz

@@ -53,6 +53,22 @@ fn elements(path: &str) -> Result<(Vec<String>, Elements)> {
     Ok((names, el))
 }
 
+/// contig -> merged elements (starts, ends) of the classes in `list` (`SINE,LINE`, `Alu`, `LINE/L1`: a class, a family or both).
+pub(crate) fn of_classes(path: &str, list: &str) -> Result<HashMap<String, (Vec<i64>, Vec<i64>)>> {
+    let (names, el) = elements(path)?;
+    let is = |k: &str, w: &str| k.eq_ignore_ascii_case(w) || k.split('/').any(|p| p.eq_ignore_ascii_case(w));
+    let want: Vec<&str> = list.split(',').map(str::trim).filter(|w| !w.is_empty()).collect();
+    let mut all: Vec<&str> = names.iter().map(String::as_str).collect();
+    all.sort_unstable();
+    ensure!(!want.is_empty(), "no repeat class named; {path} has {}", all.join(", "));
+    for w in &want {
+        ensure!(names.iter().any(|k| is(k, w)), "no repeat class {w} in {path}; it has {}", all.join(", "));
+    }
+    let take: Vec<bool> = names.iter().map(|k| want.iter().any(|w| is(k, w))).collect();
+    let pick = |v: Vec<(i64, i64, usize)>| v.into_iter().filter(|x| take[x.2]).map(|x| (x.0, x.1)).unzip();
+    Ok(el.into_iter().map(|(c, v)| (c, pick(v))).collect())
+}
+
 pub fn run(gtf: &str, repeats: &str, out: &str) -> Result<()> {
     let (names, el) = elements(repeats)?;
     let mut tx: HashMap<String, (i64, BTreeMap<usize, i64>)> = HashMap::new(); // transcript -> exon bases, of them per class/family
