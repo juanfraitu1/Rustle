@@ -21,5 +21,6 @@ Result, runs of 2 Dec (6fa5f2c3) -> 30 Dec (5f111084); every bar set before the 
   junctions of one paralog only, reported there / also at the other: FLAIR 271/54 of 282 -> 220/34 of 226, IsoQuant 225/7 -> 181/4,
                                               Rustle 266/26 -> 213/15, StringTie 277/18 -> 222/14
   34 drawn pairs both times: 19 the same, 15 replaced (family and matched-exon calls changed)
+Rerun of 2 Jan 2027 (ba61c93c, no trained score; workspace pages_runs/paralog): the same numbers, except Rustle 213/16 in place of 213/15.
 Words: "paralog" for members of a family; "copy" only at 0.995 identity or more (user, 22 Dec). Headings name what is shown, never a result.
 Not new as an idea: matched splicing events of homeologs were compared by PSI in wheat (Gao 2021, doi:10.1111/pbi.13579, short reads).
