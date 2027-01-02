@@ -177,6 +177,8 @@ fn the_post_step_switches_and_the_cluster_rule_refuse_other_values() {
         ("RUSTLE_ONEREAD_MIN_SCORE", "0,25", "RUSTLE_ONEREAD_MIN_SCORE must be a number"),
         ("RUSTLE_MONO_RULE", "fallback, either", "RUSTLE_MONO_RULE is a comma list"),
         ("RUSTLE_MONO_RULE", "fallbak", "unknown word 'fallbak'"),
+        ("RUSTLE_MONO_RULE", "either,reads0", "unknown word 'reads0'"),
+        ("RUSTLE_MONO_RULE", "either,reads100", "unknown word 'reads100'"),
         ("RUSTLE_MONO_MIN_READS", "three", "RUSTLE_MONO_MIN_READS must be a whole number"),
         ("RUSTLE_FAMILY_MEMBERS", "DNA", "RUSTLE_FAMILY_MEMBERS must be 0, 1 or dna"),
         ("RUSTLE_ON", "relative-rescue", "RUSTLE_ON=relative-rescue needs RUSTLE_FAMILY_MEMBERS=dna"),
@@ -192,7 +194,7 @@ fn the_post_step_switches_and_the_cluster_rule_refuse_other_values() {
         assert_eq!(o.status.code(), Some(2), "{k}={v}: {}", err(&o));
         assert!(err(&o).contains(msg), "{k}={v}: {}", err(&o));
     }
-    let o = families(&dir, &[("RUSTLE_MONO_RULE", "fallback,either"), ("RUSTLE_OFF", "oneread, misaligned"), ("RUSTLE_MONO_MIN_READS", "5")]);
+    let o = families(&dir, &[("RUSTLE_MONO_RULE", "fallback,either,reads20"), ("RUSTLE_OFF", "oneread, misaligned"), ("RUSTLE_MONO_MIN_READS", "5")]);
     assert!(o.status.success(), "{}", err(&o));
     // a name nobody reads is said, and only that one
     let o = families(&dir, &[("RUSTLE_MISALIGND", "0"), ("RUSTLE_ONEREAD", ""), ("RUSTLE_OFF", "misaligned")]);

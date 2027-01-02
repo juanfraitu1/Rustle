@@ -765,7 +765,7 @@
 #   RUSTLE_FINAL_END_LAYERS="tssend tesext monomodel" (or `all`; unset = monomodel, THE DEFAULT since 2026-12-22, user, row 2603;
 #     none = off, PREFIX.final.gtf as before that day): the end layers of PREFIX.final.gtf only: median 5' ends (register 1487),
 #     3' UTR extension (1488), single-exon models from end clusters (1489, rule words RUSTLE_MONO_RULE, unset =
-#     fallback,either,nested,min200; empty = the bare rule of 1489). Row 1831: the first two help only where they were tuned.
+#     fallback,either,nested,min200; empty = the bare rule of 1489; opt-in word readsN, row 2709, docs/PIPELINE.md). Row 1831: the first two help only where they were tuned.
 #     The sub-chain layer (final-subchain) is not one of them and stays on;
 #   RUSTLE_MONO_PRIMED_CONTIG_END=0 (default unset = 1 since 2026-12-23, row 2609): on, the run of A at the very end of a contig (of T at
 #     its start) is left out of that filter's window (a spike-in contig that ends in its own poly-A tail);
@@ -1445,8 +1445,8 @@ case "${RUSTLE_ONEREAD_MIN_SCORE:-}" in *[!0-9.-]*) echo "[rustle_pipeline] RUST
 # clusters are on (docs/PIPELINE.md, "Single-exon models from end clusters"). Exported, so every resume record names them and a run made
 # before that day is redone, not mixed; copy_assign called by itself keeps its own defaults (off).
 export RUSTLE_FINAL_END_LAYERS="${RUSTLE_FINAL_END_LAYERS-monomodel}" RUSTLE_MONO_RULE="${RUSTLE_MONO_RULE-fallback,either,nested,min200}"
-case "${RUSTLE_MONO_RULE:-}" in *[!a-z0-9,]*) echo "[rustle_pipeline] RUSTLE_MONO_RULE is a comma list of pas, either, fallback, nested, min200, no spaces (got '$RUSTLE_MONO_RULE')" >&2; exit 2 ;; esac
-v=${RUSTLE_MONO_RULE:-}; for v in ${v//,/ }; do case "$v" in pas|either|fallback|nested|min200) ;; *) echo "[rustle_pipeline] RUSTLE_MONO_RULE: unknown word '$v' (pas, either, fallback, nested, min200)" >&2; exit 2 ;; esac; done
+case "${RUSTLE_MONO_RULE:-}" in *[!a-z0-9,]*) echo "[rustle_pipeline] RUSTLE_MONO_RULE is a comma list of pas, either, fallback, nested, min200, readsN, no spaces (got '$RUSTLE_MONO_RULE')" >&2; exit 2 ;; esac
+v=${RUSTLE_MONO_RULE:-}; for v in ${v//,/ }; do case "$v" in pas|either|fallback|nested|min200|reads[1-9]|reads[1-9][0-9]) ;; *) echo "[rustle_pipeline] RUSTLE_MONO_RULE: unknown word '$v' (pas, either, fallback, nested, min200, reads1 to reads99)" >&2; exit 2 ;; esac; done
 case "${RUSTLE_MONO_MIN_READS:-}" in ""|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) echo "[rustle_pipeline] RUSTLE_MONO_MIN_READS must be a whole number from 1 (got '$RUSTLE_MONO_MIN_READS')" >&2; exit 2 ;; esac
 # RUSTLE_BRIDGE_REGROUP=off|f1|f1v2|f1units (unset = f1v2, THE DEFAULT since 2026-09-29 by the user's decision on the F1v2 held-out
 # Outcome and its family-level side result, docs/archive/2026-09/PREREG_families_cover_growth_2026-09-29.md; off = the 2026-09-25 products,

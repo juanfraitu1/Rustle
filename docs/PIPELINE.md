@@ -1669,6 +1669,10 @@ is the default BEFORE the change.
 4. `min200`: it is dropped under 200 bases, StringTie's default minimum (`-m 200`).
 5. `nested`: it is dropped when it lies inside a longer cluster model (50 bases slack), whatever its read count: a piece of the same molecule.
 6. `fallback`: the default's own single-exon models stay (under 20 kb) where no cluster model overlaps them.
+7. `readsN` (opt-in, N = 1 to 99, tested at 20; row 2709): a cluster dropped by step 2 is kept when it has at least N times the reads
+   of all the spliced transcripts it touches together, and its 3' end is not internally primed (a poly-A signal does not excuse it).
+   These models also carry `spliced_reads`, the reads they were compared with. To use it:
+   `RUSTLE_MONO_RULE=fallback,either,nested,min200,reads20`.
 Cluster models carry `mono_model "cluster"` and a `MONO_...` id. Only `PREFIX.final.gtf` changes; `PREFIX.gtf` and
 the stages that read it (families, copies) do not see these models.
 
@@ -1696,6 +1700,13 @@ libraries, wall time 0.97 to 1.05 x. Development samples (R / P, without `min200
 0.098 / 0.253 -> 0.380 / 0.090, OR6737 0.301 / 0.330 -> 0.644 / 0.250. Spike-ins (mouse ES, cortex): wrong models 2 and 0 as in the
 default, unspliced SIRVs found 20 and 19 of 23 (default 15 and 15). Single-exon copies of the Compara families on A119b: 9 -> 33 of
 54 (StringTie 22, IsoQuant 28, FLAIR 43; length filter applied afterwards).
+
+**`reads20`, measured on the same nine libraries (row 2709), with the trained scores that were still on by default then (row 2707).** 197 models added, none removed, spliced chains identical. Genes found:
+1,362 -> 1,437 of 3,339. Share of the added models that match an annotated one: 0.54 (RefSeq), 0.44 (CAT); of those present before: 0.12, 0.06.
+Most of those rest on about 3 reads; at equal support the added ones match less often (100 to 299 reads: 0.57 v 0.68).
+Precision, spike-ins and wall time do not change. Counts do: reads of an added model leave the spliced transcript they were counted for
+(8 transcripts in chimpanzee testis), and every TPM falls by about 0.1 %. None of Soto's one-exon genes lost in A119b and HG002 comes back. N = 1, 2, 5 and 10
+failed on the development samples.
 
 **What to know.**
 - Most added models match no annotation: P is 0.04 to 0.25. They are not shown to be wrong, and not shown to be real.

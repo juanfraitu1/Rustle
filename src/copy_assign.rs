@@ -7121,21 +7121,29 @@ const MONO_KEEP_MAX_BP: i64 = 20_000;
 /// start with its end within MONO_W bp of the seed's end joins); a cluster of >= MONO_MIN_READS gives the model [lower median
 /// start, lower median end], dropped when it overlaps an exon of a multi-exon transcript on its strand, when its 3' end is
 /// internally primed or carries no canonical PAS (`--polish-tes`'s tests). Returns (lines, (removed, emitted)).
-fn mono_models(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], chrom: &str) -> (Vec<String>, (usize, usize)) {
-    mono_models_floor(lines, unsp, seq, chrom, &std::env::var("RUSTLE_MONO_RULE").unwrap_or_default(), mono_min_reads())
+/// `copies` = reads per unspliced record (0-based start, end), for `readsN`; a record it lacks counts once.
+fn mono_models(lines: &[String], unsp: &[(bool, i64, i64)], copies: &DetHashMap<(i64, i64), u64>, seq: &[u8], chrom: &str) -> (Vec<String>, (usize, usize)) {
+    mono_models_floor(lines, unsp, copies, seq, chrom, &std::env::var("RUSTLE_MONO_RULE").unwrap_or_default(), mono_min_reads())
 }
 /// RUSTLE_MONO_MIN_READS (register 2382, opt-in; unset = MONO_MIN_READS, the same output): the read floor of a cluster.
 fn mono_min_reads() -> usize {
     rustle::env_parse("RUSTLE_MONO_MIN_READS", MONO_MIN_READS).max(1)
 }
 
+/// The N of the RUSTLE_MONO_RULE word `readsN` (1 to 99), if the rule has one.
+fn mono_over_ratio(rule: &str) -> Option<u64> {
+    rule.split(',').find_map(|w| w.strip_prefix("reads")?.parse().ok().filter(|n| (1..100).contains(n)))
+}
+
 /// `mono_models` under an explicit RUSTLE_MONO_RULE value ("" = the r1489 rule).
 #[cfg(test)]
 fn mono_models_rule(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], chrom: &str, rule: &str) -> (Vec<String>, (usize, usize)) {
-    mono_models_floor(lines, unsp, seq, chrom, rule, MONO_MIN_READS)
+    mono_models_floor(lines, unsp, &DetHashMap::default(), seq, chrom, rule, MONO_MIN_READS)
 }
 /// `mono_models_rule` with the read floor of a cluster given.
-fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], chrom: &str, rule: &str, floor: usize) -> (Vec<String>, (usize, usize)) {
+fn mono_models_floor(
+    lines: &[String], unsp: &[(bool, i64, i64)], copies: &DetHashMap<(i64, i64), u64>, seq: &[u8], chrom: &str, rule: &str, floor: usize,
+) -> (Vec<String>, (usize, usize)) {
     let txs = tss_parse(lines);
     let single: DetHashSet<String> = txs.iter().filter(|(_, t)| t.oex.len() == 1).map(|(k, _)| k.clone()).collect();
     // genomic exons of the multi-exon transcripts, per strand
@@ -7146,11 +7154,21 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
         }
     }
     let multi = multi.map(rustle::merge_ivs);
+    // `readsN`: the genomic exons of each spliced transcript with its reads
+    let over = mono_over_ratio(rule);
+    let spliced: Vec<(bool, u64, Vec<(i64, i64)>)> = if over.is_none() {
+        Vec::new()
+    } else {
+        let gen = |t: &TssTx| t.oex.iter().map(|&(a, b)| if t.minus { (-b, -a) } else { (a, b) }).collect();
+        txs.values().filter(|t| t.oex.len() > 1).map(|t| (t.minus, t.reads, gen(t))).collect()
+    };
     // RUSTLE_MONO_RULE (register 1626, experimental; unset = the r1489 rule, byte-identical): comma list of
     //   pas    a cluster needs no canonical PAS (still dropped when internally primed)
     //   either a cluster is dropped only when it is BOTH internally primed and without a canonical PAS
     //   nested (row 2603) a cluster model lying inside a longer one of its strand (MONO_W bp slack) is a fragment of it: dropped
     //   min200 (row 2603) no cluster model under MONO_MIN_BP: StringTie's default minimum transcript length (`-m 200`)
+    //   readsN (row 2709) a cluster touching a spliced transcript's exon stays when it has >= N times the reads of all such
+    //          transcripts together and is not internally primed; these models only add, they remove nothing
     // (`keep` and `ends3` were removed 2026-12-12, user: no arm of rows 1626 / 2379 / 2382 used them to a pass)
     let has = |k: &str| rule.split(',').any(|x| x == k);
     let mut res: Vec<String> = Vec::new(); // the cluster models
@@ -7167,6 +7185,7 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
         let mut used = vec![false; v.len()];
         let (strand, multi) = (if minus { "-" } else { "+" }, &multi[usize::from(minus)]);
         let mut kept: Vec<(i64, i64, usize)> = Vec::new(); // (start, end, reads) of the clusters that pass every filter
+        let mut beside: Vec<(i64, i64, usize, u64)> = Vec::new(); // `readsN`: the same, and the spliced reads it was compared with
         for i in 0..v.len() {
             if used[i] {
                 continue;
@@ -7191,7 +7210,19 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
             let (ms, me) = (st[(st.len() - 1) / 2], en[(en.len() - 1) / 2]);
             let end3 = if minus { -ms } else { me };
             let k = multi.partition_point(|x| x.1 < ms);
-            if ms > me || multi.get(k).is_some_and(|x| x.0 <= me) {
+            if ms > me {
+                continue;
+            }
+            if multi.get(k).is_some_and(|x| x.0 <= me) {
+                if let Some(n) = over {
+                    let touching = |t: &&(bool, u64, Vec<(i64, i64)>)| t.0 == minus && t.2.iter().any(|&(a, b)| a <= me && b >= ms);
+                    let theirs: u64 = spliced.iter().filter(touching).map(|t| t.1).sum();
+                    let long = !(has("min200") && me - ms + 1 < MONO_MIN_BP);
+                    let ours: u64 = members.iter().map(|m| copies.get(&(m.0 - 1, m.1)).copied().unwrap_or(1)).sum();
+                    if long && ours >= n * theirs.max(1) && !tes_primed(seq, minus, end3) {
+                        beside.push((ms, me, ours as usize, theirs));
+                    }
+                }
                 continue;
             }
             let (primed, pas) = (tes_primed(seq, minus, end3), tes_pas(seq, minus, end3));
@@ -7202,18 +7233,24 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
         }
         let all = if has("nested") { kept.clone() } else { Vec::new() };
         kept.retain(|&(s, e, _)| !all.iter().any(|&(a, b, _)| b - a > e - s && a <= s + MONO_W && b >= e - MONO_W));
-        for (ms, me, reads) in kept {
+        let inside = |s: i64, e: i64, a: i64, b: i64| b - a > e - s && a <= s + MONO_W && b >= e - MONO_W;
+        let all: Vec<(i64, i64)> = kept.iter().map(|x| (x.0, x.1)).chain(beside.iter().map(|x| (x.0, x.1))).collect();
+        beside.retain(|x| !all.iter().any(|&(a, b)| inside(x.0, x.1, a, b)));
+        let models = kept.into_iter().map(|(a, b, n)| (a, b, n, None)).chain(beside.into_iter().map(|(a, b, n, t)| (a, b, n, Some(t))));
+        for (ms, me, reads, theirs) in models {
             let base_id = format!("MONO_{chrom}_{strand}_{ms}_{me}");
             let k = ids_seen.entry(base_id.clone()).or_insert(0usize);
             *k += 1;
             let id = if *k == 1 { base_id } else { format!("{base_id}_{k}") };
             let at = format!("gene_id \"{id}\"; transcript_id \"{id}.1\";");
+            let beside = theirs.map_or(String::new(), |t| format!(" spliced_reads \"{t}\";"));
             res.push(format!(
-                "{chrom}\trustle\ttranscript\t{ms}\t{me}\t.\t{strand}\t.\t{at} reads \"{}\"; mono_model \"cluster\";",
-                reads
+                "{chrom}\trustle\ttranscript\t{ms}\t{me}\t.\t{strand}\t.\t{at} reads \"{reads}\"; mono_model \"cluster\";{beside}"
             ));
             res.push(format!("{chrom}\trustle\texon\t{ms}\t{me}\t.\t{strand}\t.\t{at} exon_number \"1\";"));
-            made[usize::from(minus)].push((ms, me));
+            if theirs.is_none() {
+                made[usize::from(minus)].push((ms, me));
+            }
             emitted += 1;
         }
     }
@@ -7502,8 +7539,8 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     }
     if args.mono_model != "off" {
         // audit 2026-12-12: an unknown word (a typo, a space after the comma) ran another rule without a message
-        if let Some(w) = std::env::var("RUSTLE_MONO_RULE").unwrap_or_default().split(',').find(|w| !["", "pas", "either", "fallback", "nested", "min200"].contains(w)) {
-            anyhow::bail!("RUSTLE_MONO_RULE: unknown word '{w}' (pas, either, fallback, nested, min200; comma list, no spaces)");
+        if let Some(w) = std::env::var("RUSTLE_MONO_RULE").unwrap_or_default().split(',').find(|w| !["", "pas", "either", "fallback", "nested", "min200"].contains(w) && mono_over_ratio(w).is_none()) {
+            anyhow::bail!("RUSTLE_MONO_RULE: unknown word '{w}' (pas, either, fallback, nested, min200, reads1 to reads99; comma list, no spaces)");
         }
         anyhow::ensure!(
             args.polish_tss != "off",
@@ -11120,6 +11157,16 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                     Vec::new()
                 };
                 let unsp = tss_all.unspliced.remove(c.as_str()).unwrap_or_default();
+                // `readsN` weighs reads: `unsp` holds each pair of ends once, the sweep's `mono` every record (not when fetched twice)
+                // shortcut: `mono` has no strand, so reads of both strands with identical ends add up; split it if that is ever seen to matter
+                let mut copies: DetHashMap<(i64, i64), u64> = DetHashMap::default();
+                if args.mono_model != "off" && mono_over_ratio(&std::env::var("RUSTLE_MONO_RULE").unwrap_or_default()).is_some() {
+                    if let (Some(Some(_)), Some(v)) = (tss_all.mono_window.get(c.as_str()), tss_all.mono.get(c.as_str())) {
+                        v.iter().for_each(|&k| *copies.entry(k).or_insert(0) += 1);
+                    } else {
+                        plog!(log, "[copy_assign] MONO MODEL {c}: no count of every unspliced read, `readsN` counts distinct pairs of ends");
+                    }
+                }
                 // --polish-ism-end-peak (register 1840; 0: empty set, never consulted)
                 if args.polish_tss == "off" {
                     let (drop0, sites, (a, b, d, floor, e)) = polish_drop_set_with(
@@ -11343,7 +11390,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                 }
                 std::mem::drop(recs);
                 if args.mono_model != "off" {
-                    let (m, (removed, emitted)) = mono_models(&part, &unsp, seq, c);
+                    let (m, (removed, emitted)) = mono_models(&part, &unsp, &copies, seq, c);
                     part = m;
                     plog!(log, 
                         "[copy_assign] MONO MODEL ({}) {}: {} single-exon transcripts removed, {} emitted from >= {} unspliced reads \
@@ -15563,7 +15610,7 @@ mod tests {
         l.extend(sc_gtf("M", "G9", "+", 9, &[(3000, 6000)]));
         let seq = tes_seq(7000, &[(2470, "AATAAA")]);
         let u = mono_unsp(false, &[(2001, 2500), (2010, 2490), (2040, 2520)]);
-        let (out, st) = mono_models(&l, &u, &seq, "c");
+        let (out, st) = mono_models(&l, &u, &DetHashMap::default(), &seq, "c");
         assert_eq!(st, (1, 1));
         let txs = mono_txs(&out);
         assert_eq!(txs.len(), 2);
@@ -15586,20 +15633,20 @@ mod tests {
         let l = sc_gtf("T", "G", "+", 5, &EXT_T);
         let seq = tes_seq(7000, &[(2470, "AATAAA")]);
         // two reads only
-        let (out, st) = mono_models(&l, &mono_unsp(false, &[(2001, 2500), (2010, 2490)]), &seq, "c");
+        let (out, st) = mono_models(&l, &mono_unsp(false, &[(2001, 2500), (2010, 2490)]), &DetHashMap::default(), &seq, "c");
         assert_eq!((st, out), ((0, 0), l.clone()));
         // ends too far apart to cluster (> 50 bp)
-        let (_, st) = mono_models(&l, &mono_unsp(false, &[(2001, 2500), (2010, 2600), (2040, 2700)]), &seq, "c");
+        let (_, st) = mono_models(&l, &mono_unsp(false, &[(2001, 2500), (2010, 2600), (2040, 2700)]), &DetHashMap::default(), &seq, "c");
         assert_eq!(st, (0, 0));
         // overlapping T's exon 1001-1100 on the same strand
         let s2 = tes_seq(7000, &[(1170, "AATAAA")]);
-        let (_, st) = mono_models(&l, &mono_unsp(false, &[(1050, 1200), (1060, 1200), (1070, 1200)]), &s2, "c");
+        let (_, st) = mono_models(&l, &mono_unsp(false, &[(1050, 1200), (1060, 1200), (1070, 1200)]), &DetHashMap::default(), &s2, "c");
         assert_eq!(st, (0, 0));
         // no PAS / internally primed
         let u = mono_unsp(false, &[(2001, 2500), (2010, 2490), (2040, 2520)]);
-        assert_eq!(mono_models(&l, &u, &tes_seq(7000, &[]), "c").1, (0, 0));
+        assert_eq!(mono_models(&l, &u, &DetHashMap::default(), &tes_seq(7000, &[]), "c").1, (0, 0));
         let primed = tes_seq(7000, &[(2470, "AATAAA"), (2501, "AAAAAAAAAAAA")]);
-        assert_eq!(mono_models(&l, &u, &primed, "c").1, (0, 0));
+        assert_eq!(mono_models(&l, &u, &DetHashMap::default(), &primed, "c").1, (0, 0));
     }
     /// RUSTLE_MONO_RULE words `nested` and `min200` (row 2603).
     #[test]
@@ -15618,15 +15665,38 @@ mod tests {
         let short = |len: i64| mono_models_rule(&[], &mono_unsp(false, &[(1000, 999 + len); 3]), &seq, "c", "either,min200").1 .1;
         assert_eq!((short(199), short(200)), (0, 1));
     }
+    /// RUSTLE_MONO_RULE word `readsN` (row 2709).
+    #[test]
+    fn mono_model_reads_word_weighs_the_cluster_against_the_spliced_transcript_it_touches() {
+        let l = sc_gtf("T", "G", "+", 5, &EXT_T); // 5 reads, an exon at 1001-1100
+        let seq = vec![b'C'; 7000];
+        let n = |rule: &str, reads: usize, minus: bool, seq: &[u8]| {
+            let (out, st) = mono_models_rule(&l, &mono_unsp(minus, &vec![(1050, 1900); reads]), seq, "c", rule);
+            assert!(l.iter().all(|x| out.contains(x)));
+            st.1
+        };
+        assert_eq!((n("either", 50, false, &seq), n("either,reads2", 9, false, &seq), n("either,reads2", 10, false, &seq)), (0, 0, 1));
+        assert_eq!(n("either", 3, true, &seq), 1); // the other strand was never in question
+        // primed: dropped even with a poly-A signal
+        assert_eq!(n("either,reads2", 10, false, &tes_seq(7000, &[(1870, "AATAAA"), (1901, "AAAAAAAAAAAA")])), 0);
+        // three pairs of ends, one of them from 8 reads: 10 reads weigh, 3 pairs alone do not
+        let three = mono_unsp(false, &[(1050, 1900), (1051, 1900), (1052, 1900)]);
+        let copies = DetHashMap::from_iter([((1049, 1900), 8)]);
+        assert_eq!(mono_models_floor(&l, &three, &copies, &seq, "c", "either,reads2", 3).1 .1, 1);
+        assert_eq!(mono_models_rule(&l, &three, &seq, "c", "either,reads2").1 .1, 0);
+        let (out, _) = mono_models_rule(&l, &mono_unsp(false, &[(1050, 1900); 10]), &seq, "c", "either,reads2");
+        assert!(out.iter().any(|x| x.contains("reads \"10\"; mono_model \"cluster\"; spliced_reads \"5\";")));
+        assert_eq!((mono_over_ratio("either,reads12"), mono_over_ratio("reads0"), mono_over_ratio("reads"), mono_over_ratio("nested")), (Some(12), None, None, None));
+    }
     /// RUSTLE_MONO_MIN_READS (register 2382): a cluster of three reads is a model at the floor of 3, not at 4.
     #[test]
     fn mono_model_read_floor_is_the_cluster_size_asked() {
         let l = sc_gtf("T", "G", "+", 5, &EXT_T);
         let u = mono_unsp(false, &[(2001, 2500), (2010, 2490), (2040, 2520)]);
         let pas = tes_seq(7000, &[(2470, "AATAAA")]);
-        assert_eq!(mono_models_floor(&l, &u, &pas, "c", "", 3), mono_models_rule(&l, &u, &pas, "c", ""));
-        assert_eq!(mono_models_floor(&l, &u, &pas, "c", "", 3).1, (0, 1));
-        assert_eq!(mono_models_floor(&l, &u, &pas, "c", "", 4).1, (0, 0));
+        assert_eq!(mono_models_floor(&l, &u, &DetHashMap::default(), &pas, "c", "", 3), mono_models_rule(&l, &u, &pas, "c", ""));
+        assert_eq!(mono_models_floor(&l, &u, &DetHashMap::default(), &pas, "c", "", 3).1, (0, 1));
+        assert_eq!(mono_models_floor(&l, &u, &DetHashMap::default(), &pas, "c", "", 4).1, (0, 0));
     }
     #[test]
     fn mono_model_gives_clusters_with_one_start_distinct_ids() {
@@ -15634,7 +15704,7 @@ mod tests {
         // two clusters, same median start 2010, ends 2500 and 2800 (> 50 bp apart), each with a PAS
         let seq = tes_seq(7000, &[(2470, "AATAAA"), (2770, "AATAAA")]);
         let u = mono_unsp(false, &[(2010, 2500), (2010, 2500), (2010, 2500), (2010, 2800), (2010, 2800), (2010, 2800)]);
-        let (out, st) = mono_models(&l, &u, &seq, "c");
+        let (out, st) = mono_models(&l, &u, &DetHashMap::default(), &seq, "c");
         assert_eq!(st, (0, 2));
         let ids: DetHashSet<String> = mono_txs(&out).into_iter().map(|t| t.0).collect();
         assert_eq!(ids.len(), 3);
@@ -15669,7 +15739,7 @@ mod tests {
         // on `-` the 3' end is the genomic start (2010): TTTATT on + at [2020, 2045]
         let seq = tes_seq(7000, &[(2025, "TTTATT")]);
         let u = mono_unsp(true, &[(2001, 2500), (2010, 2490), (2040, 2520)]);
-        let (out, st) = mono_models(&l, &u, &seq, "c");
+        let (out, st) = mono_models(&l, &u, &DetHashMap::default(), &seq, "c");
         assert_eq!(st, (0, 1));
         let txs = mono_txs(&out);
         assert_eq!((txs[1].1, txs[1].2, txs[1].3.as_str()), (2010, 2500, "-"));
