@@ -1,0 +1,29 @@
+== sites
+all genes                                                  HG   22692  CG   23243  D -0.0120  se 0.0086  z -1.39  naive z -2.57
+without X, Y                                               HG   22126  CG   22656  D -0.0118  se 0.0088  z -1.35  naive z -2.50
+all genes, bonobo in place of chimpanzee                   HG   22773  CG   23245  D -0.0103  se 0.0084  z -1.22  naive z -2.20
+transversions                                              HG    4234  CG    4207  D +0.0032  se 0.0225  z +0.14  naive z +0.29
+transitions outside CpG                                    HG    7068  CG    7446  D -0.0260  se 0.0131  z -1.99  naive z -3.14
+all outside CpG                                            HG   11302  CG   11653  D -0.0153  se 0.0143  z -1.07  naive z -2.32
+transitions at CpG                                         HG   11390  CG   11590  D -0.0087  se 0.0069  z -1.26  naive z -1.32
+== gene trees
+resolved gene trees                                        HG    1349  CG    1537  D -0.0651  se 0.0199  z -3.28  naive z -3.50
+without X, Y                                               HG    1324  CG    1515  D -0.0673  se 0.0201  z -3.35  naive z -3.58
+one most parsimonious tree only                            HG     822  CG    1003  D -0.0992  se 0.0253  z -3.91  naive z -4.24
+branch longer than 0.0001                                  HG    1344  CG    1530  D -0.0647  se 0.0199  z -3.26  naive z -3.47
+branch longer than 0.0005                                  HG    1005  CG    1149  D -0.0669  se 0.0227  z -2.95  naive z -3.10
+branch longer than 0.001                                   HG     601  CG     718  D -0.0887  se 0.0277  z -3.20  naive z -3.22
+== genes outside segmental duplications 17885 of 20850
+sites                                                      HG   17648  CG   18665  D -0.0280  se 0.0077  z -3.66  naive z -5.34
+gene trees                                                 HG    1194  CG    1338  D -0.0569  se 0.0208  z -2.73  naive z -2.86
+sites, genes touching a duplication                        HG    5044  CG    4578  D +0.0484  se 0.0289  z +1.67  naive z +4.75
+gene trees, touching a duplication                         HG     155  CG     199  D -0.1243  se 0.0569  z -2.18  naive z -2.34
+== by who assembled the model (human-anchored set)
+sites: human only                                          HG   11050  CG   11102  D -0.0023  se 0.0123  z -0.19  naive z -0.35
+gene trees: human only                                     HG     557  CG     632  D -0.0631  se 0.0316  z -1.99  naive z -2.18
+sites: an orangutan, not human                             HG    3551  CG    3564  D -0.0018  se 0.0260  z -0.07  naive z -0.15
+gene trees: an orangutan, not human                        HG     292  CG     311  D -0.0315  se 0.0424  z -0.74  naive z -0.77
+sites: gorilla, not human                                  HG    3531  CG    3731  D -0.0275  se 0.0166  z -1.66  naive z -2.35
+gene trees: gorilla, not human                             HG     177  CG     220  D -0.1083  se 0.0489  z -2.22  naive z -2.16
+sites: chimpanzee or bonobo, not human                     HG    2558  CG    2742  D -0.0347  se 0.0219  z -1.58  naive z -2.53
+gene trees: chimpanzee or bonobo, not human                HG     126  CG     175  D -0.1628  se 0.0598  z -2.72  naive z -2.82

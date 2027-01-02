@@ -1,0 +1,15 @@
+== sites
+all genes                                                  HG   14637  CG   15243  D -0.0203  se 0.0172  z -1.18  naive z -3.51
+without X, Y                                               HG   14637  CG   15243  D -0.0203  se 0.0172  z -1.18  naive z -3.51
+all genes, bonobo in place of chimpanzee                   HG   14381  CG   14875  D -0.0169  se 0.0106  z -1.60  naive z -2.89
+transversions                                              HG    2858  CG    2891  D -0.0057  se 0.0499  z -0.11  naive z -0.44
+transitions outside CpG                                    HG    4416  CG    4881  D -0.0500  se 0.0198  z -2.53  naive z -4.82
+all outside CpG                                            HG    7274  CG    7772  D -0.0331  se 0.0272  z -1.22  naive z -4.06
+transitions at CpG                                         HG    7363  CG    7471  D -0.0073  se 0.0107  z -0.68  naive z -0.89
+== gene trees
+resolved gene trees                                        HG    1219  CG    1342  D -0.0480  se 0.0201  z -2.39  naive z -2.43
+without X, Y                                               HG    1219  CG    1342  D -0.0480  se 0.0201  z -2.39  naive z -2.43
+one most parsimonious tree only                            HG     713  CG     791  D -0.0519  se 0.0273  z -1.90  naive z -2.01
+branch longer than 0.0001                                  HG    1217  CG    1337  D -0.0470  se 0.0201  z -2.34  naive z -2.37
+branch longer than 0.0005                                  HG     880  CG    1015  D -0.0712  se 0.0237  z -3.00  naive z -3.10
+branch longer than 0.001                                   HG     499  CG     611  D -0.1009  se 0.0304  z -3.32  naive z -3.36

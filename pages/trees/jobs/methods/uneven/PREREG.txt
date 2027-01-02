@@ -1,0 +1,13 @@
+# Row 2714: why are chimpanzee+gorilla gene trees (1,537) more common than human+gorilla (1,349)? (2027-01-02, before any run)
+Known: the two counts; sites 23,243 v 22,692 (page). D = (HG - CG) / (HG + CG): genes -0.065, sites -0.012. z = D / block-jackknife
+standard error, 5 Mb blocks of the anchor genome (neighbouring genes are not independent). Sites: orangutans agree, one pair shares
+another base, the third has the orangutan base.
+E0 linkage: explained by chance if |z| of the gene-tree D < 2; beyond chance if >= 3; between = unclear.
+E1 human anchor: the same pipeline anchored on orangutan (PPY assembly lifted to the other seven genomes, one model per locus), which is
+   equally far from human, chimpanzee, gorilla. Anchoring is the cause if orangutan-anchored gene-tree |D| <= half of the human-anchored
+   and |z| < 2; rejected if D is at least as negative as 0.75 x the human-anchored with z <= -2; else undecided.
+E2 repeated mutation: cause if sites outside CpG have |z| < 2 and CpG sites carry >= 2/3 of the site excess. Transversions shown.
+E3 wrong copies: cause if D of genes outside human segmental duplications is <= half of all genes' D (genes and sites).
+E4 tie breaking in gene trees: cause if genes with ONE most parsimonious tree show |D| <= half.
+Several may hold; more than one cause = said so. Predicted: E0 still beyond chance for genes, weaker; E1 rejected; E2 holds (human
+lineage mutates more slowly); E3, E4 no.
