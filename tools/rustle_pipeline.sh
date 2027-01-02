@@ -483,7 +483,7 @@
 #     each family (`rustle sd-context`; row 2461 rules, SD rows as the alignment source, tandem_array as fill-in): sd_borne / own_diagonal /
 #     tandem_array / no_unique_match / mixed -> PREFIX.fam.sd_context.tsv and the column sd_context in PREFIX.copies.families.tsv. A label;
 #     families unchanged. Needs a SEDEF BED with CIGARs (RUSTLE_SEDEF_BED or FASTA.sedef.bed); repeats from FASTA.repeats.bed when present.
-#   tools/rustle_pipeline.sh relatives --bam B --fasta G --out PREFIX   OPT-IN (register 1676 / 1737): PREFIX.fam.relatives.tsv = locus pairs
+#   tools/rustle_pipeline.sh relatives --bam B --fasta G --out PREFIX   [TRAINED STEP] OPT-IN (register 1676 / 1737): PREFIX.fam.relatives.tsv = locus pairs
 #     the family edge rule refused that the row-1676 score calls related. Links, NOT family members; the families are unchanged.
 #     Set RUSTLE_EXCLUDE_BED (the satellite BED assign uses): without it 3 of 4 links on A119b are satellite loci.
 #     Needs a SEDEF BED (RUSTLE_SEDEF_BED or FASTA.sedef.bed). Measured only on protein-coding gene pairs: precision 0.830 on
@@ -596,15 +596,15 @@
 #                         as = the rule before (with --seed-ties gated: that assembly byte for byte).
 #                         Row 2204: with ms the own pool keeps about a third of the secondaries and the assembly keeps
 #                         0.9999 of its exact chains at the same precision.
-#   chainscore     off (OPT-IN since 2027-01-02, user, row 2707: no score fitted on annotated chains acts by default): PREFIX.final.gtf loses the
+#   chainscore     [TRAINED STEP: uses a model fitted on annotated transcripts] off (OPT-IN since 2027-01-02, user, row 2707: no score fitted on annotated chains acts by default): PREFIX.final.gtf loses the
 #                         multi-exon chains below the cut of the fitted chain score. The 5' truncation rule (RUSTLE_TRUNC5_RATIO) runs either way
-#   frac-rescue    with RUSTLE_ON=chainscore only (row 2244; the default from 2026-12-09 to row 2707): PREFIX.final.gtf also holds the chains the
+#   frac-rescue    [TRAINED STEP, same model] with RUSTLE_ON=chainscore only (row 2244; the default from 2026-12-09 to row 2707): PREFIX.final.gtf also holds the chains the
 #                         isoform-fraction rule dropped whose chain score is >= 0.2, tagged
 #                         rescued "frac" (see final_frac_rescue); 0 = off.
 #   end-rescue     on (DEFAULT since 2026-12-09, user, row 2255): PREFIX.final.gtf also holds sub-chain and
 #                         retained-intron drops whose own reads end like an isoform of their own (see final_end_rescue,
 #                         tags rescued "ends_ism" / "ends_ret"); 0 = off. Internally primed 3' ends are skipped (row 2262).
-#   oneread        off (OPT-IN since 2027-01-02, user, row 2707; the default from 2026-12-09, row 2268): PREFIX.final.gtf also holds the one-read models of
+#   oneread        [TRAINED STEP: uses a model fitted on annotated transcripts] off (OPT-IN since 2027-01-02, user, row 2707; the default from 2026-12-09, row 2268): PREFIX.final.gtf also holds the one-read models of
 #                         rule S3b whose one-read score is >= RUSTLE_ONEREAD_MIN_SCORE (unset = 0.25; empty = no cut), tagged
 #                         oneread "1" (see final_oneread; costs the floor-1 assembly and two BAM passes); 0 = off.
 #   RUSTLE_NONCANON       unset = off (strict canonical junctions); u12 = opt-in (register 2449, HUMAN-ONLY claim: mouse and gorilla fail precision, rows 2447 / 2449):

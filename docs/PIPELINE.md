@@ -1722,6 +1722,49 @@ failed on the development samples.
 row 2379's arm made 426 wrong spike-in models on mouse ES. All of those were pieces inside a longer cluster, which `nested`
 removes. That arm's P was also too high: several pieces of one gene each counted as a correct model.
 
+### One-exon and spliced transcripts reported separately (row 2712, 2027-01-02)
+**The rule.** Every comparison of transcripts gives two sets of numbers, one for spliced transcripts and one for transcripts with one exon. They are
+found by different evidence (splice sites against read ends), they fail for different reasons, and a pooled precision mostly shows how many
+one-exon transcripts a tool reports. IsoQuant: 36.8 % on intron chains, 17.5 % pooled; Rustle: 36.3 and 35.6.
+
+**What others do.** No tool looked at writes two transcript files; the split is made in the scoring or in the tool's own thresholds.
+
+| tool or study | one-exon transcripts | source |
+|---|---|---|
+| gffcompare | counted apart; the intron chain level leaves them out; `-M` drops them from every level | gffcompare manual, v0.12.10 |
+| SQANTI3 | subcategory "mono-exon", own plots; the machine-learning filter does not evaluate them | 10.1038/s41592-024-02229-2 |
+| Scallop2 | accuracy for all transcripts, then for multi-exon ones alone | 10.1038/s43588-022-00216-1 |
+| LRGASP | spliced (short) and long unspliced SIRVs in separate panels | 10.1038/s41592-024-02298-3 |
+| Bambu | separate model; not reported by default (`min.txScore.singleExon`) | Bambu README |
+| IsoQuant | new ones need a poly-A tail; off by default for ONT (`--report_novel_unspliced`) | IsoQuant command line page |
+| StringTie | own coverage threshold (`-s`) | `stringtie --help` |
+
+**How to score.**
+1. Spliced: `gffcompare -r REF`, line "Intron chain level" (sensitivity, precision).
+2. One-exon, found: share of annotated one-exon genes and processed pseudogenes with 10 or more unspliced primary reads that a one-exon transcript matches
+   (same strand, overlap at least half of both). Annotated: share of the reported one-exon transcripts that match an annotated one the same way.
+3. One-exon, same filter for every tool: at least 200 bases, and not an end followed by an A-rich stretch (12 of 20 bases, or six in a row) without
+   AATAAA / ATTAAA 10 to 35 bases before it. No read floor: the tools count reads differently.
+
+**Result.** Median of 12 libraries (2 human, 10 great ape), Rustle 74455a0e with its defaults, each tool with its multimapper option.
+
+| | FLAIR | IsoQuant | Rustle | StringTie |
+|---|---|---|---|---|
+| spliced, reported | 268,338 | 37,567 | 63,881 | 68,512 |
+| spliced, sensitivity / precision (%) | 24.9 / 10.2 | 13.2 / 36.8 | 22.1 / 36.3 | 19.9 / 29.8 |
+| all transcripts pooled, precision (%) | 9.1 | 17.5 | 35.6 | 28.4 |
+| one-exon, reported | 49,255 | 40,432 | 1,686 | 2,556 |
+| one-exon, genes found / annotated (%) | 60.0 / 1.3 | 39.9 / 0.5 | 45.2 / 15.9 | 37.3 / 6.8 |
+| one-exon after the filter, reported | 14,492 | 7,879 | 1,653 | 1,187 |
+| one-exon after the filter, genes found / annotated (%) | 50.4 / 2.9 | 34.0 / 1.9 | 45.0 / 15.7 | 32.0 / 11.1 |
+
+**What to know.**
+- The filter is Rustle's own test for internal priming, so Rustle hardly changes under it by construction. It shows how much of the difference
+  in counts comes from filtering; it is not a neutral judge.
+- The filter also removes real genes: FLAIR's share found falls from 60.0 to 50.4 %.
+- A one-exon transcript without an annotated match is not shown to be wrong, and the annotations of the apes are less complete.
+- Scripts and tables per library: workspace `r2711_one_exon_separate/` (`separate.py`, `sum.py`, `out/`). The folder carries the number 2711, the row is 2712.
+
 ### Scoring any species (2026-11-02)
 Scorer default since 2026-11-14: pairs of two annotation ids of one gene (same symbol, row 1530) are set aside
 (`ignored_same_symbol`) in `rustle pair-score` without a switch; `PAIRSCORE_SAME_SYMBOL=count` restores the old
@@ -2448,9 +2491,9 @@ the default products untouched:
 | `altends` | `PREFIX.altends.gtf` | 1660 |
 | `trunc5` | `PREFIX.trunc5.gtf` | 1677, 1692 |
 | `shiftdrop` | `PREFIX.shiftdrop.gtf` | 1728-1739 |
-| `chainscore` | `PREFIX.chainscore.gtf` (`PREFIX.gtf` without multi-exon chains below the fixed cut of the frozen chain score; opt-in since row 2707: with `RUSTLE_ON=chainscore` the same chains are also removed from `PREFIX.final.gtf`; the 5' truncation rule runs either way, `RUSTLE_TRUNC5_RATIO=0` turns it off). The score is a logistic regression **fitted on annotated chains** of 11 human and ape samples | 1677, 1760, 1761, 1769. Weight file since 2026-11-19: `chainscore_r1813.json` (register 1816); the earlier ones left with row 2701. |
+| `chainscore` **(trained step)** | `PREFIX.chainscore.gtf` (`PREFIX.gtf` without multi-exon chains below the fixed cut of the frozen chain score; opt-in since row 2707: with `RUSTLE_ON=chainscore` the same chains are also removed from `PREFIX.final.gtf`; the 5' truncation rule runs either way, `RUSTLE_TRUNC5_RATIO=0` turns it off). The score is a logistic regression **fitted on annotated chains** of 11 human and ape samples | 1677, 1760, 1761, 1769. Weight file since 2026-11-19: `chainscore_r1813.json` (register 1816); the earlier ones left with row 2701. |
 | `shortexons` | `PREFIX.shortexons.gtf` (its tables are `PREFIX.shortexons.side.*` since 2026-12-07: `PREFIX.shortexons.reads.tsv` means the MAIN assembly was repaired; default reassembly after reads that skip an exon of <= 15 bp are rewritten through it; needs room for a second copy of the BAM while it runs). `RUSTLE_END_EXONS` (rows 2420 / 2431, here and in the repair of `assemble`; DEFAULT 2 since 2026-12-15, user; 0 = off): an END exon of 6-34 bp that minimap2 soft-clips or runs into the intron is placed at the one splice-flanked site within 20 kb that the read's end bases spell exactly (>= 2 reads per intron); the read gets the intron and the exon; table `PREFIX.shortexons.ends.tsv`. `RUSTLE_END_EXONS=2` (row 2431, the default) = the same with >= 3 reads for introns >= 5 kb; `=1` = row 2420 without that floor | 1746, 1753, 1754, 1757, 2420, 2431 |
-| `oneread` (also a last step of `all` with `RUSTLE_ON=oneread-tier`; opt-in since row 2707) | side files, read by no other stage: `PREFIX.oneread.gtf` (one-read chains with every junction in another read and a clean reading frame) and `PREFIX.oneread.ranked.gtf` (every one-read chain the default lacks, scored; a ranking, not a filter), and `PREFIX.ranked.gtf` = one ranked list in three tiers (`list_tier`): the transcripts of `PREFIX.final.gtf`, the one-read chains, and since 2026-12-04 the multi-exon chains a rule removed, each with `dropped_by "RULE"`, read from the assembler's tables at no extra assembly (`RUSTLE_RANKED_TAIL=0` = two tiers; `docs/PIPELINE.md`). With `--partners A.bam,B.bam` (other libraries of the species): `PREFIX.oneread.promoted.gtf`, appended to `PREFIX.final.gtf` with `oneread_promoted "1"`. `RUSTLE_ON=oneread` also appends the strict tier; `RUSTLE_OFF=oneread` keeps `final.gtf` free of one-read models. Costs a second assembly at a floor of one read (A119b: 27 min at 36 threads) | 1766, 1806, 1808 |
+| `oneread` **(trained step)** (also a last step of `all` with `RUSTLE_ON=oneread-tier`; opt-in since row 2707) | side files, read by no other stage: `PREFIX.oneread.gtf` (one-read chains with every junction in another read and a clean reading frame) and `PREFIX.oneread.ranked.gtf` (every one-read chain the default lacks, scored; a ranking, not a filter), and `PREFIX.ranked.gtf` = one ranked list in three tiers (`list_tier`): the transcripts of `PREFIX.final.gtf`, the one-read chains, and since 2026-12-04 the multi-exon chains a rule removed, each with `dropped_by "RULE"`, read from the assembler's tables at no extra assembly (`RUSTLE_RANKED_TAIL=0` = two tiers; `docs/PIPELINE.md`). With `--partners A.bam,B.bam` (other libraries of the species): `PREFIX.oneread.promoted.gtf`, appended to `PREFIX.final.gtf` with `oneread_promoted "1"`. `RUSTLE_ON=oneread` also appends the strict tier; `RUSTLE_OFF=oneread` keeps `final.gtf` free of one-read models. Costs a second assembly at a floor of one read (A119b: 27 min at 36 threads) | 1766, 1806, 1808 |
 | `assemble --names ANNOT` / `names` | `PREFIX.named.gtf`, `PREFIX.final.named.gtf` (the same models with the annotation's gene and transcript names as attributes; independent of `--guide`) | none |
 | `eqclasses` | `PREFIX.eq.classes.tsv`, `PREFIX.eq.loci.tsv` (sets of loci the alignment score does not separate; per locus the reads placed only there, the maximum with every tied read, an EM count between the two) | none |
 | `famwise` | `PREFIX.famwise.families.tsv`, `.tx.tsv`, `.classes.tsv`, `.reads.tsv`, `.gtf` (transcripts joined across loci by tied molecules, each molecule counted once; per transcript a count range and a status; reporting only) | none |
@@ -2460,7 +2503,7 @@ the default products untouched:
 | `exonmap` | `PREFIX.fam.exonmap.columns.tsv` + one GFA per family | 1595 |
 | `graphcmp` | `PREFIX.fam.graphcmp/` (per family a variation graph, copy-to-copy junction table, junctions carried to each copy) | 2249 |
 | `xlift` | `PREFIX.xlift.lifted.gtf` (the assembly on another species' genome, `--target`), `PREFIX.xlift.lift.tsv`, `PREFIX.xlift.lift.introns.tsv`; with `--target-gtf` `PREFIX.xlift.xcmp.{junctions,transcripts,summary}.tsv` (each lifted junction shared / lacks / not judged / no site); per-gene variation graphs of the two species: `rustle xlift graphs`; read-checked calls `rustle xlift compare --bam` (driver: `--target-bam BAM`), exon boundaries checked by a spliced alignment `--boundary A.gtf,A.fa,B.fa` (driver: `--boundary`; register 2536b), worked example `test_data/xlift_example/run.sh`, every placement of a gene `lift --copies`, several source species in one estimate `rustle xlift merge` (register 2530); with `--families` one cross-genome transcriptome variation graph per family of `PREFIX.fam.copies.tsv` (`PREFIX.xlift.famgraphs/FAMILY/`: copies, the lifted target places and every isoform as paths, haplotypes from `PREFIX.hap.vcf` exact-tied - the HAP paths are in g2g.tsv and in famgraphs.paths.tsv (kind `hap`), so the closest-path pooling of `rustle graph tree` rides the copy or its closer phased haplotype, whichever matches best across the panel); `isoforms.tsv` = each isoform x each target place, `carried.tsv` = each PSV / ALLELE / MIXED site x each target place, `places.tsv` = the lifted places with identity), `PREFIX.xlift.famgraphs.tsv`; with `--species SPECIES.tsv` one graph per family spans a whole panel, and `rustle graph tree FAMGRAPHS --out OUT` averages the per-family path sharing into a genome-wide neighbor-joining tree (`OUT.tree.nwk`, `OUT.matrix.tsv`, per-family RF agreement in `OUT.families.tsv`; `--bootstrap B | --jackknife B [--keep F]` = locus resampling over the families (with / without replacement), branch labels on `OUT.tree.nwk`, counts in `OUT.bootstraps.tsv` / `OUT.jackknife.tsv`; source `src/graph/tree.rs`) | 2526 |
-| `relatives` | `PREFIX.fam.relatives.tsv` | 1676, 1737 |
+| `relatives` **(trained step)** | `PREFIX.fam.relatives.tsv` | 1676, 1737 |
 
 **Since 2027-01-02 (row 2707, user) no score fitted on annotated chains acts by default.** The chain score, the fraction rescue that needs it and the
 one-read models are opt-in (`RUSTLE_ON=chainscore,oneread,oneread-tier` = the default before); a spliced transcript needs two reads. The 5' truncation
