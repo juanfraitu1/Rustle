@@ -1,8 +1,8 @@
 #!/bin/bash
-#SBATCH -p singlenode -N1 -n1 -c 72 -t 20:00:00 -o /anvme/workspace/v138da13-rustle/usage_page_2026-12-29/log/%x.%j.out
+#SBATCH -p singlenode -N1 -n1 -c 72 -t 20:00:00 -o /anvme/workspace/v138da13-rustle/pages_runs/usage/log/%x.%j.out
 # sbatch -J TOOL_SET 2_tool.sbatch SET rustle|st|fl|iq [GENOME_SET]: one assembly of the pool, counts per library -> SET/TOOL.gtf, SET/TOOL.counts.tsv (transcript_id gene_id libraries)
 # commands of pages/pseudocode/lrgasp/jobs/07_tools.sbatch, no annotation
-set -uo pipefail; . /anvme/workspace/v138da13-rustle/usage_page_2026-12-29/jobs/env.sh; s=$1; t=$2; D=$N/sets/$s; cd $D; FA=$(fa ${3:-$s}); L=$(cat libs); BAM=$(ls $D/x.bam $D/p.pooled.bam 2>/dev/null | head -1)
+set -uo pipefail; . /anvme/workspace/v138da13-rustle/pages_runs/usage/jobs/env.sh; s=$1; t=$2; D=$N/sets/$s; cd $D; FA=$(fa ${3:-$s}); L=$(cat libs); BAM=$(ls $D/x.bam $D/p.pooled.bam 2>/dev/null | head -1)
 X=$D/tmp.$t; mkdir -p $X; trap 'rm -rf $X' EXIT; TYPE=pacbio_ccs; [ $s = ont ] && TYPE=nanopore
 run() { local k=$1 b=$SECONDS; shift; "$@" > $D/$k.log 2>&1; local e=$?; echo "$s $k exit $e $((SECONDS - b)) s"; return $e; }
 B=$(for l in $L; do echo -n "$D/lib/$l.bam,"; done); B=${B%,}

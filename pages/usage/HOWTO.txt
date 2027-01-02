@@ -1,3 +1,5 @@
+Recalculate (since 2 Jan 2027): python3 pages/refresh.py start usage   then  collect. It runs the job scripts below in order and skips what a change does not reach; its define() is the list of commands. Notes on older reruns below are a record.
+
 Tab "Differential usage" (served file usage.html, #usage). Plan, written before the runs: jobs/PLAN.txt. Workspace usage_page_2026-12-29.
   python3 usage/build/build.py OUT/usage.html      (site.py runs it with the rest; python3 standard library)
 Recalculate (paths in jobs/env.sh; the scripts expect to lie in WORKSPACE/jobs, submit from there):

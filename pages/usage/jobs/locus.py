@@ -1,7 +1,7 @@
 """locus.py SET (after score.py planted SET): scores with the locus as unit of the truth. Locus = annotated or simulated genes linked by a shared splice site on one strand.
 A called locus: found = holds a planted switch; 'names' = several gene names, no planted switch, and the simulated reads really change the proportion of one of its isoforms by >= 0.1 (neither found nor false);
 false = the rest. joined = false and the tool's own gene holds tested transcripts of two or more loci."""
-import sys, os, collections, json; import st; from score import *
+import sys, os, collections, json; import st, score; from score import *
 def truth(D, d):
     L = ['A1', 'A2', 'A3', 'B1', 'B2', 'B3']; T = rows(f'{D}/deal.{d}.tsv'); P = {}
     def r(x):

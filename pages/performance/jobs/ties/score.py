@@ -2,7 +2,7 @@
 """score.py SET OUT.json: correct spliced transcripts (intron chains) of four assemblies of one library, with and without the rules, with and without
 exact ties; simulated libraries also by the share of a transcript's own reads that are exactly tied. `score.py --selftest`"""
 import collections, gzip, json, os, re, sys
-N = os.path.dirname(os.path.abspath(__file__))
+N = os.environ.get('TIES_RUN') or os.path.dirname(os.path.abspath(__file__))
 TID = re.compile(r'transcript_id "([^"]+)"')
 def chains(p, keep='-'):
     D = collections.defaultdict(list)
@@ -15,7 +15,7 @@ def bin_of(tied, n): s = tied / n; return 0 if not tied else 1 if s < .5 else 2 
 if sys.argv[1:] == ['--selftest']: assert [bin_of(*x) for x in ((0, 4), (1, 4), (2, 4), (4, 4))] == [0, 1, 2, 3]; print('ok'); sys.exit()
 n, out = sys.argv[1:]; _, kind, bam, _, truth, keep, pri, own = next(l.rstrip('\n').split('|') for l in open(f'{N}/sets.txt') if l.startswith(n + '|'))
 P = {'raw': f'{N}/run/{n}/L0/x.gtf', 'raw_ties': f'{N}/run/{n}/L0own/x.gtf', 'rules': pri, 'rules_ties': own}
-if not os.path.exists(f'{N}/run/{n}/L0.ok'): P['raw'] = pri.replace('/base/x.final.gtf', '/L0/x.gtf') if '/base/' in pri else f'{N}/../pages_runs_2026-12-29c/rules_run/rules/{n}/L0/x.gtf'   # the same arm of the rules tab, where it exists
+if not os.path.exists(f'{N}/run/{n}/L0.ok'): P['raw'] = pri.replace('/base/x.final.gtf', '/L0/x.gtf') if '/base/' in pri else f'{N}/../pages_runs/rules_run/rules/{n}/L0/x.gtf'   # the same arm of the rules tab, where it exists
 P = {a: p for a, p in P.items() if os.path.exists(p) and (a != 'raw_ties' or os.path.exists(f'{N}/run/{n}/L0own.ok'))}   # a run that is not done is left out
 Tr = chains(truth, keep); ref = {c for c in Tr.values() if len(c) > 2}
 S = {a: {c for c in chains(p, keep).values() if len(c) > 2} for a, p in P.items()}

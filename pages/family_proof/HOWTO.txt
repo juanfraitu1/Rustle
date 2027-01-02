@@ -1,3 +1,5 @@
+Recalculate (since 2 Jan 2027): python3 pages/refresh.py start proof   then  collect. It runs the job scripts below in order and skips what a change does not reach; its define() is the list of commands. Notes on older reruns below are a record.
+
 Tab "Family finding, tested" (served file family_proof.html, #family-proof). Register row 2662, workspace r2662_family_proof (PREREG.md, RESULT.md).
   python3 family_proof/build/build.py OUT/family_proof.html      (site.py runs it with the rest)
 Recalculate, in one run folder: sbatch f1.sbatch (known answers), sbatch f1b.sbatch (finer steps), f1.py, f2.sh (Ensembl, chance), f3.py (20 families),

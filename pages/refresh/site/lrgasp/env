@@ -1,0 +1,11 @@
+# site values of the LRGASP tab rerun of 2026-12-22 (code 2969cfae); source before sbatch (jobs inherit the environment)
+W=/anvme/workspace/v138da13-rustle
+export LRGASP_RUN=/anvme/workspace/v138da13-rustle/pages_runs/lrgasp LRGASP_DATA=/anvme/workspace/v138da13-rustle/pages_runs/lrgasp/data
+export RUSTLE=/anvme/workspace/v138da13-rustle/pages_runs/code RUSTLE_BIN=/anvme/workspace/v138da13-rustle/pages_runs/bin
+P=$HOME/.pixi/detached-envs
+export TOOLS_BIN=$P/rustle-7434162673922408322/envs/default/bin:$HOME/.pixi/bin:$P/rustle-7434162673922408322/envs/bench/bin   # bench: seqkit
+export SQANTI_BIN=$P/sqanti3-9347351295317104877/envs/default/bin
+export PYTHON=$SQANTI_BIN/python3 PYTHON_XLSX=$P/ren-6093086261420469746/envs/default/bin/python3   # scipy + statsmodels / openpyxl: no one env has both
+export ES_READS=$W/r1780_lrgasp_mouse_es/mouse_es.fastq.gz
+export SBATCH_PARTITION=singlenode SBATCH_OUTPUT=$LRGASP_RUN/log/%x.%j.out
+export BUSCO_BIN=$P/busco-17191110621284974693/envs/default/bin BUSCO_LINEAGE=$W/r2413_lrgasp_metrics/busco/dl/lineages/eutheria_odb10

@@ -40,8 +40,7 @@ GROUPS = [
   ('Piece from internal priming', 'Only in libraries where this is common: a piece of a longer isoform goes when it ends at a genomic A stretch or starts inside an exon, unless it has 3 times the longer one’s reads.', 'base', 'prim0', S, '???'),
   ('Rarely spliced intron', 'Dropped when under 5% of the reads across an intron splice it.', 'base', 'share0', S, '???'),
   ('Cut 5′ end', 'Dropped when reads that continue past its start outnumber its own 3.22 to 1.', 'base', 'trunc5_off', S, 'sss'),
-  ('Real start', 'A shorter isoform is kept when read starts pile up there.', 'base', 'tss_off', S, 'nnn'),
-  ('Chain score', 'The lowest scores on read features are dropped.', 'base', 'cs_off', S, 'nnn')]),
+  ('Real start', 'A shorter isoform is kept when read starts pile up there.', 'base', 'tss_off', S, 'nnn')]),
  ('Single-exon models', 'single-exon models', [
   ('Read floor', 'Needs more reads than 82% of the chromosome’s spliced transcripts.', 'base', 'mfloor0', M, 'sss'),
   ('Single-exon overlap', 'Dropped when it overlaps a spliced transcript (its exons on either strand, its introns on the same strand).', 'base', 'overlap0', M, 'ss?'),
@@ -52,8 +51,6 @@ GROUPS = [
   ('Minimum 200 bp', 'A shorter cluster is dropped.', 'base', 'len0', M, 'ynn'),
   ('Strand vote', 'The strand is that of most of its reads.', 'base', 'strand0', M, 'sss')]),
  ('Rules that give transcripts back', 'spliced transcripts', [
-  ('One read', 'Enough when other reads confirm every intron, it has a reading frame and it scores 0.25.', 'fam0', 'oneread0', S, 'snn'),
-  ('Rare isoform, second look', 'Kept when its chain score is 0.2 or more.', 'base', 'frac_resc0', S, 'nnn'),
   ('Reads end together', 'A dropped partial or intron-retaining isoform is kept when its reads end at one place.', 'base', 'end_resc0', S, 'nny'),
   ('Tied gene copies', 'A read that fits several copies equally well builds at each.', 'own0', 'base', S, 'nnn')])]
 def rr(T, n, a): x, y = T[n, a]; return (x + y, y) if T is one else (x, y)   # reported, right; single-exon models on one gene count once
@@ -67,7 +64,7 @@ MARK = {'y': ('●', 'yes'), 's': ('◐', 'similar'), 'n': ('–', 'no'), '?': (
 marks = lambda s: ''.join(f'<td class="k" title="{MARK[x][1]}"><span aria-label="{MARK[x][1]}">{MARK[x][0]}</span></td>' for x in s)
 assert all(len(r[5]) == 3 and set(r[5]) <= set(MARK) for _, _, g in GROUPS for r in g)
 PLAIN = {'Two reads': 'Two reads must agree', 'Rare isoform': 'Rare forms need support', 'Splice-site motif': 'Introns need known end letters', 'Identical reads count': 'Identical reads all count', 'Retained intron': 'An intron left in needs enough reads', 'Junction replacement': 'Slightly shifted introns are corrected',
-         'One read': 'One read, confirmed by others', 'Reads end together': 'Reads that stop at one place', 'Rare isoform, second look': 'Rare form with good reads', 'Tied gene copies': 'Read that fits several gene copies'}   # names in the charts
+         'Part of a longer one': 'Pieces of a longer one need support', 'Reads end together': 'Reads that stop at one place', 'Tied gene copies': 'Read that fits several gene copies'}   # names in the charts
 rows, wide, back, gain = {}, '', [], []
 for title, unit, g in GROUPS:
     for r in g:
@@ -123,14 +120,13 @@ def gene(x, note, left_out):
     if x['part']: r += [(q, 'rd', 5, 5) for q in x['part']]; n += [('other reads' if not k else '', '') for k in range(len(x['part']))]
     if left_out: q = x['others'][0]; r += [(q['reads'][0], 'rd out', 5, 8)]; n += [(left_out, 'not reported')]
     return f'<div><h3>{note[0]}</h3><p>{note[1]}</p>{svg(draw(r, n, end, 620, 92, 92), x["name"] + ": annotation, Rustle and reads")}<p class="cap"><b>{x["name"]}</b>, mouse. {note[2]}</p></div>'
-Gx = {x['arm']: x for x in D['genes']}; a_, f_, e_, o_ = (Gx[k] for k in ('floor1', 'frac0', 'end_resc0', 'oneread0')); new = next(t for t in e_['tx'] if t['new'])
-assert [x['r'] for x in a_['others']] == [1] and all(t['e'] for x in D['genes'] for t in x['tx']) and min(p['n'] for p in o_['prove']) >= 1 and all(not x['new'] for x in a_['tx'] + f_['tx'])
+Gx = {x['arm']: x for x in D['genes']}; a_, f_, e_ = (Gx[k] for k in ('floor1', 'frac0', 'end_resc0')); new = next(t for t in e_['tx'] if t['new'])
+assert [x['r'] for x in a_['others']] == [1] and all(t['e'] for x in D['genes'] for t in x['tx']) and all(not x['new'] for x in a_['tx'] + f_['tx'])
 word = {1: 'one', 2: 'two', 3: 'three', 4: 'four'}; W4 = lambda x: word[len(x['tx'])]
 examples = ('<div class="two">'
   + gene(a_, ('Two reads must agree', 'One read alone is not enough.', f'{len(a_["tx"])} of {len(a_["tx"])} right.'), '1 read')
   + gene(f_, ('Rare forms need support', 'The third form is rare, but its reads are good.', f'{len(f_["tx"])} of {len(f_["tx"])} right.'), f'{num(f_["others"][0]["r"])} reads')
-  + gene(e_, ('Reads that stop at one place', 'The short form is kept: its reads share one end.', f'{len(e_["tx"])} of {len(e_["tx"])} right.'), '')
-  + gene(o_, ('One read, confirmed by others', 'Other reads confirm each of its introns.', '1 of 1 right.'), '') + '</div>')
+  + gene(e_, ('Reads that stop at one place', 'The short form is kept: its reads share one end.', f'{len(e_["tx"])} of {len(e_["tx"])} right.'), '') + '</div>')
 STEP = [('L0', 'no', 'rule'), ('L1', 'two reads', 'that agree'), ('L4', 'splice sites', 'checked'), ('L6', 'rare and partial', 'forms checked'), ('base', 'all', 'rules')]
 get = {'spike': spike, 'sim': lambda a: pool(arm if a == 'base' else lad, SIM, a), 'real': lambda a: pool(arm if a == 'base' else lad, REAL, a)}
 WHO = {'spike': 'added RNA', 'sim': 'simulated reads', 'real': 'real reads, annotation'}
@@ -159,7 +155,7 @@ ENDS = [
 ends = ('<div class="scroll"><table class="rt"><thead><tr><th>Rule</th><th>Effect</th><th>Cost</th><th class="k">String&shy;Tie</th><th class="k">FLAIR</th><th class="k">Iso&shy;Quant</th></tr></thead><tbody>'
         + ''.join(f'<tr><td><b>{a}</b><p>{b}</p></td><td class="g"><small>{c}</small></td><td class="b"><small>{d}</small></td>{marks(m)}</tr>' for a, b, c, d, m in ENDS) + '</tbody></table></div>')
 LAD = [('L0', 'No rule'), ('L1', '+ two reads, identical reads count'), ('L2', '+ splice-site motif'), ('L3', '+ junction snap'), ('L4', '+ junction replacement'), ('L5', '+ rare isoform, rarely spliced intron'),
-       ('L6', '+ part of a longer one, retained intron'), ('csr', '+ last check, cut 5′ end'), ('resc_off', '+ chain score'), ('base', '+ rules that give back')]
+       ('L6', '+ part of a longer one, retained intron'), ('csr', '+ last check'), ('resc_off', '+ cut 5′ end'), ('base', '+ rules that give back')]
 step = lambda n, a: arm[n, 'base'] if a == 'base' else lad[n, a]
 ladder = ('<details><summary>Rules added one group at a time, in every dataset</summary><div class="scroll"><table class="dt"><thead><tr><th>Precision / sensitivity (0 to 1)</th>' + ''.join(f'<th>{l}</th>' for _, l in SETS) + '</tr></thead><tbody>'
           + ''.join(f'<tr><td><b>{t}</b></td>' + ''.join('<td>{:.3f}<br>{:.3f}</td>'.format(step(n, a)[1] / step(n, a)[0], step(n, a)[1] / lad[n, 'truth'][0]) for n in N) + '</tr>' for a, t in LAD) + '</tbody></table></div></details>')
@@ -184,13 +180,13 @@ body = f"""<header><h1>How do the rules lead to the right transcripts?</h1></hea
 <section><div class="two"><div><h2>Each step makes more of the list right</h2><p>Right transcripts of 100 reported.</p>{lines()}
 <p class="cap"><b>Added RNA:</b> real reads, known answer. <b>Simulated reads:</b> known answer. <b>Real reads:</b> compared with the annotation, which is incomplete.</p></div>
 <div><h2>The price: some right ones are lost</h2><p>Right transcripts still in the list, of 100 found with no rule.</p><div class="hb">{KEEP}</div></div></div></section>
-<section><h2>Four rules in real genes</h2><p class="cap">{LEG.replace('known transcript', 'annotation')}<i class="lg" style="background:var(--muted)"></i>reads</p>{examples}</section>
+<section><h2>Three rules in real genes</h2><p class="cap">{LEG.replace('known transcript', 'annotation')}<i class="lg" style="background:var(--muted)"></i>reads</p>{examples}</section>
 <section><div class="two"><div><h2>Which rules help most?</h2><p>More right transcripts of 100 reported.</p>{lg("sim", "real")}{bars([x[1:3] for x in sorted(gain, key=lambda x: x[0])], lambda v: "0" if abs(v) < .5 else f"+{v:.0f}")}</div>
 <div><h2>Which rules bring right transcripts back?</h2><p>Right transcripts added.</p>{lg("sim", "real")}{bars([(n, {k: d[k] for k in ("sim", "real")}) for _, n, d, _ in sorted(back, key=lambda x: x[0])], lambda v: f"+{v:,}")}<p class="cap">Reads that stop at one place also bring back {eb} of the {z[1][1]} right added RNA transcripts.</p></div></div></section>
 <section class="fold"><details><summary>All rules for spliced transcripts, and which other tools have them</summary><p><span class="k1"></span>without the rule &nbsp; <span class="k1 f"></span>with the rule, all other rules on. Other tools: ● has it, ◐ similar, – no, ? not checked.</p>{tab("".join(x[1] for x in spl) + "".join(x[1] for x in sorted(rows[BACK], key=lambda x: -x[0])))}</details>
 <details><summary>Transcripts with one exon</summary><p>They have no intron to compare. Right here means that the transcript and an annotated one cover at least half of each other. With all rules, {share(o1[1]):.0f} of 100 are right for simulated reads and {share(o1[0]):.0f} of 100 are in the annotation for real reads.</p>{tab(order(rows[ONE]))}</details>
 <details><summary>Where a transcript starts and ends, and what is set aside</summary>{ends}</details>{per}{ladder}{oth}
-<details><summary>How this was measured</summary><p>A transcript is right when all its introns are the same as those of a transcript in the answer key. Its start and end are not compared. A transcript missing from the annotation may still be real.</p><p>Added RNA: molecules of known sequence (SIRV), added to the two mouse samples before sequencing; {D["known"]} spliced transcripts. In the stem cells {E["base"][1]} of them are found and {E["base"][0]} transcripts reported. The gene drawn is the one with the most spliced transcripts. Simulated: fly, mouse and zebrafish. Real: mouse stem cells, mouse heart and gorilla testis, against GENCODE (mouse) and RefSeq (gorilla). Numbers are for transcripts with introns, summed over the libraries of a group. All of these sets, the added RNA included, were also used while the rules were developed or checked.</p><p>In the drawings bars are exons and lines are introns; introns are shortened. Example genes were chosen by a rule fixed beforehand: mouse genes in which every reported transcript is in the annotation and the rule makes a difference; among those, the one with the most transcripts (up to three), then the most reads. They show how a rule works, not how often. {Gx["floor1"]["candidates"]}, {Gx["frac0"]["candidates"]}, {Gx["end_resc0"]["candidates"]} and {Gx["oneread0"]["candidates"]} genes qualified for the four rules. Up to four reads per transcript are drawn. In {f_["name"]}, {len(f_["others"])} other rare patterns are not reported; the one with the most reads is drawn. In {e_["name"]}, the annotated short form continues further than the reads.</p><p>The rules for families, copies and haplotypes are on the Pipeline steps tab.</p></details></section>"""
+<details><summary>How this was measured</summary><p>A transcript is right when all its introns are the same as those of a transcript in the answer key. Its start and end are not compared. A transcript missing from the annotation may still be real.</p><p>Added RNA: molecules of known sequence (SIRV), added to the two mouse samples before sequencing; {D["known"]} spliced transcripts. In the stem cells {E["base"][1]} of them are found and {E["base"][0]} transcripts reported. The gene drawn is the one with the most spliced transcripts. Simulated: fly, mouse and zebrafish. Real: mouse stem cells, mouse heart and gorilla testis, against GENCODE (mouse) and RefSeq (gorilla). Numbers are for transcripts with introns, summed over the libraries of a group. All of these sets, the added RNA included, were also used while the rules were developed or checked.</p><p>In the drawings bars are exons and lines are introns; introns are shortened. Example genes were chosen by a rule fixed beforehand: mouse genes in which every reported transcript is in the annotation and the rule makes a difference; among those, the one with the most transcripts (up to three), then the most reads. They show how a rule works, not how often. {Gx["floor1"]["candidates"]}, {Gx["frac0"]["candidates"]} and {Gx["end_resc0"]["candidates"]} genes qualified for the three rules. Up to four reads per transcript are drawn. In {f_["name"]}, {len(f_["others"])} other rare patterns are not reported; the one with the most reads is drawn. In {e_["name"]}, the annotated short form continues further than the reads.</p><p>The rules for families, copies and haplotypes are on the Pipeline steps tab.</p></details></section>"""
 out = head + css + '</head>\n<body>\n<main>\n' + body + '\n</main>\n</body>\n</html>\n'
 open(sys.argv[1], 'w').write(out)
 seen = re.sub(r'<details>.*?</details>|<style.*?</style>|<head>.*?</head>', ' ', out, flags=re.S); print(nrules + len(ENDS), 'rules;', len(re.sub(r'<[^>]+>', ' ', seen).split()), 'words in view')

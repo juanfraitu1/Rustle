@@ -1,49 +1,49 @@
 {
  "whole": {
   "R": {
-   "sites": 41065,
-   "judged": 40842,
-   "het": 40027,
-   "both": 59,
-   "neither": 756,
-   "ag": 458,
-   "truth": 57378,
-   "found_any": 49274,
-   "found": 40069,
-   "blocks": 8933,
+   "sites": 40890,
+   "judged": 40668,
+   "het": 39866,
+   "both": 58,
+   "neither": 744,
+   "ag": 454,
+   "truth": 57107,
+   "found_any": 49024,
+   "found": 39907,
+   "blocks": 8925,
    "wrong": 10,
-   "side_total": 39958,
-   "callable_mb": 72.86
+   "side_total": 39798,
+   "callable_mb": 72.47
   },
   "F": {
-   "sites": 25543,
-   "judged": 25301,
-   "het": 21632,
-   "both": 56,
-   "neither": 3613,
-   "ag": 3333,
-   "truth": 57378,
-   "found_any": 24014,
-   "found": 21683,
-   "blocks": 5059,
-   "wrong": 49,
-   "side_total": 20444,
-   "callable_mb": 72.86
+   "sites": 25349,
+   "judged": 25115,
+   "het": 21506,
+   "both": 55,
+   "neither": 3554,
+   "ag": 3274,
+   "truth": 57107,
+   "found_any": 23875,
+   "found": 21557,
+   "blocks": 5018,
+   "wrong": 43,
+   "side_total": 20297,
+   "callable_mb": 72.47
   },
   "I": {
-   "sites": 8875,
-   "judged": 8829,
-   "het": 6736,
+   "sites": 8794,
+   "judged": 8748,
+   "het": 6683,
    "both": 18,
-   "neither": 2075,
-   "ag": 1913,
-   "truth": 57378,
-   "found_any": 6735,
-   "found": 6735,
-   "blocks": 1614,
+   "neither": 2047,
+   "ag": 1885,
+   "truth": 57107,
+   "found_any": 6682,
+   "found": 6682,
+   "blocks": 1599,
    "wrong": 3,
-   "side_total": 5369,
-   "callable_mb": 72.86
+   "side_total": 5322,
+   "callable_mb": 72.47
   }
  },
  "sets": {
@@ -117,28 +117,28 @@
     "both": 18,
     "neither": 40,
     "ag": 17,
-    "truth": 2085,
-    "found_any": 1328,
+    "truth": 2084,
+    "found_any": 1327,
     "found": 921,
     "blocks": 112,
     "wrong": 7,
     "side_total": 917,
-    "callable_mb": 0.81
+    "callable_mb": 0.8
    },
    "F": {
-    "sites": 477,
-    "judged": 412,
-    "het": 340,
+    "sites": 476,
+    "judged": 411,
+    "het": 339,
     "both": 10,
     "neither": 62,
     "ag": 29,
-    "truth": 2085,
-    "found_any": 398,
-    "found": 340,
+    "truth": 2084,
+    "found_any": 397,
+    "found": 339,
     "blocks": 46,
     "wrong": 13,
-    "side_total": 337,
-    "callable_mb": 0.81
+    "side_total": 336,
+    "callable_mb": 0.8
    },
    "I": {
     "sites": 1,
@@ -147,13 +147,13 @@
     "both": 0,
     "neither": 0,
     "ag": 0,
-    "truth": 2085,
+    "truth": 2084,
     "found_any": 1,
     "found": 1,
     "blocks": 0,
     "wrong": 0,
     "side_total": 0,
-    "callable_mb": 0.81
+    "callable_mb": 0.8
    },
    "H": {
     "sites": 231,
@@ -162,13 +162,13 @@
     "both": 16,
     "neither": 0,
     "ag": 0,
-    "truth": 2085,
+    "truth": 2084,
     "found_any": 119,
     "found": 111,
     "blocks": 6,
     "wrong": 0,
     "side_total": 111,
-    "callable_mb": 0.81
+    "callable_mb": 0.8
    }
   },
   "S3": {
@@ -1430,16 +1430,16 @@
     "both parents carry it": 0,
     "not_judged": 0,
     "found": 82,
-    "flags": 22
+    "flags": 21
    },
-   "truth": 121,
+   "truth": 120,
    "F": {
-    "claims": 67,
-    "heterozygous": 67,
+    "claims": 66,
+    "heterozygous": 66,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 67,
+    "found": 66,
     "flags": 2
    },
    "I": {
@@ -3704,9 +3704,9 @@
  "isophase": {
   "whole": {
    "dropped: multi-allelic or not a substitution": 3,
-   "dropped: outside every callable span": 4209,
-   "dropped: site already written by another locus": 9,
-   "kept PASS": 8875,
+   "dropped: outside every callable span": 4291,
+   "dropped: site already written by another locus": 8,
+   "kept PASS": 8794,
    "loci with a phased VCF": 4395,
    "loci with one haplotype": 1,
    "loci without a phased VCF": 5949,
@@ -3733,49 +3733,49 @@
  },
  "whole22": {
   "R": {
-   "sites": 44559,
-   "judged": 44336,
-   "het": 43449,
-   "both": 67,
-   "neither": 820,
-   "ag": 483,
-   "truth": 62273,
-   "found_any": 53493,
-   "found": 43491,
-   "blocks": 9754,
+   "sites": 44337,
+   "judged": 44115,
+   "het": 43238,
+   "both": 66,
+   "neither": 811,
+   "ag": 482,
+   "truth": 61960,
+   "found_any": 53201,
+   "found": 43279,
+   "blocks": 9731,
    "wrong": 10,
-   "side_total": 43371,
-   "callable_mb": 79.36
+   "side_total": 43160,
+   "callable_mb": 78.91
   },
   "F": {
-   "sites": 27828,
-   "judged": 27583,
-   "het": 23541,
-   "both": 59,
-   "neither": 3983,
-   "ag": 3687,
-   "truth": 62273,
-   "found_any": 26120,
-   "found": 23594,
-   "blocks": 5548,
-   "wrong": 53,
-   "side_total": 22227,
-   "callable_mb": 79.36
+   "sites": 27620,
+   "judged": 27383,
+   "het": 23401,
+   "both": 58,
+   "neither": 3924,
+   "ag": 3630,
+   "truth": 61960,
+   "found_any": 25962,
+   "found": 23454,
+   "blocks": 5501,
+   "wrong": 47,
+   "side_total": 22060,
+   "callable_mb": 78.91
   }
  },
  "attempted": {
   "loci": 10344,
   "R": {
-   "truth": 56765,
-   "found": 39698
+   "truth": 56489,
+   "found": 39536
   },
   "F": {
-   "truth": 56765,
-   "found": 21237
+   "truth": 56489,
+   "found": 21111
   },
   "I": {
-   "truth": 56765,
-   "found": 6735
+   "truth": 56489,
+   "found": 6682
   }
  }
 }

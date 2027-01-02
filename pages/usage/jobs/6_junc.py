@@ -1,7 +1,7 @@
 """junc.py : part 3 of PLAN.txt -> junc.json.  junc.py selftest"""
 import sys, os, json, collections, math
-U = '/anvme/workspace/v138da13-rustle/usage_page_2026-12-29'; sys.path.insert(0, U + '/jobs'); import st; from score import rows, num, introns
-N = os.path.dirname(os.path.abspath(__file__)); READ = {'default': 'usage_empirical_FDR', 'plain FDR': 'usage_FDR', 'rMATS model': 'fdr_rmats'}
+U = '/anvme/workspace/v138da13-rustle/pages_runs/usage'; sys.path.insert(0, U + '/jobs'); import st; from score import rows, num, introns
+N = '/anvme/workspace/v138da13-rustle/pages_runs/usage2'; READ = {'default': 'usage_empirical_FDR', 'plain FDR': 'usage_FDR', 'rMATS model': 'fdr_rmats'}
 def sites(kind, r):
     """event -> [(side, position, intron of form 1, intron of form 2)]; side L = the introns share their start, R = their end (exon end, next exon start - 1)"""
     i = lambda k: int(r[k])

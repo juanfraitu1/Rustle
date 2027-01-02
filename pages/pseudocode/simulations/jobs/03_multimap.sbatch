@@ -18,4 +18,4 @@ $CE table ref.gtf "${A[@]}" > $T/fair/$n.txt
 if [ $n != sce ]; then gffcompare -r ref.gtf -o cmp Rustle_def.gtf StringTie.gtf FLAIR.gtf IsoQuant.gtf > gffcompare.log 2>&1; echo "gffcompare exit $?"; mkdir -p $T/gffcompare; sed -E 's|^#\S*/gffcompare |#gffcompare |' cmp.stats > $T/gffcompare/$n.mm.stats; U=$RUN/guided/$n
   keep $ST st.gtf $KEEP; keep $FL fl.gtf $KEEP; keep $IQ iq.gtf $KEEP
   $CE guided-classes ref.gtf $GP "Rustle=$U/sc.rustle_dn.gtf" "Rustle guided=$U/sc.rustle.gtf" StringTie=st.gtf "StringTie -G=$U/sc.stringtie.gtf" FLAIR=fl.gtf "FLAIR guided=$U/sc.flair.gtf" IsoQuant=iq.gtf "IsoQuant guided=$U/sc.isoquant.gtf" > $T/guided/$n.classes.txt; fi
-cat $T/fair/$n.txt $T/guided/$n.classes.txt; echo "end $SECONDS s"
+cat $T/fair/$n.txt; [ $n = sce ] || cat $T/guided/$n.classes.txt; echo "end $SECONDS s"

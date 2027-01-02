@@ -1,6 +1,6 @@
 """Libraries, genes and the molecule rule shared by the jobs."""
 import sys, os, csv, collections
-W = '/anvme/workspace/v138da13-rustle'; A = W + '/reads_targeted_yag_PRJNA911852/asm'; O = W + '/yag_depth_2026-12-29'
+W = '/anvme/workspace/v138da13-rustle'; A = W + '/reads_targeted_yag_PRJNA911852/asm'; O = W + '/pages_runs/yag'
 _a, sys.argv = sys.argv, ['x', '--selftest']; sys.path[:0] = [A, A + '/..']
 import score as S, yag_check as Y
 sys.argv = _a; union, chain = Y.union, S.chain

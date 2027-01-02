@@ -1,5 +1,5 @@
 # name | group | bam | genome | truth | keep | rules (primary) gtf | rules + ties gtf | as_table
-. /anvme/workspace/v138da13-rustle/pages_runs_2026-12-29c/rules_run/env
+. /anvme/workspace/v138da13-rustle/pages_runs/rules_run/env
 C=$PAGES_RUNS; J=$RUSTLE_REPO/pages
 { while IFS=$'\t' read -r n t b f r g; do case $n in ''|\#*) continue;; esac
     eval "echo \"$n|real|$b|$f|$r|-|$C/runs/$n/pri/x.final.gtf|$C/runs/$n/def/x.final.gtf\""; done < $J/comparison/jobs/samples.tsv

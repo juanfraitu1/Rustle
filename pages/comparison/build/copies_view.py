@@ -65,7 +65,7 @@ view = f'''<section id="v-copies" class="cp"><h2>Can the reads of one gene be so
 <h2>Can the two copies be spliced differently?</h2>
 <p>Yes. A splice site needs fixed letters: an intron starts with GT and ends with AG. If one parent passed on a different letter there, that copy cannot be cut at this place. The reads show it.</p>
 {"".join(map(splice, D["spliced"]))}
-<p class="cap">Filled: exon. Pale: intron. Red box: the letter that differs between the copies. Percentages: of the reads of this copy that cross the place, those cut there; the rest are cut elsewhere or not at all. The three genes are those with the largest difference among the introns with a changed letter.</p>
+<p class="cap">Filled: exon. Pale: intron. Red box: the letter that differs between the copies. Percentages: of the reads of this copy that cross the place, those cut there; the rest are cut elsewhere or not at all. The three genes are those with the largest difference among the introns with a changed letter whose other splice site is at most 60 letters away.</p>
 <p>In {seen} introns with such a changed letter the parent could be told. In {"all " + str(seen) if good == seen else good}, the copy with the intact site is the one that uses the intron more.</p>
 <h2>Which genes cannot be sorted?</h2>
 <div class="scroll"><table style="max-width:46em"><tr><th>Genes with 20 or more reads</th><th class="n">{n(C["genes"])}</th></tr>

@@ -1,7 +1,7 @@
 """sims.py : part 1 of PLAN.txt -> sims.json (locus.py's score on each start-to-finish run)"""
 import sys, os, json
-U = '/anvme/workspace/v138da13-rustle/usage_page_2026-12-29'; sys.path.insert(0, U + '/jobs'); import locus, score
-N = os.path.dirname(os.path.abspath(__file__)); out = {}
+U = '/anvme/workspace/v138da13-rustle/pages_runs/usage'; sys.path.insert(0, U + '/jobs'); import locus, score
+N = '/anvme/workspace/v138da13-rustle/pages_runs/usage2'; out = {}
 for s in ('gorilla', 'mouse'):
     for d in ('d0', 'd10', 'd30'):
         O = f'{N}/sets/{s}/{d}'; V = f'{O}/score'; os.makedirs(f'{V}/u.{d}', exist_ok=True); D = f'/anvme/workspace/v138da13-rustle/r2677_usage_groups/sets/{s}'

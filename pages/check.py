@@ -58,7 +58,7 @@ def main(a):
         if commit == '-': print(f'ok     {tab:17} {day}  does not depend on the defaults'); continue
         ch, new = changed(commit, now); stale += bool(ch or new)
         print(f'{"STALE" if ch or new else "ok   "}  {tab:17} {day}  {commit}  ' + (f'{len(ch)} defaults changed, {len(new)} new: ' + ', '.join((ch + new)[:6]) + (' ...' if len(ch + new) > 6 else '') if ch or new else ''))
-    if stale: print(f'\n{stale} tab(s) measured at older defaults. Recalculate: bash pages/recalc.sh TAB   (it prints the jobs; add --go to submit)')
+    if stale: print(f'\n{stale} tab(s) measured at older defaults. Recalculate: python3 pages/refresh.py start')
     return 1 if stale else 0
 
 if __name__ == '__main__':

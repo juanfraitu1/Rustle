@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """chains.py OUT.json : distinct spliced transcripts (intron chains) after every step and how many are in RefSeq, 12 libraries of the Assembly tab.
-primary -> ties -> (loci compared, MCL: same GTF) -> candidate members (RUSTLE_FAMILY_MEMBERS=1) or family-wise after MCL (=dna, 4 libraries). Runs: pages_runs_2026-12-29c."""
+primary -> ties -> (loci compared, MCL: same GTF) -> candidate members (RUSTLE_FAMILY_MEMBERS=1) or family-wise after MCL (=dna, 4 libraries). Runs: pages_runs."""
 import json, os, re, sys, gzip, collections, multiprocessing
-W = '/anvme/workspace/v138da13-rustle'; R = W + '/pages_runs_2026-12-29c'; TID = re.compile(r'transcript_id "([^"]+)"')
+W = '/anvme/workspace/v138da13-rustle'; R = W + '/pages_runs'; TID = re.compile(r'transcript_id "([^"]+)"')
 def chains(p):
     D = collections.defaultdict(list)
     with (gzip.open if p.endswith('.gz') else open)(p, 'rt') as h:

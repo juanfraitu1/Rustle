@@ -3,7 +3,7 @@
 every place where the reads of that locus fit equally well, with the annotated genes there, the reads (primary or tied there; blocks), and the transcripts of both runs."""
 import collections, gzip, json, os, re, subprocess, sys
 from tied import BEST_CMD, CIG, MS
-W = '/anvme/workspace/v138da13-rustle/pages_runs_2026-12-29c/comparison'; BAM = f'{W}/bam/A119b.bam'; REF = os.path.expanduser('~/work/jfim/rustle_data/analysis/benchmark_collapse/A119b.chm13v2.0_RefSeq.gtf.gz')
+W = '/anvme/workspace/v138da13-rustle/pages_runs/comparison'; BAM = f'{W}/bam/A119b.bam'; REF = os.path.expanduser('~/work/jfim/rustle_data/analysis/benchmark_collapse/A119b.chm13v2.0_RefSeq.gtf.gz')
 PICK = dict(SSX4='chrX:47811053-47820967', CFC1='chr2:131026688-131031891', BPY2='chrY:24221349-24245333', PRSS40='chr2:131004894-131016168')
 def view(*a): return [l.split('\t', 11) for l in subprocess.run(['samtools', 'view', '-F', '0x804', *a], capture_output=True, text=True, check=True).stdout.splitlines()]
 def blocks(pos, cig):     # exon blocks: deletions inside an exon are filled

@@ -104,7 +104,7 @@ if __name__ == '__main__':
     with mp.Pool(12) as pool: (rt, re_), (stab, se) = real(REAL, pool), sim(OUT, SETS, pool)
     G = {e['gene'] for e in se.values() if e['gene'].startswith('ENSG')}; nm = {}
     if G:
-        for l in open('/anvme/workspace/v138da13-rustle/pages_runs_2026-12-29c/lrgasp/data/ref/v38.gtf'):
+        for l in open('/anvme/workspace/v138da13-rustle/pages_runs/lrgasp/data/ref/v38.gtf'):
             if '\tgene\t' in l and st.at(l.split('\t')[8], 'gene_id') in G: nm[st.at(l.split('\t')[8], 'gene_id')] = st.at(l.split('\t')[8], 'gene_name')
     for e in se.values(): e['gene'] = nm.get(e['gene'], e['gene']).replace('gene-', '')
     for k in KIND: print(k, 'real', rt[k], 'sim', stab[k])

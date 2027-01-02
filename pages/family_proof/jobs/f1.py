@@ -1,5 +1,5 @@
 import csv,collections,json,os
-W='/anvme/workspace/v138da13-rustle'; RUN=f'{W}/pages_runs_2026-12-29c/rest/fam/a1/base/x'
+W='/anvme/workspace/v138da13-rustle'; RUN=f'{W}/pages_runs/rest/fam/a1/base/x'
 fam=lambda a:{d['chrom']:d['cluster_id'] for d in csv.DictReader(open(f'{a}.fam.clusters.tsv'),delimiter='\t')}
 n=lambda a:sum(l[0]=='>' for l in open(a+'.fa')); out={}
 for a in 'SN': f=fam(a); out[a]={'loci':n(a),'in_family':len(f),'families':len(set(f.values()))}

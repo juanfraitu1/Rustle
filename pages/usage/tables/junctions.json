@@ -1680,7 +1680,7 @@
  "splits": {
   "wtc.1": {
    "tested": 155337,
-   "genes_tested": 10373,
+   "genes_tested": 10360,
    "default": [
     3,
     2
@@ -1696,7 +1696,7 @@
   },
   "wtc.2": {
    "tested": 155337,
-   "genes_tested": 10373,
+   "genes_tested": 10360,
    "default": [
     9,
     4
@@ -1712,7 +1712,7 @@
   },
   "wtc.3": {
    "tested": 155337,
-   "genes_tested": 10373,
+   "genes_tested": 10360,
    "default": [
     0,
     0
@@ -1728,7 +1728,7 @@
   },
   "h1.1": {
    "tested": 47184,
-   "genes_tested": 4573,
+   "genes_tested": 4575,
    "default": [
     0,
     0
@@ -1744,7 +1744,7 @@
   },
   "h1.2": {
    "tested": 47184,
-   "genes_tested": 4573,
+   "genes_tested": 4575,
    "default": [
     0,
     0
@@ -1760,7 +1760,7 @@
   },
   "h1.3": {
    "tested": 47184,
-   "genes_tested": 4573,
+   "genes_tested": 4575,
    "default": [
     0,
     0
@@ -1776,7 +1776,7 @@
   },
   "de.1": {
    "tested": 124266,
-   "genes_tested": 9731,
+   "genes_tested": 9711,
    "default": [
     0,
     0
@@ -1792,7 +1792,7 @@
   },
   "de.2": {
    "tested": 124266,
-   "genes_tested": 9731,
+   "genes_tested": 9711,
    "default": [
     0,
     0
@@ -1808,7 +1808,7 @@
   },
   "de.3": {
    "tested": 124266,
-   "genes_tested": 9731,
+   "genes_tested": 9711,
    "default": [
     0,
     0

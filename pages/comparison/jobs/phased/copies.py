@@ -4,7 +4,8 @@ Rules set before looking (2026-12-29). Genes named by the annotated gene that sh
  split: 30 or more reads in each group, the drawn transcript = the gene's transcript with most phased reads, 4 to 8 phased sites in its exons, 4 to 12 exons; the three genes with the most equal groups, one per chromosome. Drawn: 8 random reads per group that cover two or more of the letters.
  spliced: introns whose use differs between the groups (call = 1), 20 or more reads across the place in each group; an intron has a broken splice site when exactly one parent has GT/GC..AG at its ends and the other has other letters there.
  Changed after the first look: ends that one parent lacks (a deletion) are counted apart; there the aligner writes the missing DNA as an intron, which is no splicing.
- Test over all called introns: the group that uses the intron more belongs to the parent with the intact site. Drawn: the three genes with the largest difference among the introns with a broken site."""
+ Test over all called introns: the group that uses the intron more belongs to the parent with the intact site. Drawn: the three genes with the largest difference among the introns with a broken site.
+ Changed 2027-01-02: a gene whose other splice site is more than 60 bases away is passed over, as its letters do not fit one drawing (CFLAR, 4 kb)."""
 import collections, gzip, json, os, random, sys
 def intact(d): return d[:2] in ('GT', 'GC') and d[2:] == 'AG'
 def ends(get, s, e, strand):      # get(position) -> base; the intron's two first and two last bases on its strand
@@ -120,7 +121,9 @@ def main(base, truth, ref, bam, gff, out):
         g = x['gene']; own = owner(g)
         js = [dict(intron=(int(j['intron_start']) + off[1], int(j['intron_end']) + off[2]), n=[(int(j[f'used{i}']), int(j[f'spanning{i}'])) for i in ((0, 1) if own == 0 else (1, 0))]) for j in J if j['gene'] == g]
         s, e = x['intron']; lost = x['use'].index(min(x['use'])); alt = max((j for j in js if (j['intron'][0] == s) != (j['intron'][1] == e)), key=lambda j: j['n'][lost][0] / max(1, j['n'][lost][1]))      # what the copy with the broken site does instead
-        k = int(alt['intron'][0] == s); a, b = sorted((x['intron'][k], alt['intron'][k])); assert b - a <= 60, (m, a, b); at = list(range(a - 8, b + 8)); let = [[parent(g, p)[i] for p in at] for i in (0, 1)]; assert not {None, '-'} & set(let[0] + let[1])
+        k = int(alt['intron'][0] == s); a, b = sorted((x['intron'][k], alt['intron'][k]))
+        if b - a > 60: n['other site too far to draw'] += 1; continue
+        at = list(range(a - 8, b + 8)); let = [[parent(g, p)[i] for p in at] for i in (0, 1)]; assert not {None, '-'} & set(let[0] + let[1])
         cut = [x['intron'][k] - a + 8, alt['intron'][k] - a + 8]; right = k == 1       # letters before the cut are exon (left end of the intron) or intron (right end)
         if strand[g] == '-': let = [[c.translate(H.COMP) for c in reversed(v)] for v in let]; cut = [len(at) - c for c in cut]; right = not right
         spliced.append(dict(x, gene=m, id=g, chrom=G[g]['chrom'], strand=strand[g], groups=[int(G[g][f'haplotype{i}_reads']) for i in ((0, 1) if own == 0 else (1, 0))],

@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH -p singlenode -N1 -n1 -c 72 -t 03:00:00 -J se_steps -o /anvme/workspace/v138da13-rustle/step_effect_2027-01-02/log/%x.%j.out
 # steps.sbatch : family genes with a spliced transcript after every step (ledger.py of row 2605, as 5_spliced.sbatch of the Family tab, plus the arm primaries only)
-W=/anvme/workspace/v138da13-rustle; O=$W/step_effect_2027-01-02; R=$W/pages_runs_2026-12-29c; J=$O/code/pages/family/jobs
+W=/anvme/workspace/v138da13-rustle; O=$W/step_effect_2027-01-02; R=$W/pages_runs; J=$O/code/pages/family/jobs
 . $W/r1662_edgemiss/env.sh; . $W/r2642_dna_family_wise/truth.sh; export PATH=$HOME/.pixi/bin:$PATH DENOVO_GGO_GFF PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$W/r2609_mono_primed_contig_end/code/bench/denovo_eval NP=60
 mkdir -p $O/ledger; cd $J
 for n in A119b HG002_kinnex.t2t OR6737 GGO_KB3781_fib_mm; do g=$R/rest/famscore/gtf/$n

@@ -1,0 +1,7 @@
+# name	group	BAM (+ .bai)	genome FASTA	truth GTF	keep only chromosomes starting with (- = all)
+dme	N	/anvme/workspace/v138da13-rustle/r2628_realistic_sim/run/dme/x.bam	/anvme/workspace/v138da13-rustle/genomes/DME/DME.fa	/anvme/workspace/v138da13-rustle/r2628_realistic_sim/run/dme/truth.gtf	-
+mmu	N	/anvme/workspace/v138da13-rustle/r2628_realistic_sim/run/es/x.bam	/anvme/workspace/v138da13-rustle/genomes/MMU/MMU.fa	/anvme/workspace/v138da13-rustle/r2628_realistic_sim/run/es/truth.gtf	-
+dre	N	/anvme/workspace/v138da13-rustle/r2628_realistic_sim/run/dre/x.bam	/anvme/workspace/v138da13-rustle/genomes/DRE/DRE.fa	/anvme/workspace/v138da13-rustle/r2628_realistic_sim/run/dre/truth.gtf	-
+es	N	$DATA/reads/MMU/MMU_ES_slim.bam	$DATA/genomes/MMU/MMU.fa	$DATA/genomes/MMU/MMU.ref.gtf	chr
+heart	N	$DATA/reads/MMU/MMU_heart_slim.bam	$DATA/genomes/MMU/MMU.fa	$DATA/genomes/MMU/MMU.ref.gtf	chr
+OR6737	P	$DATA/reads/GGO/GGO_slim.bam	$DATA/genomes/GGO/GGO.fa	$REFSEQ/GGO.GCF_029281585.2_RefSeq.gtf.gz	-

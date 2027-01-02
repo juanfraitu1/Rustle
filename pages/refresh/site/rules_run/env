@@ -1,0 +1,3 @@
+. /anvme/workspace/v138da13-rustle/pages_runs/env
+export PAGE_RUN=/anvme/workspace/v138da13-rustle/pages_runs/rules_run PAGE_CODE=/anvme/workspace/v138da13-rustle/pages_runs/code PAGE_BIN=/anvme/workspace/v138da13-rustle/pages_runs/bin DATA=/anvme/workspace/v138da13-rustle REFSEQ=/home/hpc/v138da/v138da13/work/jfim/rustle_data/analysis/benchmark_collapse PAGE_SETS=/anvme/workspace/v138da13-rustle/pages_runs/rules_run/sets.tsv
+export PATH=$PAGES_PATH:$PATH

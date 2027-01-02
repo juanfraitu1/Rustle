@@ -1,0 +1,7 @@
+export PAGES_RUNS=/anvme/workspace/v138da13-rustle/pages_runs/comparison PAGES_DATA=/anvme/workspace/v138da13-rustle
+export RUSTLE_REPO=/anvme/workspace/v138da13-rustle/pages_runs/code RUSTLE_BIN=/anvme/workspace/v138da13-rustle/pages_runs/bin RUSTLE_ENV=/anvme/workspace/v138da13-rustle/r1662_edgemiss/env.sh
+export PAGES_PATH=$HOME/.pixi/detached-envs/rustle-7434162673922408322/envs/default/bin:$HOME/.pixi/bin
+export SQANTI_BIN=$HOME/.pixi/detached-envs/sqanti3-9347351295317104877/envs/default/bin
+export PAGES_LRGASP=/anvme/workspace/v138da13-rustle/r2499_lrgasp_quant
+export FLAIR_PATH=/anvme/workspace/v138da13-rustle/flairbin:/home/hpc/v138da/v138da13/.pixi/envs/flair/bin ISOQUANT_TOML=/anvme/workspace/v138da13-rustle/isoquant_env/pixi.toml
+export FLAIR_BIN=$FLAIR_PATH ISOQUANT="pixi run --manifest-path $ISOQUANT_TOML isoquant"

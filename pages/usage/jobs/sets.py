@@ -6,7 +6,7 @@ psi:     the splicing events that change in the short reads and have >= 10 long 
 import collections, json, math, multiprocessing as mp, os, re, sys
 import st; from score import called, introns, num, rows
 from splice import KIND, counts, diff, offset, rmats, share
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); W = '/anvme/workspace/v138da13-rustle'; GTF = f'{W}/pages_runs_2026-12-29c/lrgasp/data/ref/v38.gtf'; U = f'{W}/usage_page_2026-12-29/sr/rmats'; TOOLS = ['flair', 'isoquant', 'rustle', 'stringtie']
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); W = '/anvme/workspace/v138da13-rustle'; GTF = f'{W}/pages_runs/lrgasp/data/ref/v38.gtf'; U = f'{W}/usage_page_2026-12-29/sr/rmats'; TOOLS = ['flair', 'isoquant', 'rustle', 'stringtie']
 def A(s, k): m = re.search(k + r' "([^"]+)"', s) or re.search(r'gene_id "([^"]+)"', s); return m[1]     # spike-ins have no gene_name
 def owner(I, by):      # gene with most of the introns
     c = collections.Counter(g for x in I for g in by.get(x, ())); return min(c, key=lambda g: (-c[g], g)) if c else None

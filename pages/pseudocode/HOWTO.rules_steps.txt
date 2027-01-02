@@ -1,3 +1,5 @@
+Recalculate (since 2 Jan 2027): python3 pages/refresh.py start rules steps   then  collect. It runs the job scripts below in order and skips what a change does not reach; its define() is the list of commands. Notes on older reruns below are a record.
+
 Pseudocode artifact: tabs "Pipeline steps" and "Rules"
 =========================================================================
 Artifact: "Pseudocode", public, slug 088b74f1-27b3-4420-b5fb-33fd94a65ef9

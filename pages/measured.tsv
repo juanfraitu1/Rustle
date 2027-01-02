@@ -1,20 +1,20 @@
 # tab	served as	measured on	Rustle commit of the runs behind it (- = does not depend on Rustle's defaults)	note
-overview	overview.html	2027-01-02	5f111084	ties v primaries on the runs of row 2699; numbers of the other tabs are read from their tables
-steps	index.html	2026-12-29	5f111084	A119b counts; rule texts by hand
-rules	rules.html	2026-12-29	5f111084	effect ranges and ladder; family step off, so no row for it; rule texts are of 22 Dec
-simulations	simulations.html	2026-12-29	5f111084	all views, SIRV, ERCC; other tools not rerun
+overview	overview.html	2027-01-02	ba61c93c	ties v primaries on the runs of row 2699; numbers of the other tabs are read from their tables
+steps	index.html	2027-01-02	ba61c93c	A119b counts; rule texts by hand
+rules	rules.html	2027-01-02	ba61c93c	effect ranges and ladder; family step off, so no row for it; rule texts are of 22 Dec
+simulations	simulations.html	2027-01-02	ba61c93c	all views, SIRV, ERCC; other tools not rerun
 lrgasp	lrgasp.html	2026-12-29	5f111084	
-comparison	comparison/	2026-12-29	5f111084	accuracy, SQANTI3, class codes, multimapper tab
-comparison-quant	comparison/quant.html	2026-12-29	5f111084	
-soto	soto/	2026-12-29	5f111084	counts, bars and family grid
+comparison	comparison/	2027-01-02	ba61c93c	accuracy, SQANTI3, class codes, multimapper tab
+comparison-quant	comparison/quant.html	2027-01-02	ba61c93c	
+soto	soto/	2027-01-02	ba61c93c	counts, bars and family grid
 psv	psv/	2026-12-22	-	simulated reads and minimap2 only
 trees	trees/	2026-12-30	5f111084	
 paralog-splicing	paralog_splicing.html	2026-12-30	5f111084	rows 1802-1804, 2209 rerun on the assemblies of the comparison tab; junction counts of WTC11 and GM12878 are those of row 2209
 psv-effect	psv_effect.html	2026-12-25	-	simulated and real reads, minimap2 only; apes and testis bars typed from rows 2613 / 2611
 family	family.html	2026-12-29	5f111084	candidate members (both steps) switched on for these runs; the relative / no relative bars and the simulated counts are from older runs
-family-proof	family_proof.html	2026-12-29	5f111084	row 2662; reads of rows 1785 / 2601, near-identical copies typed from row 2611
-usage	usage.html	2026-12-29	5f111084	H1 v endoderm on the assemblies of the LRGASP tab, counted there; simulated and sequin sets rerun; one typed sentence from row 2345
-yag	yag.html	2026-12-29	5f111084	reads counted from the BAMs; only the table of assembled transcripts depends on Rustle
+family-proof	family_proof.html	2027-01-02	ba61c93c	row 2662; reads of rows 1785 / 2601, near-identical copies typed from row 2611
+usage	usage.html	2027-01-02	ba61c93c	H1 v endoderm on the assemblies of the LRGASP tab, counted there; simulated and sequin sets rerun; one typed sentence from row 2345
+yag	yag.html	2027-01-02	ba61c93c	reads counted from the BAMs; only the table of assembled transcripts depends on Rustle
 primary	primary.html	2026-12-30	-	public reads and minimap2 2.30; sections repeat and share: row 2698, counted from alignments, no assembly
 graph	graph.html	2027-01-02	5f111084	family graphs and junction table rerun on the runs of 2026-12-29; copies, splice sites and TOR1AIP1 are rows 2695-2697 on the same runs; haplotype sites (row 2304) and folded panel (row 2586) do not depend on the assembly
 assign-reads	assign_reads.html	2027-01-02	-	record of finished tests, 17 Nov 2026 to 2 Jan 2027, each at the Rustle version of its day; no new run

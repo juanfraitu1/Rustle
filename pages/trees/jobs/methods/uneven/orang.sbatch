@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH -N1 -n1 -c 72 -t 08:00:00 -J tc_orang -p singlenode -o %x.%j.out
-set -uo pipefail; C=/anvme/workspace/v138da13-rustle/pages_runs_2026-12-29c/trees; . $C/config.sh; P0=$PATH; . ~/trees_check/jobs/env.sh; TP=$PATH; PATH=$P0
+set -uo pipefail; C=/anvme/workspace/v138da13-rustle/pages_runs/trees; . $C/config.sh; P0=$PATH; . ~/trees_check/jobs/env.sh; TP=$PATH; PATH=$P0
 cd ~/trees_check/uneven; T="python3 $C/../code/pages/trees/jobs/tree.py"; O=orang; mkdir -p $O fa; D=/dev/shm/tcO.$$; mkdir -p $D; trap 'rm -rf $D' EXIT
 g() { case $1 in SSY) echo $SSY_FA;; MFA) echo $MFA_FA;; *) fa $1;; esac; }
 S="PPY HSA PTR PPA GGO PAB SSY MFA"

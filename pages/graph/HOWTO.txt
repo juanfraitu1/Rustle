@@ -1,3 +1,5 @@
+Recalculate (since 2 Jan 2027): python3 pages/refresh.py start graph   then  collect. It runs the job scripts below in order and skips what a change does not reach; its define() is the list of commands. Notes on older reruns below are a record.
+
 Tab "People and species" (#graph, served as graph.html): what gene graphs add to the assembly. Built by pages/site.py; the map on top of the Overview tab also reads tables/graph.json.
   jobs/1_family_graphs.sbatch   stage `graph` on the A119b run of the Steps tab (68 s on 72 cores)
   jobs/2_junctions.sbatch       `rustle xlift compare` + `pan-table` on the lifts of the Trees tab: the six-ape junction table of register row 2538, redone at 5f111084

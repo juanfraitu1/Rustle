@@ -3,7 +3,7 @@
 found = an exon of a reported transcript overlaps an exon of it on the same strand. Simulated libraries: the loci the reads were made from (>= 2 reads), by how many of
 the reads are tied, where the primaries of tied reads went, and whether reads of a locus found only with ties were really made there. `loci.py --selftest`"""
 import bisect, collections, gzip, json, os, re, subprocess, sys
-N = os.path.dirname(os.path.abspath(__file__)); TID = re.compile(r'transcript_id "([^"]+)"')
+N = os.environ.get('TIES_RUN') or os.path.dirname(os.path.abspath(__file__)); TID = re.compile(r'transcript_id "([^"]+)"')
 def load(p, keep):
     D = collections.defaultdict(list)
     with (gzip.open if p.endswith('.gz') else open)(p, 'rt') as h:

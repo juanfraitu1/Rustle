@@ -1,3 +1,5 @@
+Recalculate (since 2 Jan 2027): python3 pages/refresh.py start ov   then  collect. It runs the job scripts below in order and skips what a change does not reach; its define() is the list of commands. Notes on older reruns below are a record.
+
 Tab "Overview": why tied reads are used, and the assembler beside three others. Built by pages/site.py (after performance.html and lrgasp.html, whose numbers build.py reads back).
 Runs: none of its own. RUN = ties_and_rules_2026-12-31 (row 2699: every library from primaries only and with ties, exact ties of minimap2 ms).
   jobs/tied.sbatch OUT        tied.py per library: isoforms on several copies (two reported transcripts linked by one tied read), loci only ties find, simulated transcripts whose reads are all tied -> OUT/out/SET.json

@@ -1,7 +1,7 @@
 #!/bin/bash
-#SBATCH -p singlenode -N1 -n1 -c 72 -t 03:00:00 -J rest_phasetools -o /anvme/workspace/v138da13-rustle/pages_runs_2026-12-29c/rest/log/%x.%j.out
+#SBATCH -p singlenode -N1 -n1 -c 72 -t 03:00:00 -J rest_phasetools -o /anvme/workspace/v138da13-rustle/pages_runs/rest/log/%x.%j.out
 # HG03050, after phase.sbatch dev: FLAIR2, IsoPhase and HapIso (stored runs of rows 2501 / 2568) judged inside the callable spans of today's Rustle run; whole sample and gene panel
-set -uo pipefail; W=/anvme/workspace/v138da13-rustle; R=$W/pages_runs_2026-12-29c; D=$R/rest; P=$W/r2568_phased_tools_isophase_hapiso; F=$W/r2501_phased_fresh_hg03050; Z=$F/frozen; HT=$Z/repo/bench/copies_families/hap_truth.py
+set -uo pipefail; W=/anvme/workspace/v138da13-rustle; R=$W/pages_runs; D=$R/rest; P=$W/r2568_phased_tools_isophase_hapiso; F=$W/r2501_phased_fresh_hg03050; Z=$F/frozen; HT=$Z/repo/bench/copies_families/hap_truth.py
 export PATH=$HOME/.pixi/detached-envs/rustle-7434162673922408322/envs/default/bin:$PATH PYTHONDONTWRITEBYTECODE=1; cd $D/phase/dev; B=base/x.hap.callable.bed; mkdir -p tools judge judge20 pj; T=$(mktemp -d)
 python3 $Z/flair2_to_hap.py vcf $F/F/ls.vcf $B > tools/F.vcf 2> tools/F.conv.txt || echo "F conv FAILED"
 C20=$(seq -f 'chr%.0f' 1 22 | grep -vx -e chr11 -e chr14); for c in $C20; do ( mkdir -p $T/$c; tar -xf $P/I/$c/by_loci.tar -C $T/$c || echo "tar $c FAILED" ) & done; wait

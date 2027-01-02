@@ -1,7 +1,7 @@
 #!/bin/bash
-#SBATCH -p singlenode -N1 -n1 -c 72 -t 04:00:00 -o /anvme/workspace/v138da13-rustle/r2679_usage_evidence/log/%x.%j.out
+#SBATCH -p singlenode -N1 -n1 -c 72 -t 04:00:00 -o /anvme/workspace/v138da13-rustle/pages_runs/usage2/log/%x.%j.out
 # stem cells v endoderm and the nine replicate splits: usage with the junction level and rMATS's model, on the pooled assembly of the LRGASP tab
-set -uo pipefail; W=/anvme/workspace/v138da13-rustle; . $W/usage_page_2026-12-29/jobs/env.sh; N=$W/r2679_usage_evidence; O=$N/real; cd $O; Q=$W/usage_rerun_2026-12-28/lrgasp; B=$LRGASP_RUN/run; export RUSTLE_BIN=$N/bin/old; P=$N/code/tools/rustle_pipeline.sh
+set -uo pipefail; W=/anvme/workspace/v138da13-rustle; . /anvme/workspace/v138da13-rustle/pages_runs/usage/jobs/env.sh; N=$W/pages_runs/usage2; O=$N/real; cd $O; Q=/anvme/workspace/v138da13-rustle/pages_runs/usage/real; B=/anvme/workspace/v138da13-rustle/pages_runs/lrgasp/run; export RUSTLE_BIN=$N/bin/old; P=$N/code/tools/rustle_pipeline.sh
 ln -sfn $Q/x.counts.tsv x.counts.tsv; ln -sfn $Q/x.counts.shared.tsv x.counts.shared.tsv; ln -sfn $(readlink -f $Q/x.final.gtf) x.final.gtf; ln -sfn $B/pooled/x.pooled.bam.as_table.tsv x.molecules.tsv; ln -sfn $B/pooled/x.pooled.bam.as_table.tsv.asbin x.molecules.tsv.asbin
 X=$HOME/.pixi/envs/rmats/rMATS/rMATS_C/rMATSexe; mkdir -p shared
 de() { echo "sample condition bam"; for x in $1; do echo "$x A $B/$x/x.bam"; done; for x in $2; do echo "$x B $B/$x/x.bam"; done; }

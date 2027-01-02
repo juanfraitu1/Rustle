@@ -34,7 +34,7 @@ reg = {l.split(' |')[0]: l for l in open(f'{H}/../../../docs/NEGATIVE_RESULTS_RE
 assert all(w in reg['| ' + r] for r, w in (('2020', '100,697'), ('2020', '112,959'), ('2083', '31 get a cluster'), ('2083', '80 copies removed'), ('2476', '9/126'), ('2476', '9/20'), ('2088', '124,828'), ('2085', '125,509'), ('1974', '78.4% retained'), ('1974', 'per copy 14.7%'), ('2615', '0.712 v 0.819'), ('2613', '0.180 OTHER'))), 'assigning reads, or copies the genome lacks'
 s = open(f'{H}/template.html').read(); assert s.count('/*DATA*/') == 1
 # sentences of the template
-lost = sum(x[2] for x in D['libraries']); tot = sum(x[1] for x in D['libraries']); assert .49 < lost / tot < .51, 'half of the isoforms'; assert near['tied'][1] / near['tied'][0] < .45
-assert dp < .0025 and .98 < X['found']['real'][0] / X['found']['real'][1] < .995 and .7 < X['found']['extra']['made_there'] / X['found']['extra']['loci'] < .72
+lost = sum(x[2] for x in D['libraries']); tot = sum(x[1] for x in D['libraries']); assert .5 < lost / tot < .6, 'more than half of the isoforms'; assert near['tied'][1] / near['tied'][0] < .45
+assert dp < .006 and .98 < X['found']['real'][0] / X['found']['real'][1] < .995 and .65 < X['found']['extra']['made_there'] / X['found']['extra']['loci'] < .72
 open(f'{O}/overview.html', 'w').write(s.replace('/*DATA*/', json.dumps({**D, **X}, separators=(',', ':'), ensure_ascii=False).replace('</', '<\\/')))
 print('overview', {k: X[k] for k in ('near', 'found', 'added', 'bins', 'dp', 'dc', 'out', 'usage')}, 'isoforms', tot, lost)

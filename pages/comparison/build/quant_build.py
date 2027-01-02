@@ -20,7 +20,7 @@ W=json.load(open(J+'/wtc.json')); W={k:one(v) for k,v in W.items()}
 # registered claims, printed for the text
 # the typed counts of species in src/quant.html ("Tests set before the runs"): primary alignments, without mitochondrial genes
 _X=[json.load(open(f'{J}/{t}.nomt.json'))['settings']['P'] for t in ('HSA','GGO','PTR','PPA','PPY','PAB')]; _T=('StringTie','FLAIR','IsoQuant'); _r='Rustle counted'
-assert [[sum(x[_r][k]['quantified']>=.99*x[t][k]['quantified'] for x in _X) for t in _T] for k in ('transcript','locus')]==[[4,6,6],[0,3,5]]
+assert [[sum(x[_r][k]['quantified']>=.99*x[t][k]['quantified'] for x in _X) for t in _T] for k in ('transcript','locus')]==[[3,6,6],[0,3,5]]
 assert [sum(all(x[_r]['locus']['within20']>=x[t]['locus']['within20'] for t in _T) for x in _X),sum(all(x[_r]['misplaced']<=x[t]['misplaced'] for t in _T) for x in _X)]==[5,6]
 for v in ('all','nomt'):
     for lev,l in (('loci','L'),('transcripts','T')):

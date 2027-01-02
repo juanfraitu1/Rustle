@@ -1,3 +1,5 @@
+Recalculate (since 2 Jan 2027): python3 pages/refresh.py start par   then  collect. It runs the job scripts below in order and skips what a change does not reach; its define() is the list of commands. Notes on older reruns below are a record.
+
 Tab "Splicing of paralogs" (served file paralog_splicing.html, #paralog-splicing; user, 30 Dec 2026). It took the place of "Gene projection", which showed
 Liftoff's method rewritten (row 2620; page and jobs: git show 19d27da3:pages/projection/...). `rustle minilift` / `xlift` stay as helpers (trees use them).
 

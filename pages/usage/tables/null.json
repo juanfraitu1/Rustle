@@ -185,18 +185,18 @@
  },
  "rustle": {
   "de.1": {
-   "tested_genes": 4136,
+   "tested_genes": 4083,
    "DEXSeq": 3,
    "DRIMSeq": 0,
    "edgeR": 0,
-   "satuRn": 9,
-   "satuRn, plain FDR": 3,
-   "rustle usage": 9,
-   "rustle usage, plain FDR": 3
+   "satuRn": 2,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 2,
+   "rustle usage, plain FDR": 0
   },
   "de.2": {
-   "tested_genes": 4136,
-   "DEXSeq": 4,
+   "tested_genes": 4083,
+   "DEXSeq": 5,
    "DRIMSeq": 1,
    "edgeR": 0,
    "satuRn": 0,
@@ -205,17 +205,17 @@
    "rustle usage, plain FDR": 0
   },
   "de.3": {
-   "tested_genes": 4136,
+   "tested_genes": 4083,
    "DEXSeq": 2,
    "DRIMSeq": 0,
    "edgeR": 0,
    "satuRn": 9,
-   "satuRn, plain FDR": 5,
+   "satuRn, plain FDR": 7,
    "rustle usage": 9,
-   "rustle usage, plain FDR": 5
+   "rustle usage, plain FDR": 7
   },
   "h1.1": {
-   "tested_genes": 1495,
+   "tested_genes": 1474,
    "DEXSeq": 0,
    "DRIMSeq": 0,
    "edgeR": 0,
@@ -225,17 +225,17 @@
    "rustle usage, plain FDR": 0
   },
   "h1.2": {
-   "tested_genes": 1495,
-   "DEXSeq": 14,
+   "tested_genes": 1474,
+   "DEXSeq": 16,
    "DRIMSeq": 5,
    "edgeR": 0,
-   "satuRn": 4,
+   "satuRn": 6,
    "satuRn, plain FDR": 3,
-   "rustle usage": 4,
+   "rustle usage": 6,
    "rustle usage, plain FDR": 3
   },
   "h1.3": {
-   "tested_genes": 1495,
+   "tested_genes": 1474,
    "DEXSeq": 0,
    "DRIMSeq": 0,
    "edgeR": 0,
@@ -245,34 +245,34 @@
    "rustle usage, plain FDR": 0
   },
   "wtc.1": {
-   "tested_genes": 5531,
+   "tested_genes": 5432,
    "DEXSeq": 0,
-   "DRIMSeq": 1,
+   "DRIMSeq": 0,
    "edgeR": 0,
-   "satuRn": 7,
+   "satuRn": 6,
    "satuRn, plain FDR": 0,
-   "rustle usage": 7,
+   "rustle usage": 6,
    "rustle usage, plain FDR": 0
   },
   "wtc.2": {
-   "tested_genes": 5531,
-   "DEXSeq": 392,
-   "DRIMSeq": 159,
-   "edgeR": 16,
+   "tested_genes": 5432,
+   "DEXSeq": 382,
+   "DRIMSeq": 149,
+   "edgeR": 6,
    "satuRn": 0,
-   "satuRn, plain FDR": 10,
+   "satuRn, plain FDR": 7,
    "rustle usage": 0,
-   "rustle usage, plain FDR": 10
+   "rustle usage, plain FDR": 7
   },
   "wtc.3": {
-   "tested_genes": 5531,
-   "DEXSeq": 8,
+   "tested_genes": 5432,
+   "DEXSeq": 9,
    "DRIMSeq": 3,
    "edgeR": 0,
-   "satuRn": 36,
-   "satuRn, plain FDR": 2,
-   "rustle usage": 36,
-   "rustle usage, plain FDR": 2
+   "satuRn": 58,
+   "satuRn, plain FDR": 7,
+   "rustle usage": 58,
+   "rustle usage, plain FDR": 7
   }
  },
  "stringtie": {

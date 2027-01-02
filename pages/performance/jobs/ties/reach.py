@@ -4,7 +4,7 @@
 transcript = reads (whole) whose introns are exactly its introns; gene = reads with at least one of its introns. Counted at >= 1 and >= 2 reads; Rustle's output beside it.
 Simulated libraries with origin.tsv: an alignment is right when the read was made there; a gene / transcript is real when one of its reads was. `reach.py --selftest`"""
 import collections, gzip, json, multiprocessing as mp, os, re, subprocess, sys
-N = os.path.dirname(os.path.abspath(__file__)); TID, GID = re.compile(r'transcript_id "([^"]+)"'), re.compile(r'gene_id "([^"]+)"'); CIG = re.compile(r'(\d+)([MDN=X])'); MS = re.compile(r'\tms:i:(-?\d+)')
+N = os.environ.get('TIES_RUN') or os.path.dirname(os.path.abspath(__file__)); TID, GID = re.compile(r'transcript_id "([^"]+)"'), re.compile(r'gene_id "([^"]+)"'); CIG = re.compile(r'(\d+)([MDN=X])'); MS = re.compile(r'\tms:i:(-?\d+)')
 def introns(pos, cig):
     o = []; q = pos
     for n, k in CIG.findall(cig):

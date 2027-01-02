@@ -5,7 +5,7 @@ Examples (fixed before looking, 30 Dec 2026): mouse ES and heart; named protein-
 Rustle reports there is in the annotation. 'clean': without the rule the same transcripts plus others; 'gain': one of them is reported only with the rule. Order: most transcripts (up to 3), then most reads."""
 import collections, glob, json, os, random, sys
 from multiprocessing import Pool
-PICK = [('floor1', 'clean'), ('frac0', 'clean'), ('end_resc0', 'gain'), ('oneread0', 'gain')]
+PICK = [('floor1', 'clean'), ('frac0', 'clean'), ('end_resc0', 'gain')]
 chain = lambda t: (t['c'], t['s'], tuple((a[1], b[0]) for a, b in zip(t['e'], t['e'][1:])))
 att = lambda s, k: s.split(k + ' "')[1].split('"')[0] if k + ' "' in s else ''
 def gtf(p, pre):

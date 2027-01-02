@@ -1,33 +1,33 @@
 {
  "sample": "A119b",
  "copies": {
-  "rustle": 41,
-  "primary": 25,
-  "gained": 16,
+  "rustle": 49,
+  "primary": 26,
+  "gained": 23,
   "lost": 0,
   "gained_fam": {
    "BPY2": 2,
-   "TSPY": 14
+   "TSPY": 21
   },
   "gained_also": {
    "StringTie": 10,
    "FLAIR_paralogs": 10,
    "IsoQuant_secondary": 0
   },
-  "gained_no_other": 4,
-  "only_rustle": 4,
+  "gained_no_other": 11,
+  "only_rustle": 11,
   "only_rustle_fam": {
-   "TSPY": 4
+   "TSPY": 11
   },
-  "missed": 5,
+  "missed": 4,
   "missed_fam": {
    "CDY": 1,
    "PRY": 2,
-   "TSPY": 2
+   "TSPY": 1
   },
   "missed_by": {
-   "StringTie": 3,
-   "FLAIR_paralogs": 5,
+   "StringTie": 2,
+   "FLAIR_paralogs": 4,
    "IsoQuant_secondary": 0
   },
   "tools": {
@@ -36,9 +36,9 @@
    "IsoQuant_secondary": 11
   },
   "rustle_not_tool": {
-   "StringTie": 6,
-   "FLAIR_paralogs": 6,
-   "IsoQuant_secondary": 30
+   "StringTie": 13,
+   "FLAIR_paralogs": 13,
+   "IsoQuant_secondary": 38
   }
  },
  "chains": {

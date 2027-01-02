@@ -10,9 +10,7 @@ Transcript that no single read shows	built from graph paths <span class="mu">(12
 Low share inside a spliced gene	single-exon: coverage 4.75 <span class="mu">(-s; the help text says 1.5 with -L, the code leaves 4.75)</span>	no rule	unspliced: 0.5% of its group; single-exon and one-intron models need mapping quality 30
 Intron over 200 kb	an intron over 100 kb is not trusted unless its reads are well anchored <span class="mu">(25 bp on both sides)</span>	no rule	no rule
 Minimum length	200 bp, every transcript <span class="mu">(-m 200)</span>	no rule	no rule
-Final score on read features	none	none	none
 One-read transcript	reported, no test <span class="mu">(42-58% of its transcripts that Rustle lacks)</span>	no <span class="mu">(3 reads)</span>	no <span class="mu">(2 reads)</span>
-Rare isoform, second look	dropped for good	no rule	dropped for good
 Contained transcript whose reads end together	its reads feed the longer one	read count only <span class="mu">(1.2 x)</span>	kept when its end is a peak <span class="mu">(5% of the main end)</span>
 Read tied between gene copies	secondary and supplementary alignments skipped	no secondary alignments on the genome; then every read is realigned to the candidate isoforms and counted at its one best <span class="mu">(a tie goes to one; --allow_paralogs, off, counts it at each)</span>	secondary alignments not used <span class="mu">(--use_secondary off)</span>
 Single-exon transcript	built from coverage: 4.75 per base <span class="mu">(-s)</span>	overlapping unspliced reads grouped; one model per group at its best-supported start and end <span class="mu">(3 reads)</span>	reported only from reads with a polyA tail; 0.5% of its group
