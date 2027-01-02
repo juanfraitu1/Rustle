@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--soft:light-dark(#555c68,#a5adba);--line:light-dark(#dfe2e7,#2b313b);--band:light-dark(#f3f5f8,#161b22);--own:light-dark(#257de0,#338ced);--oth:light-dark(#d9571a,#e76624);--bad:light-dark(#c1121f,#e5484d)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--soft:light-dark(#555c68,#a5adba);--line:light-dark(#dfe2e7,#2b313b);--band:light-dark(#f3f5f8,#161b22);--own:light-dark(#257de0,#338ced);--oth:light-dark(#d9571a,#e76624);--bad:light-dark(#c1121f,#e5484d);--ca:light-dark(#6a3fc0,#8a63e0);--cb:light-dark(#9a6200,#b07210);--rd:light-dark(#b9c0c9,#56606d)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Literata,Georgia,serif;overflow-x:clip}
 section,header{padding:clamp(28px,4vw,56px) max(5vw,16px)}section:nth-of-type(odd){background:var(--band)}
@@ -16,16 +16,38 @@ svg{display:block;width:100%;overflow:visible}svg text{font:14px Literata,Georgi
 .big{font-size:clamp(32px,4vw,46px);font-weight:600;line-height:1.05}
 .row{display:grid;grid-template-columns:minmax(0,19em) minmax(0,1fr);gap:4px 16px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}}
 .tk{display:block;flex:none;background:var(--line);border-radius:0 4px 4px 0}.bar .tk b{border-radius:0 4px 4px 0}.bar{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:15px;margin:2px 0}.bar b{display:block;height:18px;min-width:2px;border-radius:0 4px 4px 0;flex:none}
-table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}th{color:var(--soft)}#full td:not(:first-child),#full th:not(:first-child),#outside td:not(:first-child),#outside th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}th{color:var(--soft)}#rtab{width:auto}#rtab td,#rtab th{padding:3px 10px;white-space:nowrap}#rtab td.q{text-align:center;font:600 15px "IBM Plex Mono",monospace;letter-spacing:1px}#rtab td.q i{font-style:normal;font-weight:400;color:var(--soft)}#rtab td.q b{display:inline-block;min-width:20px;border-radius:3px;color:#fff;letter-spacing:0;text-align:center}#rtab .r td:first-child{font-weight:600}#rtab .r:last-child td,#rtab .hr td{border-bottom:2px solid var(--soft)}[data-r].on rect.bg{fill:var(--line)}tr[data-r].on td{background:var(--line)}#full td:not(:first-child),#full th:not(:first-child),#outside td:not(:first-child),#outside th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}
 summary{cursor:pointer;min-height:44px;padding:10px 0}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:600}}
 </style></head><body>
-<header><div class="in"><h1>How often is a read placed on its true copy, by the number of PSVs it crosses?</h1>
+<section id="reads" style="background:var(--bg)"><div class="in"><h1>PSVs in real reads</h1>
+<p>Two copies of a gene, and the same HG002 reads aligned to both. Row 1 is the same read on the left, on the right and in the table below. Each coloured mark is the read’s base at a paralog-specific variant (PSV), in the colour of the copy that has this base.</p>
+<div class="ctl" id="rq" role="group" aria-label="Gene pair"></div>
+<label class="s">All pairs <select id="rs" style="font:inherit;min-height:44px;max-width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px"></select></label>
+<p id="rcap" style="margin-top:16px;max-width:80ch" aria-live="polite"></p>
+<div class="key" id="rkey"></div><div class="two" id="rpane"></div>
+<h3 style="margin-top:28px" id="rh"></h3><div class="scroll"><table id="rtab"></table></div>
+<h3 style="margin-top:36px" id="rsumh"></h3><div id="rsum"></div><p class="s" id="rsumc"></p>
+<p class="s" style="margin-top:28px">Exons: annotated, and every base aligned in at least a fifth of the reads; 5′ to 3′, introns removed; vertical lines are exon borders. The score (minimap2 ms) also counts insertions, deletions and parts of a read outside these exons, which are not drawn. True copy: where the read lies in HG002’s own genome. Haplotypes: other people and CHM13, annotated exons only. Up to 16 reads per pair, drawn at random. Listed: every gene pair at least 99 % identical with 20 or more reads of known origin, or with no PSV and 20 or more tied reads; one pair (NPIPB4 and NPIPB5) is left out because its two alignments disagree about the bases of the read.</p></div></section>
+
+<header><div class="in"><h2>How often is a read placed on its true copy, by the number of PSVs it crosses?</h2>
 <p>A paralog-specific variant (PSV) is a base that differs between two copies of a gene. The chart sorts reads of known origin by how many PSVs they cross between the copy where the primary alignment lies and the next best copy.</p>
 <div class="ctl" id="cls" role="group" aria-label="Which genes"><button id="c-all" data-v="all" aria-pressed="true">All similar genes</button><button id="c-copies" data-v="copies" aria-pressed="false">Only copies at least 99.5 % identical</button></div>
 <div class="key"><span><i style="background:var(--own)"></i>reads from the genome itself</span><span><i style="background:var(--oth)"></i>reads from other people</span></div>
 <svg id="main" role="img" aria-label="Share of reads whose primary is the true copy, by number of PSVs; the values are in the table at the end"></svg>
 <p class="s" id="cap"></p></div></header>
+
+<section id="need"><div class="in"><h2>How many PSVs there are, and what they add after the alignment</h2>
+<div class="three" id="many"></div>
+<h3 style="margin-top:36px">Reads that are not tied: the primary is the true copy</h3><p>Simulated reads of known origin.</p><div id="untied"></div>
+<h3 style="margin-top:36px">Tied reads: PSVs under the read</h3>
+<p>A tied read has the same best score at two or more copies. A PSV that fits only one of two copies changes the score, so a tie remains when the read crosses none, or when its PSVs cancel out. In a few reads the PSVs favour one copy and the scores are still equal: other differences also count in the score.</p>
+<div class="key"><span><i style="background:var(--line)"></i>crosses no PSV</span><span><i style="background:var(--soft)"></i>PSVs fit both copies equally often</span><span><i style="background:var(--ink)"></i>PSVs fit one copy more often</span></div>
+<div id="ties"></div>
+<h3 style="margin-top:36px">Tied reads moved by two PSV rules</h3>
+<p>Reads of eight other people. The first rule compares the two best copies at the reference’s PSVs. The second compares every candidate copy, by the alleles it has in 96 human haplotypes, and moves a read only when another copy fits at least 99 times better.</p>
+<div class="key"><span><i style="background:var(--own)"></i>moved to the true copy</span><span><i style="background:var(--bad)"></i>moved away from the true copy</span></div>
+<div id="tmove"></div><p class="s" id="tcap"></p></div></section>
 
 <section><div class="in"><h2>One PSV and the alignment score</h2><p>A base that fits one copy and not the other changes the alignment score by 5 points. The primary goes to the copy with the higher score.</p>
 <div class="three" id="mech"></div></div></section>
@@ -57,7 +79,7 @@ summary{cursor:pointer;min-height:44px;padding:10px 0}
 <section><div class="in"><h2>Reads moved by two PSV rules</h2>
 <p>The primary already reflects the PSVs through the alignment score; these rules are applied after it. Both were applied to the same reads that are not tied. The first moves the primary when the bases at CHM13’s PSVs favour the next best copy. The second compares the read with the alleles of every candidate copy in 96 haplotypes and moves it only when another copy fits at least 99 times better. Bars: number of reads moved; the two sides have different scales.</p>
 <div class="key"><span><i style="background:var(--own)"></i>moved to the true copy</span><span><i style="background:var(--bad)"></i>moved away from the true copy</span></div>
-<div class="two" id="move"></div><p class="s">Of the real reads moved to the true copy, 136 are at one gene, CCZ1B. The panel exists for human only and covers 1,458 genes.</p></div></section>
+<div class="two" id="move"></div><p class="s">Of the real reads moved to the true copy, 121 of the 123 by the first rule are at SMN2 and 136 by the second at CCZ1B. For the real reads, the first rule counts the PSVs over the whole read, because annotated exons can be incomplete (SMN1 and SMN2: exon 7). The panel exists for human only and covers 1,458 genes.</p></div></section>
 
 <section><div class="in"><h2>Read counts per copy, counted in three ways</h2>
 <p>Share of units whose read count is within 10 % of the true amount, for similar copies.</p>
@@ -121,13 +143,55 @@ $('#oleft').textContent=`${U.genes-U.all.n} of ${U.genes} genes are left out: le
 $('#hold').textContent=`${D.hold[0]} of ${nf(D.hold[1])}`;
 const R=D.rule['other|copies'];
 $('#rule').innerHTML=[['All reads',R.all],['Primary leads by at least 10 points',R.lead],['… and at least one fixed PSV supports it',R.fixed],['… and no fixed PSV supports it',R.rest]].map(([n,q])=>row(n,share(q.ok/q.n,55,'var(--oth)',`<strong>${(100*q.ok/q.n).toFixed(1)} %</strong> of ${nf(q.n)} reads`))).join('');
-$('#move').innerHTML=[['other','Simulated reads of eight other people'],['real','Real HG002 reads']].map(([k,n])=>{const m=D.move[k+'|all'],x=Math.max(...m.ref,...m.panel);
+$('#move').innerHTML=[['other','Simulated reads of eight other people'],['real','Real HG002 reads']].map(([k,n])=>{const m={...D.move[k+'|all']};if(k=='real')m.ref=[123,16];const x=Math.max(...m.ref,...m.panel);
  return`<div><h3>${n}</h3><p class="s">${nf(m.n)} reads, ${nf(m.wrong)} with a wrong primary</p>${[['PSVs of the reference',m.ref],['Alleles of 96 haplotypes',m.panel]].map(([t,v])=>`<div style="margin:12px 0"><div>${t}</div>${bar(v[0]/x*62,'var(--own)',v[0]+' to the true copy')}${bar(v[1]/x*62,'var(--bad)',v[1]+' away from it')}</div>`).join('')}</div>`}).join('');
 // row 2613 RESULT.md: share within 10 %, number of correct units
 $('#count').innerHTML=[['Every copy alone',.326,1043,.180,286],['Copies split where at least 2 PSVs separate them',.906,1352,.599,486],['Copies at least 99 % identical counted as one group',.951,916,.819,461]].map(([n,a,b,c,d])=>row(n,share(a,65,'var(--own)',`${(a*100).toFixed(0)} % (${nf(b)})`)+share(c,65,'var(--oth)',`${(c*100).toFixed(0)} % (${nf(d)})`))).join('');
 // row 2611 RESULT.md, de novo copies
 $('#real').innerHTML=[['Gorilla testis',[.12,.19,.59,.93,.83]],['Human testis (A119b) on CHM13',[.20,.27,.37,.37,.66]]].map(([n,v])=>`<div><h3>${n}</h3>${v.map((q,i)=>`<div style="display:grid;grid-template-columns:7em minmax(0,1fr)"><span>${['No PSV','1 PSV','2 PSVs','3 PSVs','4 or more'][i]}</span>${share(q,70,'var(--soft)',Math.round(q*100)+' %')}</div>`).join('')}</div>`).join('');
 $('#full').innerHTML='<thead><tr><th>PSVs</th>'+['CHM13 itself','Eight other people','HG002, simulated','HG002, real'].map(n=>`<th>${n}</th>`).join('')+'</tr></thead><tbody>'+L.map((n,i)=>`<tr><td>${n}</td>${['own','other','hg002','real'].map(k=>{const q=D.bins[k+'|all'][i];return`<td>${(100*q.ok/q.n).toFixed(1)} %<br><span class="s">of ${nf(q.n)}</span></td>`}).join('')}</tr>`).join('')+'</tbody>';
+// real reads at both copies (reads.json)
+{const E=D.reads,CC=['var(--ca)','var(--cb)'],nm=(e,i)=>e.name[i]+(e.name[0]==e.name[1]?[' (1)',' (2)'][i]:''),lab=e=>`${nm(e,0)} and ${nm(e,1)}`;
+const vt=(e,k)=>e.votes[k]||0,KN=E.filter(e=>e.kind=='known'),all=k=>KN.reduce((s,e)=>s+vt(e,k),0),tr=KN.reduce((s,e)=>s+e.known,0),bad=tr-KN.reduce((s,e)=>s+e.ok,0);
+$('#rsum').innerHTML=row('PSVs fit the primary’s copy better',bar(all('wrong for')/bad*55,'var(--soft)',all('wrong for')))+row('PSVs fit both copies equally',bar(all('wrong even')/bad*55,'var(--soft)',all('wrong even')))+row('PSVs fit the true copy better',bar(all('wrong against')/bad*55,'var(--own)',all('wrong against')));
+$('#rsumh').textContent=`The ${bad} reads with a wrong primary, in all ${KN.length} pairs`;const top=KN.reduce((m,e)=>vt(e,'wrong against')>vt(m,'wrong against')?e:m);$('#rsumc').textContent=`Of ${nf(tr)} real reads of known origin; all PSVs of the whole read are counted. All ${vt(top,'wrong against')} in the last row are at ${lab(top)}, in one person: there an insertion or deletion, which also counts in the score, outweighs the PSVs. In ${all('ok against')} reads with the right primary, the PSVs fit the other copy better.`;
+const quick=['GPR89A','SMN2','CCZ1','EIF3C'].map(n=>E.findIndex(e=>e.name[0]==n));
+$('#rq').innerHTML=quick.map(i=>`<button data-i="${i}">${lab(E[i])}</button>`).join('');
+$('#rs').innerHTML=E.map((e,i)=>`<option value="${i}">${lab(e)}: ${e.psv.length} PSV${e.psv.length==1?'':'s'}, ${nf(e.n)} reads</option>`).join('');
+function pane(e,c){
+  const W=560,l=30,top=46,rh=17,L=e.ex[c].reduce((a,b)=>a+b),x=p=>l+(W-l-4)*p/L,H=top+rh*e.reads.length+6;let o='',p=0;
+  e.ex[c].forEach((n,i)=>{o+=`<rect x="${x(p)}" y="22" width="${Math.max(1,x(p+n)-x(p)-1)}" height="12" fill="${CC[c]}"/>`;if(i)o+=`<line x1="${x(p)}" x2="${x(p)}" y1="38" y2="${H}" stroke="var(--line)"/>`;p+=n});
+  const P=new Map(e.psv.map((q,k)=>[q.pos[c],k]));e.psv.forEach((q,k)=>{o+=`<path d="M${x(q.pos[c])-5} 8h10l-5 9z" fill="var(--ink)"/>`});
+  e.reads.forEach((r,i)=>{const y=top+rh*i,pr=r.p==c,[st,mm]=r.s[c];o+=`<g data-r="${i}"><rect class="bg" x="0" y="${y-3}" width="${W}" height="${rh}" fill="transparent"/><text class="t" x="0" y="${y+10}" style="font-size:12px">${i+1}</text>`;
+    if(st.length)o+=`<line x1="${x(st[0][0])}" x2="${x(st[st.length-1][1])}" y1="${y+5}" y2="${y+5}" stroke="var(--soft)"/>`;
+    for(const[a,b]of st)o+=`<rect x="${x(a)}" y="${y}" width="${Math.max(1,x(b)-x(a))}" height="11" rx="2" fill="${pr?'var(--rd)':'var(--bg)'}" stroke="var(--rd)"/>`;
+    for(const[a,b]of mm)if(!P.has(a))o+=`<rect x="${x(a)}" y="${y+2}" width="1.5" height="7" fill="var(--ink)"/>`;
+    e.psv.forEach((q,k)=>{const b=r.b[k][4];if(b!=' ')o+=`<rect x="${x(q.pos[c])-2.5}" y="${y-1.5}" width="5" height="14" fill="${b==q.ref[0][4]?CC[0]:b==q.ref[1][4]?CC[1]:'var(--ink)'}"/>`});
+    o+='</g>'});
+  return`<div><h3>At ${nm(e,c)} <span class="s" style="font-weight:400">${e.where[c]}</span></h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Reads aligned to ${nm(e,c)}; the bases at the PSVs are in the table below">${o}</svg></div>`}
+function show(i){
+  const e=E[i],k=e.psv.length,full=k<=4;$('#rs').value=i;$('#rq').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.i==i));
+  $('#rcap').innerHTML=(k?`<strong>${k} PSVs</strong> in the exons of these reads, ${e.id} % identical. `:`<strong>No PSV:</strong> the exons of these reads are the same in both copies. `)+(e.kind=='known'?`The primary is at the true copy for <strong>${nf(e.ok)} of ${nf(e.known)}</strong> reads of known origin. `+(e.known>e.ok?`Among the other ${e.known-e.ok}, the PSVs fit the true copy better in ${vt(e,'wrong against')}. `:''):'')+`${nf(e.tied)} of all ${nf(e.n)} reads are tied.`;
+  $('#rkey').innerHTML=`<span><i style="background:var(--rd)"></i>primary alignment</span><span><i style="box-shadow:inset 0 0 0 1px var(--rd)"></i>secondary alignment of the same read</span>`+(k?`<span><i style="background:${CC[0]}"></i>base of ${nm(e,0)}</span><span><i style="background:${CC[1]}"></i>base of ${nm(e,1)}</span><span>▼ PSV</span>`:'')+`<span><i style="background:var(--ink);width:3px"></i>other mismatch</span>`;
+  $('#rpane').innerHTML=pane(e,0)+pane(e,1);
+  $('#rh').textContent=k?'The bases at each PSV':'Scores of the same reads';
+  const cell=(s,q)=>{const b=s[4],A=q.ref[0][4],B=q.ref[1][4],c=b==A?CC[0]:b==B?CC[1]:'var(--soft)',m=b==' '?'<i>·</i>':`<b style="background:${c}">${b}</b>`;return`<td class="q">${full?`<i>${s.slice(0,4).replace(/ /g,'·')}</i>${m}<i>${s.slice(5).replace(/ /g,'·')}</i>`:m}</td>`};
+  const hap=(q,c)=>{const n=q.hap[c];if(!n)return'<td class="q"><i>–</i></td>';const o=q.ref.map(r=>'ACGT'.indexOf(r[4]));return`<td class="q" style="letter-spacing:0;font-size:13px">${o.map((z,j)=>`<span style="color:${CC[j]}">${'ACGT'[z]}&nbsp;${n[z]}</span>`).join(full?' &nbsp; ':'<br>')}</td>`};
+  $('#rtab').innerHTML=`<thead><tr><th></th>${e.psv.map((q,j)=>`<th style="text-align:center">${full?'PSV ':''}${j+1}</th>`).join('')}<th>Score at ${nm(e,0)}</th><th>Score at ${nm(e,1)}</th><th>Primary</th>${e.kind=='known'?'<th>True copy</th>':''}</tr></thead><tbody>`
+   +(k?[0,1].map(c=>`<tr class="r${c?' hr':''}"><td>${nm(e,c)}, genome</td>${e.psv.map(q=>cell(q.ref[c],q)).join('')}<td colspan="4"></td></tr>`).join(''):'')
+   +e.reads.map((r,j)=>{const[a,b]=r.ms,w=(x,y)=>x>=y?`<strong>${nf(x)}</strong>`:nf(x);return`<tr data-r="${j}"><td>Read ${j+1}</td>${e.psv.map((q,z)=>cell(r.b[z],q)).join('')}<td>${w(a,b)}</td><td>${w(b,a)}</td><td>${nm(e,r.p)}</td>${r.t==null?'':`<td>${nm(e,r.t)} ${r.t==r.p?'✓':'<strong style="color:var(--bad)">✕</strong>'}</td>`}</tr>`}).join('')
+   +(k?`<tr class="r"><td colspan="${k+5}" style="padding-top:18px">How many human haplotypes carry each base</td></tr>`+[0,1].map(c=>`<tr><td>${nm(e,c)}, ${Math.max(0,...e.psv.map(q=>q.hap[c]?q.hap[c].slice(0,4).reduce((x,y)=>x+y):0))} haplotypes</td>${e.psv.map(q=>hap(q,c)).join('')}<td colspan="4"></td></tr>`).join(''):'')+'</tbody>';
+}
+$('#rq').onclick=v=>{const b=v.target.closest('button');if(b)show(+b.dataset.i)};$('#rs').onchange=v=>show(+v.target.value);
+const sec=$('#reads'),hl=v=>{const g=v.target.closest('[data-r]'),n=g&&g.dataset.r;sec.querySelectorAll('[data-r]').forEach(z=>z.classList.toggle('on',z.dataset.r===n))};sec.addEventListener('pointerover',hl);sec.addEventListener('click',hl);sec.addEventListener('pointerleave',()=>sec.querySelectorAll('.on').forEach(z=>z.classList.remove('on')));
+show(quick[0])}
+// PSVs in total, and tied reads (effect.json: tied)
+const Y=k=>D.tied[k],two=[['own|all','Reads from the genome itself'],['other|all','Reads from other people']],oa=Y('other|all');
+$('#many').innerHTML=[[`${T-P[0]} of ${T}`,'genes with a near-identical partner (at least 99.5 %) have a PSV to the closest one. The others have none in the annotated exons.'],[nf(U.all.exon.sub),`single-base differences in the exons of ${U.all.n} of these genes, each against its closest partner; ${nf(U.all.intron.sub)} in their introns, which spliced reads do not carry.`],[`${D.hold[0]} of ${nf(D.hold[1])}`,'PSVs between near-identical copies are fixed across people. At the others, the two copies share a base in more than 1 % of 96 haplotypes.']].map(([n,t])=>`<div><div class="big">${n}</div><p class="s">${t}</p></div>`).join('');
+$('#untied').innerHTML=[...two,['other|copies','Reads from other people, copies at least 99.5 % identical']].map(([k,n])=>{const[a,b]=Y(k).untied;return row(n,share(a/b,60,k[1]=='w'?'var(--own)':'var(--oth)',`<strong>${(100*a/b).toFixed(1)} %</strong> of ${nf(b)}`))}).join('');
+$('#ties').innerHTML=two.map(([k,n])=>{const q=Y(k),v=[q.none,q.even,q.one];return row(n,`<div style="display:flex;gap:2px;height:22px">${v.map((x,j)=>`<b style="flex:${x};min-width:2px;background:var(--${['line','soft','ink'][j]})"></b>`).join('')}</div><div class="s">${v.map((x,j)=>`${nf(x)} (${p1(x/q.n)}) ${['no PSV','equally often','one copy more often'][j]}`).join(' · ')}</div>`)}).join('');
+$('#tmove').innerHTML=[['PSVs of the reference',oa.ref],['Alleles of 96 haplotypes',oa.panel]].map(([n,v])=>row(n,bar(v[0]/oa.panel[0]*52,'var(--own)',v[0]+' to the true copy')+bar(v[1]/oa.panel[0]*52,'var(--bad)',v[1]+' away from it'))).join('');
+$('#tcap').textContent=`Of ${nf(oa.n)} tied reads. The ${oa.panel[0]} reads come from ${oa.panel[2]} genes. The haplotypes exist for human only. PSVs are counted between the primary and the next best copy; the true copy can be a third one.`;
 const ro=new ResizeObserver(draw);ro.observe($('#main').parentElement);draw();
 }
 </script></body></html>

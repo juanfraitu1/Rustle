@@ -1,0 +1,120 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>People and species on one graph</title>
+<meta name="claude:search" content="What gene graphs add to a transcript assembly, in figures: one splice site of the gene TOR1AIP1 in seven human genomes and five apes with the reads of each, gene copy numbers of apes against 300 human haplotypes, an UpSet plot of splice junctions used by six ape species beside their tree, and how many haplotypes fold into one graph.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--one:light-dark(#0b6b74,#5cc4cc);--two:light-dark(#b4560f,#f0a060);--non:light-dark(#b9c3c8,#4b575d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;overflow-x:clip}
+section,header{padding:clamp(24px,3.2vw,44px) max(3vw,16px)}section{border-top:1px solid var(--line)}.in{max-width:1400px}
+h1{margin:0 0 12px}h2{margin:0 0 8px}h3{font-size:17px;margin:0 0 6px}p{max-width:72ch;margin:0 0 12px}.s{color:var(--soft);font-size:14.5px}
+.part{font-size:clamp(24px,2.4vw,30px)!important;margin:0 0 6px}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{font-size:13.5px;fill:var(--ink)}svg .t{fill:var(--soft)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 60px}.w{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:30px 56px;align-items:center}
+@media(max-width:860px){.g2,.w{grid-template-columns:minmax(0,1fr)}}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14.5px;margin:6px 0 16px}.key i{display:inline-block;width:14px;height:12px;border-radius:2px;margin-right:7px;vertical-align:-1px}.key i.o{border-radius:50%;width:12px}
+.pick{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}.pick button{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--ink);font-size:15px;cursor:pointer}
+.b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:15px;margin:0 0 14px}.b span:nth-child(2){font-variant-numeric:tabular-nums;font-weight:650}.b .bar{grid-column:1/-1;height:14px;display:flex;gap:2px;background:var(--t-fill);border-radius:3px}.b .bar b{display:block;height:100%;border-radius:3px}.b .s{grid-column:1/-1}
+.ld{font-size:clamp(17px,1.5vw,20px);line-height:1.45;max-width:62ch}
+summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:650}
+#gene g[data-r]{cursor:pointer}#gene g[data-r]:focus{outline:none}#gene g[data-r]:focus-visible>rect:first-child{stroke:var(--t-acc);stroke-width:2}
+.big{font-size:clamp(24px,2.6vw,34px);font-weight:650;line-height:1.15}.st{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px 28px;margin:10px 0 6px}
+</style></head><body>
+<header><div class="in"><h1>One gene, read in several people and species at once</h1>
+<p class="ld">A gene graph holds every copy, haplotype or genome of a gene as one path, and branches where two of them differ. Rustle puts its transcripts on the same graph, so a difference in splicing is read next to the difference in DNA.</p></div></header>
+
+<section><div class="in"><h2>Is it a difference between human and ape, or between people?</h2>
+<p>Gene TOR1AIP1, start of exon 2. Where the DNA has G instead of A, the exon can start three bases earlier.</p>
+<div class="pick" id="who"></div>
+<div class="key"><span><i style="background:var(--one)"></i>A: usual start</span><span><i style="background:var(--two)"></i>G: start three bases earlier</span><span><i style="background:var(--non)"></i>other base than the human reference</span></div>
+<svg id="gene" role="group" aria-label="Graph of the start of exon 2 of TOR1AIP1, the base of every genome at each branch, and the share of reads that start the exon early"></svg>
+<p class="ld" id="verdict" aria-live="polite" style="margin-top:18px"></p>
+<p>The branches beside it follow the species: three set the orangutans apart, one gorilla and orangutans, one human. Only A / G also differs between people.</p></div></section>
+
+<section><div class="in"><div class="g2"><div><h2>The same question at many splice sites</h2>
+<p>Junctions used only by apes, or only in human testis, looked up in three other people.</p><div id="sites"></div></div>
+<div><h2>Both haplotypes of one person</h2>
+<p>24 gene families of HG002, its two haplotypes as paths beside the reference.</p><div id="hap"></div></div></div></div></section>
+
+<section><div class="in"><h2>Gene copies: more than any person has?</h2>
+<p id="copt"></p>
+<div class="g2"><div><h3>Families in which an ape differs from the human reference</h3><div class="key"><span><i style="background:var(--one)"></i>fewer copies than any person</span><span><i style="background:var(--non)"></i>a number some people have</span><span><i style="background:var(--two)"></i>more copies than any person</span></div><svg id="side" role="img"></svg><div id="used" style="margin-top:20px"></div></div>
+<div><h3>Twelve of the families</h3><div class="key"><span><i style="background:var(--non)"></i>human haplotypes</span><span><i class="o" style="background:var(--one)"></i>chimpanzee, bonobo</span><span><i class="o" style="background:var(--two)"></i>gorilla</span><span><i class="o" style="background:var(--ink)"></i>orangutans</span></div><svg id="fam" role="group" aria-label="Copies per haplotype in twelve gene families"></svg></div></div></div></section>
+
+<section><div class="in"><h2>The splice junctions of six apes in one table</h2>
+<p id="jt"></p>
+<div class="w"><div><div class="key"><span><i style="background:var(--two)"></i>the species that share it form a branch of the tree, or are all the others</span></div><div id="ju"></div></div><div><svg id="tree" role="img"></svg><div id="tb" style="margin-top:18px"></div></div></div>
+<p style="margin-top:14px">The same transcripts, compared base by base, give the tree itself: <a href="#trees" data-go="trees">Trees</a>.</p></div></section>
+
+<section><div class="in"><div class="g2"><div><h2>What one run puts on its graphs</h2>
+<p>One human testis library. The graphs are the last step of a run.</p><div class="st" id="run"></div></div>
+<div><h2>Many genomes stay small</h2><p id="foldt"></p><div id="fold"></div></div></div></div></section>
+
+<section><div class="in"><details><summary>How the figures were made, and what they do not show</summary>
+<p><b>Graph.</b> Nodes are stretches of DNA, built with seqwish from minimap2 alignments; transcripts are added with vg. Reads are aligned to the genome, not to the graph. The graph shows where genomes differ; it did not help to put reads on the right gene copy.</p>
+<p><b>What is part of a run.</b> A run builds one graph per gene family of its sample, with the gene copies, the transcripts and the two haplotypes. The graphs with other people and species are made in separate steps.</p>
+<p><b>TOR1AIP1.</b> One example, chosen after looking at many. The graph holds 18 sequences: the reference CHM13, both haplotypes of six people, and five apes. Reads: testis for the reference row (another person, DNA not known) and the apes, blood cell lines for the six people.</p>
+<p><b>Many splice sites.</b> Rules fixed before the reads were counted; three people not used before. Counted are pairs of a junction and a person, with the site intact or not in the person's DNA. Read from the genomes directly, without a graph. For the junctions seen only in human testis the contrast alone is weaker, 81 of 228 against 4 of 29.</p>
+<p><b>Both haplotypes.</b> Sites where the two haplotypes differ, judged by the Genome in a Bottle calls inside their confident regions.</p>
+<p><b>Copies.</b> Autosomal families of Ren and others (2026), counted by one alignment rule in every genome: at least 80 % of the length and 90 % identity. Copies are counted from alignments, not from the graph. The range of people leaves out numbers seen in fewer than three haplotypes. The twelve families were picked by name. One testis library per species; more copies also give more chances that one is transcribed.</p>
+<p><b>Junctions.</b> Transcripts of six testis libraries, one per species, moved to every genome. A junction counts as unused only where the reads are deep enough to show it; the plot holds the junctions that could be judged in all six species and are used by two to four. Everything is compared through the human genome, and the human library is the deepest.</p></details></div></section>
+<script src="upset.js"></script>
+<script>
+{
+const D=/*DATA*/;
+const $=s=>document.querySelector(s),nf=x=>x.toLocaleString('en-US'),pc=(a,b,d=0)=>(100*a/b).toFixed(d)+' %',esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const bar=(l,v,parts,tot,note)=>`<div class="b"><span>${l}</span><span>${v}</span><span class="bar" aria-hidden="true">${parts.map(([n,c])=>n?`<b style="width:${100*n/tot}%;background:var(--${c})"></b>`:'').join('')}</span>${note?`<span class="s">${note}</span>`:''}</div>`;
+const fit=(q,f)=>{const el=$(q);let w=0;const go=()=>{const W=el.clientWidth;if(!W)return;const [g,h]=f(W);el.setAttribute('viewBox',`0 0 ${W} ${h}`);el.innerHTML=g};new ResizeObserver(()=>{if(el.clientWidth!==w){w=el.clientWidth;go()}}).observe(el);return go};
+const NM={HSA:'human',PTR:'chimpanzee',PPA:'bonobo',GGO:'gorilla',PPY:'Bornean orangutan',PAB:'Sumatran orangutan'},APE=['PTR','PPA','GGO','PPY','PAB'];
+// 1 the gene: graph on top, one row per genome under it, reads at the right
+{const G=D.gene,ALL=[['CHM13','human reference',['CHM13'],'HSA'],...['HG002','HG00673','HG00741','HG02027','HG03050','HG03579'].map(p=>[p,'person '+p,[p+'_h1',p+'_h2'],p]),...APE.map(a=>[a,NM[a],[a],a])];
+ let mode='people',sel='HG03050';
+ const go=fit('#gene',W=>{const sm=W<640,L=sm?104:176,RW=sm?84:Math.min(300,W*.26),gx=L+(sm?6:14),gw=W-RW-gx-(sm?10:34),cw=gw/6,bc=[1,3,5,7,9,11],X=i=>gx+cw*(i+.62),yA=34,yB=74,mid=54,rows=ALL.filter(r=>mode==='people'||!r[0].startsWith('HG')),r0=rows.find(r=>r[0]===sel)||rows[0],bw=sm?16:30;let g='';
+  // edges, then the walks of the chosen row, then the nodes
+  const seg=i=>[X(i)-cw+bw/2+(sm?3:8),X(i)-bw/2-(sm?3:8)],E=(i,a)=>{const y=a?yB:yA,[,e]=seg(i),n=i<5?seg(i+1)[0]:X(i)+cw*.38;return `M${e} ${mid}C${e+5} ${mid} ${X(i)-bw/2-5} ${y} ${X(i)-bw/2} ${y}H${X(i)+bw/2}C${X(i)+bw/2+5} ${y} ${n-5} ${mid} ${n} ${mid}`};
+  bc.forEach((c,i)=>{for(const a of [0,1])g+=`<path d="${E(i,a)}" fill="none" stroke="var(--t-line)" stroke-width="2.5"/>`});
+  r0[2].forEach((h,k)=>bc.forEach((c,i)=>{const a=G.walk[h][c];g+=`<path d="${E(i,a)}" fill="none" stroke="var(--t-acc)" stroke-width="4" stroke-opacity=".8"/>`}));
+  bc.forEach((c,i)=>{const [a,b]=seg(i),s=G.cols[c-1][0],on=c===5+2;g+=`<rect x="${a}" y="${mid-9}" width="${Math.max(3,b-a)}" height="18" rx="4" fill="var(--t-fill)" stroke="var(--t-soft)" data-t="${s.length} ${s.length>1?'bases':'base'} that all genomes share${s.length<14?': '+s:''}"/>`;
+   if(b-a>34)g+=`<text x="${(a+b)/2}" y="${mid+4.5}" text-anchor="middle" style="font-size:12.5px">${s.length<5?s:s.length+(b-a>62?' bases':'')}</text>`;
+   G.cols[c].forEach((q,k)=>{const y=k?yB:yA,f=c===5?(k?'two':'one'):(k?'non':'t-bg');g+=`<rect x="${X(i)-bw/2}" y="${y-12}" width="${bw}" height="24" rx="5" fill="var(--${f})" stroke="var(--t-soft)"/><text x="${X(i)}" y="${y+5}" text-anchor="middle" style="font-weight:650;font-size:${sm&&q.length>1?12:14}px;${c===5?'fill:var(--t-bg)':''}">${q}</text>`})});
+  g+=`<text x="0" y="${mid+5}" style="font-weight:650">graph</text>`;
+  // the two starts of the exon, drawn under the nodes they begin at
+  const end=gx+gw+4,us=X(3)-bw/2,ea=seg(3)[0];g+=`<rect x="${us}" y="100" width="${end-us}" height="9" rx="1.5" fill="var(--one)"/><rect x="${ea}" y="115" width="${end-ea}" height="9" rx="1.5" fill="var(--two)"/><text x="${ea-8}" y="109" text-anchor="end">${sm?'usual start':'exon 2, usual start'}</text><text x="${ea-8}" y="124" text-anchor="end">${sm?'3 bases earlier':'exon 2, three bases earlier'}</text>`;
+  const bx=W-RW,by=sm?48:78;if(sm)g+=`<text class="t" x="${W}" y="140" text-anchor="end">reads, early start</text>`;else g+=`<text x="${bx}" y="${by}">Reads that start</text><text x="${bx}" y="${by+18}">the exon early</text>`;
+  let y=sm?152:140;rows.forEach(([id,n,H,rk],j)=>{if(j&&(id==='PTR'||id==='HG002'))y+=10;const [k,t]=G.reads[rk],on=r0[0]===id,rh=29;
+   g+=`<g data-r="${id}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${n}: ${H.map(h=>G.cols[5][G.walk[h][5]]).join(' and ')}, ${k} of ${t} reads start the exon early"><rect x="0" y="${y}" width="${W}" height="${rh}" rx="4" fill="${on?'var(--t-fill)':'transparent'}"/><text x="4" y="${y+19}" style="${on?'font-weight:650':''}">${sm?n.replace('person ','').replace('human reference','reference').replace('Bornean orangutan','Bornean orang.').replace('Sumatran orangutan','Sumatran orang.'):n}</text>`;
+   bc.forEach((c,i)=>{const V=c!==5&&H.every(h=>G.walk[h][c]===G.walk[H[0]][c])?[H[0]]:H,w=V.length>1?bw/2+2:bw;V.forEach((h,q)=>{const a=G.walk[h][c],x=X(i)+(V.length>1?(q?1:-w-1):-w/2),f=c===5?(a?'two':'one'):(a?'non':'t-fill');g+=`<rect x="${x}" y="${y+4}" width="${w}" height="21" rx="3" fill="var(--${f})"/>`;if((V.length===1||G.cols[c][a].length*9<w))g+=`<text x="${x+w/2}" y="${y+19}" text-anchor="middle" style="font-size:12.5px;${c===5?'fill:var(--t-bg);font-weight:650':''}">${G.cols[c][a]}</text>`})});
+   const tw=sm?0:96,BW=RW-tw;g+=`<rect x="${bx}" y="${y+(sm?17:8)}" width="${BW}" height="${sm?8:13}" rx="2" fill="var(--t-fill)" stroke="var(--t-line)"/>${k?`<rect x="${bx}" y="${y+(sm?17:8)}" width="${BW*k/t}" height="${sm?8:13}" rx="2" fill="var(--two)"/>`:''}<text class="t" x="${W}" y="${y+(sm?13:19)}" text-anchor="end" style="font-size:12.5px">${nf(k)} of ${nf(t)}</text></g>`;y+=rh+2});
+  return [g,y+2]});
+ const B=[['one','One human genome'],['people','With six more people']],say=()=>{$('#who').innerHTML=B.map(([k,n])=>`<button id="who-${k}" data-v="${k}" aria-pressed="${k===mode}">${n}</button>`).join('');$('#verdict').textContent=mode==='one'?'With one human genome this is a difference between human and ape: no human read starts the exon early, most ape reads do.':`With more people it is a variant that people still carry: 2 of these 12 human haplotypes have the G, and about half of the reads of those two people use it. ${Math.round(100*G.panel)}\u00a0% of 300 human haplotypes can.`};say();
+ $('#who').onclick=e=>{const v=e.target.dataset.v;if(v){mode=v;say();$('#who-'+v).focus();go()}};
+ const pick=r=>{if(r&&r.dataset.r!==sel){sel=r.dataset.r;go();return true}};$('#gene').addEventListener('click',e=>pick(e.target.closest('[data-r]')));$('#gene').addEventListener('keydown',e=>{const r=e.target.closest('[data-r]');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(r);$(`[data-r="${sel}"]`).focus()}})}
+// 2 many splice sites; two haplotypes
+{const [a,b,c,d]=D.sites;$('#sites').innerHTML='<h3>The person uses the junction</h3>'+bar('Splice site intact in their DNA',pc(a,b),[[a,'two']],b,`${a} of ${b}`)+bar('Splice site not intact',pc(c,d),[[c,'one']],d,`${c} of ${d}`);
+const [e,f,g,h,i,j]=D.hap;$('#hap').innerHTML=bar('Sites on the graph that are right',pc(e,f,1),[[e,'one']],f,`${e} of ${f}, by Genome in a Bottle`)+bar('Known sites found on the graph',pc(g,h,1),[[g,'one']],h,`${g} of ${h}`)+bar('Reads that follow one haplotype throughout',pc(i,j,1),[[i,'one']],j,`${nf(i)} of ${nf(j)} reads over two or more sites`)}
+// 3 copies
+{const C=D.copies,T=APE.map(a=>C.side[a]),S=[0,1,2].map(i=>T.reduce((s,t)=>s+t[i],0)),all=S[0]+S[1]+S[2];
+$('#copt').textContent=`${C.families} gene families, counted in ${C.haplotypes} human haplotypes and five apes. In a third of the cases where an ape differs from the human reference (${nf(S[1])} of ${nf(all)}), some people have the same number as the ape.`;
+fit('#side',W=>{const x0=W<480?132:150,mx=Math.max(...T.map(t=>t[0]+t[1]+t[2])),w=W-x0-4;return [APE.map((a,i)=>{let x=x0;const y=i*34;return `<text x="${x0-10}" y="${y+19}" text-anchor="end">${NM[a]}</text>`+T[i].map((n,k)=>{const q=w*n/mx,r=`<rect x="${x}" y="${y+3}" width="${q-2}" height="23" rx="2" fill="var(--${['one','non','two'][k]})" data-t="${NM[a]}: ${n} families\n${['fewer copies than any person','a number some people have','more copies than any person'][k]}"/><text x="${x+q/2-1}" y="${y+19}" text-anchor="middle" style="pointer-events:none;${k===1?'':'fill:var(--t-bg)'}">${n}</text>`;x+=q;return r}).join('')}).join(''),172]});$('#side').setAttribute('aria-label',APE.map((a,i)=>`${NM[a]}: ${T[i][0]} fewer, ${T[i][1]} within, ${T[i][2]} more`).join('; '));
+const [a,b,c,d]=C.used;$('#used').innerHTML='<h3>Are the extra copies transcribed?</h3><p class="s">Families with more transcribed copies in the ape testis than in the human testis</p>'+bar('The ape has more copies than any person',pc(a,b),[[a,'two']],b,`${a} of ${b}`)+bar('The ape has as many as the reference',pc(c,d),[[c,'one']],d,`${c} of ${nf(d)}`);
+fit('#fam',W=>{const x0=84,mx=70,X=v=>x0+Math.sqrt(v/mx)*(W-x0-14),rh=38;let g='';for(const v of [0,1,5,10,20,40,60])g+=`<line x1="${X(v)}" x2="${X(v)}" y1="18" y2="${22+rh*C.fam.length}" stroke="var(--t-line)"/><text class="t" x="${X(v)}" y="12" text-anchor="middle">${v}</text>`;
+C.fam.forEach((f,i)=>{const y=22+rh*i,m=y+rh/2,tot=f.human.reduce((s,h)=>s+h[1],0),top=Math.max(...f.human.map(h=>h[1]));g+=`<g data-t="${f.name}, copies per haplotype\npeople: ${f.human[0][0]} to ${f.human.at(-1)[0]}, reference ${f.chm13}\n${APE.map((a,k)=>`${NM[a]}: ${f.copies[k]}, transcribed ${f.rna[k+1]}`).join('\n')}\nhuman testis: ${f.rna[0]} transcribed" tabindex="0" role="img" aria-label="${f.name}: people ${f.human[0][0]} to ${f.human.at(-1)[0]}; ${APE.map((a,k)=>NM[a]+' '+f.copies[k]).join(', ')}"><rect x="0" y="${y}" width="${W}" height="${rh}" fill="transparent"/><text x="0" y="${m+5}">${f.name}</text>`;
+f.human.forEach(([v,n])=>{const h=5+19*Math.sqrt(n/top);g+=`<rect x="${X(v)-3}" y="${m-h/2}" width="6" height="${h}" rx="1.5" fill="var(--non)"/>`});
+const at={};f.copies.forEach((v,k)=>{const j=at[v]=(at[v]??-1)+1,n=f.copies.filter(q=>q===v).length;g+=`<circle cx="${X(v)}" cy="${m+(j-(n-1)/2)*(n>3?6.5:9)}" r="${n>3?3.6:5}" fill="var(--${k<2?'one':k===2?'two':'ink'})" stroke="var(--t-bg)" stroke-width="1.3"/>`});g+='</g>'});
+return [g+`<text class="t" x="${W-14}" y="${40+rh*C.fam.length}" text-anchor="end">copies per haplotype</text>`,46+rh*C.fam.length]})}
+// 4 junctions
+{const J=D.junctions,K=J.classes,R=Object.entries(J.judged).map(([k,n])=>[k.split('-'),n]).filter(([k])=>k.length>1&&k.length<5),SP=Object.keys(NM),key=a=>SP.filter(s=>a.includes(s)).join(),ED=[['PTR','PPA'],['HSA','PTR','PPA'],['PPY','PAB']],ok=new Set(ED.flatMap(e=>[key(e),key(SP.filter(s=>!e.includes(s)))]));
+$('#jt').textContent=`Rustle's transcripts of six testis libraries hold ${nf(J.total)} different splice junctions; ${nf(K.core)} are used by all six species. Below, those that only two to four species use, where all six could be judged.`;
+upset($('#ju'),{sets:SP.map(s=>[s,NM[s]]),rows:R,unit:'junctions',mark:k=>ok.has(key(k)),most:14,label:'Splice junctions by the species that use them'});
+const sh=([a,b])=>R.filter(([k])=>[key(a),key(SP.filter(s=>!a.includes(s)))].includes(key(k))).reduce((s,r)=>s+r[1],0),n=ED.map(e=>sh([e]));
+fit('#tree',W=>{const e=Math.min(W-150,210),X=[6,e*.3,e*.55,e*.8,e],Y=i=>24+i*34,L=(x1,y1,x2,y2,c)=>`<path d="M${x1} ${y1}H${x2}" stroke="var(--${c||'t-soft'})" stroke-width="${c?4:2}" fill="none"/>`,V=(x,a,b)=>`<path d="M${x} ${a}V${b}" stroke="var(--t-soft)" stroke-width="2"/>`;
+const o=['PTR','PPA','HSA','GGO','PPY','PAB'],yP=(Y(0)+Y(1))/2,yH=(yP+Y(2))/2,yG=(yH+Y(3))/2,yO=(Y(4)+Y(5))/2;let g=V(X[3],Y(0),Y(1))+V(X[2],yP,Y(2))+V(X[1],yH,Y(3))+V(X[0],yG,yO)+V(X[3],Y(4),Y(5));
+o.forEach((s,i)=>{g+=L([X[3],X[3],X[2],X[1],X[3],X[3]][i],Y(i),X[4],Y(i))+`<text x="${X[4]+8}" y="${Y(i)+5}">${NM[s]}</text>`});g+=L(X[2],yP,X[3],yP,'two')+L(X[1],yH,X[2],yH,'two')+L(X[0],yG,X[1],yG)+L(X[0],yO,X[3],yO,'two');
+g+=`<text x="${(X[2]+X[3])/2}" y="${yP-7}" text-anchor="middle" style="font-weight:650">${n[0]}</text><text x="${(X[1]+X[2])/2}" y="${yH-7}" text-anchor="middle" style="font-weight:650">${n[1]}</text><text x="${(X[0]+X[3])/2}" y="${yO-7}" text-anchor="middle" style="font-weight:650">${n[2]}</text>`;return [g,214]});$('#tree').setAttribute('aria-label',`Accepted tree of the six species. Junctions on its inner branches: chimpanzee and bonobo ${n[0]}, with human ${n[1]}, orangutans against the rest ${n[2]}`);
+const [o,m,r]=J.tree;$('#tb').innerHTML='<h3>Shared junctions that fit the tree</h3>'+bar('Observed',pc(o,1),[[o,'two']],1,`${n[0]+n[1]+n[2]} of ${m}`)+bar('With the species names shuffled',pc(r,1),[[r,'one']],1)}
+// 5 one run; folding
+{const r=D.run,f=D.fold;$('#run').innerHTML=[['copies','gene copies',],['transcripts','transcripts'],['haplotypes','haplotype paths'],['reads','reads']].map(([k,n])=>`<div><div class="big">${nf(r[k])}</div>${n}</div>`).join('')+`<div><div class="big">${r.on_graph} of ${r.families}</div>gene families; the other has more than 200 copies</div>`;
+$('#foldt').textContent=`The copies of ${f.families} gene families in ${f.haplotypes} human haplotypes. Every sequence can be read back from the graph without a changed base.`;
+$('#fold').innerHTML=bar('All sequences',`${f.gb} billion bases`,[[1,'non']],1)+bar('Their graphs',`${f.mb.toFixed(1)} million bases`,[[f.mb/1000/f.gb,'two']],1,`${(100*f.mb/1000/f.gb).toFixed(2)} % of the sequence`)}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(a){e.preventDefault();try{parent.location.hash=a.dataset.go}catch(x){location.hash=a.dataset.go}}});
+}
+</script></body></html>

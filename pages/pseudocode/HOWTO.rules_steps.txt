@@ -77,3 +77,8 @@ Steps tab since 2026-12-22 (late): built, not hand-edited
   (steps/fig/*.svg), the counts of steps/counts.tsv as tiles. Rule texts and default values are the captions in
   build.py: this is the one tab that states Rustle's defaults. The tab bar, the other panels and the tab script in
   index.html are left as they are; edit those in index.html. After a rerun: new numbers into counts.tsv, rebuild.
+
+Step 5, "How Markov clustering (MCL) works" (2 Jan 2027, user): fig/mcl.py draws the 8 figures from fig/mcl.tsv and runs MCL itself; build.py imports it.
+  mcl.tsv = links of one connected group (TBC1D3, chr17) + cluster sizes of the largest group, from `rustle mcl-families --dump-graph` on rest/fam/a1/base/x.fam.loci.gated.paf
+  of pages_runs_2026-12-29c, options as in its x.fam.params.tsv (3 s; clusters.tsv came out byte-identical). Groups of 3-60 loci: mcl.py's arithmetic gives the same clusters as the program.
+  If the TBC1D3 families change after a rerun, the assert in mcl.py stops the build: the captions are then wrong too.

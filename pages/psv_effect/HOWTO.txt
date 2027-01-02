@@ -5,6 +5,10 @@ When a PSV decides the copy a read comes from, which PSVs can be trusted, and wh
   python3 psv_effect/jobs/reduce.py RUN tables/effect.json   RUN = run folder of register row 2611 (r2611_copy_psv_lead: SIM, FRESH, REAL, pairs .tsv)
 
 From tables/effect.json: first chart, the three drawings, the situation table, PSVs to the closest partner, fixed PSVs, moved reads, last table.
+"PSVs in real reads" (2027-01-02): tables/reads.json = psv_effect/jobs/show_reads.py RUN BAM TRUTH GENOME OUT.json (13 s, 12 processes; RUN as above, BAM = r1776_hg002_room/mm.sel.bam,
+TRUTH = r2602_panel_psv/real.truth.tsv, GENOME = CHM13). Public HG002 reads only. jobs/recount.py RUN BAM TRUTH = the 123 / 16 typed in the template (chart "moved by two PSV rules", real reads);
+Register row 2711. effect.json has 2 / 67 there, counted in annotated exons, which miss SMN exon 7. Left out by rule: NPIPB4 / NPIPB5.
+"How many PSVs there are, and what they add after the alignment" (2027-01-02): effect.json key "tied" (reads with lead 0), same RUN folder; counted after the runs, no bar fixed beforehand.
 From tables/outside.json: "Differences in the exons and outside them" (row 2638): psv_effect/jobs/outside.py RUN GENOME tables/outside.json [ROWS.tsv], same RUN folder.
 Typed in template.html: counts per unit (row 2613 RESULT.md), real testis reads (row 2611 RESULT.md, de novo copies), "136 at CCZ1B".
 The moved-read numbers differ a little from row 2604 (147 / 3 here, 149 / 3 there): only reads whose next best place is a gene of the panel table.

@@ -1,0 +1,243 @@
+{
+ "lead": [
+  [
+   "no lead (tie)",
+   3679,
+   0.486,
+   34,
+   0.987
+  ],
+  [
+   "1 to 5",
+   1846,
+   0.84,
+   104,
+   0.897
+  ],
+  [
+   "6 to 10",
+   1343,
+   0.972,
+   281,
+   0.649
+  ],
+  [
+   "more than 10",
+   118727,
+   0.999,
+   14739,
+   0.035
+  ]
+ ],
+ "genomes": [
+  [
+   "HG002 on CHM13",
+   0.9946,
+   2085,
+   "0.9946 of 125,509"
+  ],
+  [
+   "HG002, one haplotype on the other",
+   0.9876,
+   2085,
+   "0.9876 of 48,167"
+  ],
+  [
+   "HG002, eight other haplotypes",
+   [
+    0.9907,
+    0.989,
+    0.9872,
+    0.9853,
+    0.9815,
+    0.9812,
+    0.9799,
+    0.9722
+   ],
+   2086,
+   "0.9907~0.9890~0.9872~0.9853~0.9815~0.9812~0.9799~0.9722"
+  ],
+  [
+   "Chimpanzee, one haplotype on the other",
+   0.9786,
+   2085,
+   "0.9786 of 105,368"
+  ],
+  [
+   "Gorilla, one haplotype on the other",
+   0.8093,
+   2085,
+   "0.8093 of 83,437"
+  ]
+ ],
+ "moved": [
+  [
+   "PSVs of the reference, as votes",
+   "HG002",
+   9,
+   89,
+   2046,
+   "fixes 9 and breaks 89"
+  ],
+  [
+   "Fewest differences from the reference",
+   "HG002",
+   22,
+   50,
+   2089,
+   "fixed 22, broke 50"
+  ],
+  [
+   "The same, the sample’s own variants forgiven",
+   "HG002",
+   43,
+   89,
+   2089,
+   "fixed 43, broke 89"
+  ],
+  [
+   "Bases seen in the sample’s clear reads",
+   "HG002",
+   5,
+   12,
+   1783,
+   "5 right / 12 wrong"
+  ],
+  [
+   "PSVs confirmed by the sample’s clear reads",
+   "HG002",
+   1,
+   13,
+   2440,
+   "fixes 1 and breaks 13"
+  ],
+  [
+   "Variants of the sample in a gene graph",
+   "HG002",
+   7,
+   48,
+   1777,
+   "7 right / 48 wrong"
+  ],
+  [
+   "Typical sequencing errors ignored",
+   "HG002",
+   4,
+   39,
+   1923,
+   "moves 44, fixes 4, breaks 39"
+  ],
+  [
+   "The copy with more clear reads",
+   "HG002",
+   153,
+   290,
+   2329,
+   "fixed 153 v broken 290"
+  ],
+  [
+   "Both haplotypes of the donor as the genome",
+   "HG002",
+   40,
+   157,
+   2442,
+   "40 / 92~30 now wrong and 127 land"
+  ],
+  [
+   "DuploMap",
+   "HG002, TBC1D3 genes",
+   0,
+   14,
+   1844,
+   "fixes 0~moves 14 right reads"
+  ],
+  [
+   "Winnowmap",
+   "HG002 on CHM13",
+   119,
+   2678,
+   2102,
+   "119 fixed / 2,678 broken"
+  ],
+  [
+   "Winnowmap",
+   "HG002 on HG01106",
+   2146,
+   400,
+   2102,
+   "2,146 / 400"
+  ],
+  [
+   "Strainy",
+   "HG002 on CHM13",
+   15,
+   57,
+   2102,
+   "Strainy 15 / 57 and 13 / 287"
+  ],
+  [
+   "Strainy",
+   "HG002 on HG01106",
+   13,
+   287,
+   2102,
+   "Strainy 15 / 57 and 13 / 287"
+  ],
+  [
+   "Correlation clustering, own version",
+   "HG002 on CHM13",
+   68,
+   104,
+   2102,
+   "port 68 / 104 and 100 / 29"
+  ],
+  [
+   "Correlation clustering, own version",
+   "HG002 on HG01106",
+   100,
+   29,
+   2102,
+   "port 68 / 104 and 100 / 29"
+  ],
+  [
+   "Correlation clustering, own version",
+   "planted copies",
+   4,
+   37,
+   2047,
+   "fixes 4, breaks 37"
+  ],
+  [
+   "IsoCon",
+   "HG002 on CHM13",
+   33,
+   113,
+   2102,
+   "IsoCon 33 / 113 (HURTS) and 40 / 282"
+  ],
+  [
+   "IsoCon",
+   "HG002 on HG01106",
+   40,
+   282,
+   2102,
+   "IsoCon 33 / 113 (HURTS) and 40 / 282"
+  ],
+  [
+   "Alleles of 96 other haplotypes",
+   "simulated, four people",
+   412,
+   15,
+   2604,
+   "412 fixed / 15 broken"
+  ],
+  [
+   "Alleles of 96 other haplotypes",
+   "HG002",
+   149,
+   3,
+   2604,
+   "149 / 3"
+  ]
+ ]
+}

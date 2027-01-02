@@ -5,6 +5,7 @@ inside <div id="panel-steps"> ... up to the rules panel. The three real-data fig
 Schematics are drawn here from native SVG shapes; every one is marked as a schematic by the legend line of the tab."""
 import json, os, re, sys
 H = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, f'{H}/fig'); import mcl   # fig/mcl.py
 C = dict(l.rstrip('\n').split('\t')[:2] for l in open(f'{H}/counts.tsv') if l.strip() and not l.startswith('#'))
 A, B, G, R, O, M, K = 'var(--exonA)', 'var(--exonB)', 'var(--good)', 'var(--bad)', 'var(--read-outlier)', 'var(--muted)', 'var(--ink)'
 rect = lambda x, y, w, h, f, op=1, rx=2: f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" style="fill:{f}" opacity="{op}"/>'
@@ -27,7 +28,8 @@ f2 = fig(104, ''.join(text(20, 22 + 30 * i, n, 'start', K, 1) + line(70, 18 + 30
      for i, (n, c, s, ok) in enumerate([('copy A', A, '1,570', 1), ('copy B', A, '1,570', 1), ('copy C', 'var(--rule-strong)', '1,567', 0)])) + text(256, 12, 'ms'), 'Every primary alignment and every place that ties exactly for the best score are used')
 # ---- step 3
 f3a = fig(92, ''.join(read(12 + 11 * i, [(30 + d, 90), (140, 190), (240, 290 - e)]) for i, (d, e) in enumerate([(0, 0), (8, 4), (3, 10)])) + model(58, E3) + text(160, 86, 'one isoform, 3 reads', 'middle', A), 'Reads with one intron chain become one isoform')
-f3b = fig(92, read(12, [(30, 90), (140, 190)]) + read(24, [(140, 190), (240, 290)]) + read(44, [(40, 90), (140, 190), (240, 280)], O) + text(160, 66, 'its junctions are each in another read', 'middle') + text(160, 82, 'no read contains the whole chain', 'middle'), 'A one-read isoform whose junctions are confirmed by other reads')
+f3b = fig(92, ''.join(read(12 + 9 * i, E3) for i in range(3)) + text(314, 30, '12', 'end', K) + read(48, E3[1:], O) + text(314, 54, '2', 'end', R) + no(125, 54) + text(160, 74, '12 reads go on to an intron upstream, 2 do not:', 'middle') + text(160, 88, '(12 + 1) / (2 + 1) = 4.3, over 3.22', 'middle'), 'A transcript without its 5′ part is dropped when many more reads go on to an intron upstream')
+f3o = fig(104, ''.join(text(20, 14 + 42 * i, n, 'start', K, 1) + read(4 + 42 * i, [(90, 130), (170, 210), (250, 290)], O) + read(12 + 42 * i, [(96, 130), (170, 210), (250, 284)], G) + model(21 + 42 * i, [(90, 130), (170, 210), (250, 290)]) for i, n in enumerate(['copy A', 'copy B'])) + text(160, 98, 'the same 2 reads fit both copies equally well', 'middle'), 'Two reads that fit two copies equally well give a transcript at both; both are labelled')
 f3c = fig(92, model(14, [(30, 80), (120, 165), (205, 250)]) + text(262, 23, '1,000', 'start', K) + model(40, [(30, 80), (120, 145), (205, 250)], 'var(--rule-strong)') + text(262, 49, '8', 'start', R) + no(282, 49) + text(160, 76, 'reads; 8 is under 1% of 1,000', 'middle'), 'An isoform with under 1% of the reads of the main isoform is dropped')
 f3d = fig(100, model(12, E3) + ''.join(read(34 + 8 * i, [(34 + 3 * i, 90), (140, 190), (190, 214)], O) for i in range(5)) + line(214, 8, 214, 78, G, 1.2, '3,2') + text(160, 92, '5 reads stop together inside the intron', 'middle', G), 'A shorter isoform is kept when its reads stop together inside an intron of the longer one')
 f3e = fig(96, model(12, E3) + ''.join(read(34 + 7 * i, [(30, 90), (140, 290)], O, 4) for i in range(4)) + text(160, 76, 'intron left in: dropped under a tenth of the', 'middle') + text(160, 90, 'spliced reads, unless 8 start and stop together', 'middle'), 'Retained-intron form')
@@ -64,9 +66,14 @@ f4o = fig(112, text(10, 14, 'three candidates, one place', 'start', K) + model(2
 # ---- step 4, 5
 f4 = fig(96, ''.join(text(20, 20 + 26 * i, f'locus {i + 1}') + line(70, 16 + 26 * i, 300, 16 + 26 * i, 'var(--rule-strong)', 2) + ''.join(rect(a, 11 + 26 * i, b - a, 10, A, .8) for a, b in ex)
      for i, ex in enumerate([[(80, 120), (170, 205), (255, 295)], [(84, 124), (174, 209), (250, 290)], [(90, 150), (220, 280)]])) + line(100, 22, 104, 37, G, 1.5) + line(187, 22, 191, 37, G, 1.5) + line(275, 22, 270, 37, G, 1.5) + text(185, 92, 'every locus against every other', 'middle'), 'Each locus is compared with every other as one sequence')
-f4b = fig(124, text(20, 24, 'locus 1', 'start', K) + rect(80, 15, 60, 12, A, .8) + rect(200, 15, 60, 12, A, .8) + text(20, 60, 'locus 2', 'start', K) + rect(92, 51, 62, 12, B, .8) + rect(246, 51, 62, 12, B, .8)
-      + rect(92, 29, 48, 20, G, .25) + rect(246, 29, 14, 20, R, .25) + text(116, 82, '80% and 77%', 'middle', K, 1) + text(116, 96, 'matched', 'middle', G) + text(253, 82, '23% and 23%', 'middle', K, 1) + text(253, 96, 'not matched', 'middle', R)
-      + text(160, 117, '1 of 2 exons matched: half, enough', 'middle'), 'Two exons match when their overlap is at least half of each; at least half of the exons must match')
+f4b = fig(252, text(24, 12, 'locus 1', 'start', K, 1) + text(312, 12, 'reads', 'end') + ''.join(model(y, e, c, o) + text(312, y + 9, n, 'end', K if c in (A, B) else M, c in (A, B)) for y, e, c, o, n in (
+        (18, [(24, 52), (76, 104), (180, 208), (234, 262)], 'var(--rule-strong)', 1, '12'), (34, [(24, 52), (76, 104), (128, 156), (164, 174), (180, 208), (234, 262)], 'var(--rule-strong)', 1, '30'),
+        (50, [(24, 52), (76, 104), (128, 156), (180, 208), (234, 262)], A, 1, '210'), (90, [(28, 56), (78, 108), (130, 156), (198, 226)], B, 1, '95'), (106, [(28, 56), (130, 156), (198, 226)], 'var(--rule-strong)', 1, '8')))
+      + rect(164, 34, 10, 10, O) + ''.join(f'<polygon points="{a},61 {b},61 {d},89 {c},89" style="fill:{G}" opacity=".25"/>' for a, b, c, d in ((24, 52, 28, 56), (76, 104, 78, 108), (128, 156, 130, 156)))
+      + text(203, 79, '✕', 'middle', R, 1) + text(24, 130, 'locus 2', 'start', K, 1) + text(312, 130, '3 of 4 exons match: enough', 'end', G, 1) + line(24, 142, 312, 142, 'var(--rule)')
+      + text(24, 160, 'when two exons match', 'start', K, 1) + rect(64, 170, 60, 12, A, .8) + rect(200, 170, 60, 12, A, .8) + rect(76, 200, 62, 12, B, .8) + rect(246, 200, 62, 12, B, .8) + rect(76, 183, 48, 16, G, .25) + rect(246, 183, 14, 16, R, .25)
+      + text(101, 229, '80% and 77%', 'middle', K, 1) + text(101, 244, 'match', 'middle', G) + text(254, 229, '23% and 23%', 'middle', K, 1) + text(254, 244, 'no match', 'middle', R),
+      'Two loci with their isoforms and read counts. Only the isoform with the most reads of each locus is compared: 3 of 4 exons match. Below: two exons match when their overlap is at least half of each')
 f4c = fig(124, text(20, 24, 'longer', 'start', K) + rect(80, 15, 210, 12, A, .3) + rect(80, 15, 84, 12, A, .9) + text(20, 60, 'shorter', 'start', K) + rect(80, 51, 100, 12, B, .3) + rect(80, 51, 84, 12, B, .9)
       + rect(80, 29, 84, 20, G, .25) + text(296, 42, 'aligned: 840 bases', 'end', G) + text(20, 86, 'longer: 840 of 2,100 = 40%, 30% needed', 'start') + text(20, 104, 'or shorter: 840 of 1,000 = 84%, 70% needed', 'start') + text(20, 120, 'one of the two is enough', 'start', G),
       'The alignment covers at least 30 % of the longer locus or 70 % of the shorter')
@@ -148,14 +155,14 @@ MT = [('SD genes', 'shared exons, as Soto et al.', 'minimap2 -c --end-bonus 5 --
 mmt = lambda h, R: '<div style="overflow-x:auto"><table><tr>' + ''.join(f'<th>{x}</th>' for x in h) + '</tr>' + ''.join('<tr>' + ''.join(f'<td>{x}</td>' for x in r) + '</tr>' for r in R) + '</table></div>'
 MMP = ('<details class="pt mm" id="minimap2"><summary>Every minimap2 command of the pipeline, in full</summary>' + mmt(('Where', 'What is aligned', 'Command', ''), [(a, b, f'<code>{c}</code>', d) for a, b, c, d in MM])
        + '<p class="lim">Version 2.30. The number of threads (-t) is left out: it does not change the result. Steps 2, 3, 6, 7, 8 and 9 take their reads from the alignments of step 1; no read is aligned to the genome again.</p><p style="font-weight:600;margin:12px 0 0;font-size:13.5px">On other tabs</p>' + mmt(('Tab', 'What is aligned', 'Command'), [(a, b, f'<code>{c}</code>') for a, b, c in MT]) + '</details>')
-panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subtitle">Rustle at its defaults (tools/rustle_pipeline.sh all) · drawings are schematic unless they name a gene · counts: human testis A119b on CHM13</p>\n'
+panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subtitle">Rustle at its defaults (tools/rustle_pipeline.sh all) · drawings are schematic unless they name a gene · counts: human testis A119b on CHM13, run of 29 Dec, before the current defaults</p>\n'
  + q('Assembly')
  + step(1, 'Align the reads', 'minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.8 -G 400k --secondary=yes genome.fa flnc.fq', grid(card(f1, 'Kept in the BAM:', 'the primary and every secondary alignment from 0.8 of its score.')))
  + step(2, 'Choose the alignments', '', grid(card(f2, 'Used:', 'every primary, and every place whose score (minimap2 ms) ties exactly with the read’s best. Nothing else.')) + lim('Limit: an unexpressed copy identical to an expressed one still gets a transcript.'))
  + step(3, 'Assemble isoforms', '', grid(
-     card(f3a, 'Isoform', '= reads with one intron chain, 2 or more.'),
-     card(f3b, 'One read is enough', 'when no read contains its chain, every junction is in another read, it has an open reading frame, and its score is 0.25 or more.'),
-     card(f3c, 'Rare isoform:', 'dropped under 1% of the main isoform’s reads; kept and tagged when its chain score is 0.2 or more.'),
+     card(f3a, 'Isoform', '= reads with one intron chain, 2 or more. One read alone is not enough.'),
+     card(f3b, 'Missing 5′ part:', 'a transcript is dropped when far more reads have its introns and go on to another intron upstream than have exactly its introns: (reads that go on + 1) / (exact reads + 1) over 3.22.'),
+     card(f3c, 'Rare isoform:', 'dropped under 1% of the main isoform’s reads.'),
      card(f3d, 'Part of a longer isoform:', 'dropped; kept when 5 reads stop together 20 bp or more inside an intron of the longer one.'),
      card(f3e, 'Retained intron:', 'dropped under a tenth of the spliced form’s reads; kept when 8 reads start and stop together.'),
      card(f3f, 'Ends:', 'the furthest start and end that a tenth of the reads (at least 2) reach within 10 bp.'),
@@ -166,7 +173,8 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
      card(f3l, 'Join of two loci:', 'a transcript crossing from one locus into the next is dropped when the transcripts on each side have at least 10 times its reads.'),
      card(f3m, 'Piece from internal priming:', 'a piece of a longer isoform that ends before a genomic A stretch, or starts inside one of its exons, is dropped when it has under 3 times the longer one’s reads. Only in libraries where at least 15% of the pieces missing the 3′ part end before 12 or more A’s.'),
      card(f3n, 'No read spans it:', 'a single-exon model of 3 kb or more is dropped when no unspliced read covers half of it.'),
-     card(f3i, 'Single-exon model:', '3 unspliced reads starting within 50 bp and ending within 50 bp. Dropped under 200 bp, inside a longer one, touching a spliced exon of its strand, or at an A-rich end without a polyA signal; the A run that ends the reference sequence itself does not count.'))
+     card(f3i, 'Single-exon model:', '3 unspliced reads starting within 50 bp and ending within 50 bp. Dropped under 200 bp, inside a longer one, touching a spliced exon of its strand, or at an A-rich end without a polyA signal; the A run that ends the reference sequence itself does not count.'),
+     card(f3o, 'Copies the reads cannot settle:', 'spliced transcripts at several copies whose reads fit them equally well, with fewer than two different reads per copy, are labelled unresolved_copies. None is dropped.'))
    + tile(('main', 'transcripts, main assembly'), ('final', 'in the final GTF'), ('refseq', 'exact RefSeq chains (precision ' + C['refseq_p'] + ')'))
    + '<details class="pt"><summary>Experimental, off by default: candidate members, left-out transcripts similar to another locus by protein or sequence</summary><div class="mono-line">rustle family-members sample.final.gtf sample.ranked.gtf reads.bam genome.fa sample.family_members.gtf</div>' + grid(
      card(f4a, '1. Candidates:', 'transcripts of three or more exons that the rules above left out; 3 reads with the same introns, where an intron lacks the usual splice site (GT-AG, GC-AG, AT-AC).'),
@@ -177,20 +185,21 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
      card(f4o, '5. One per place:', 'the best candidate is added to the final GTF, tagged rescued "family". family_like names the closest match; family_dna_identity, family_dna_aligned and family_protein_identity say how similar the two are.'),
      card(f4u, '6. Not a fragment:', 'left out when one of its exons holds a whole intron of a final transcript, or when its introns are a consecutive part of that transcript’s.'))
    + tile(('members', 'candidate members, when it is on'))
-   + lim('Runs before the families are called; the family tables of step 5 do not list these transcripts. RUSTLE_FAMILY_MEMBERS=1 turns it on; =dna replaces it with step 6. Nearly all of these transcripts rest on one read.') + '</details>')
+   + lim('Runs before the families are called; the family tables of step 5 do not list these transcripts. RUSTLE_FAMILY_MEMBERS=1 with RUSTLE_ON=oneread turns it on; =dna replaces it with step 6. Nearly all of these transcripts rest on one read.') + '</details>')
  + q('Families')
  + step(4, 'Compare the loci', MM_ALL + '<br>mcl_families --from-gtf sample.gtf --fasta genome.fa --min-exon-share 0.5 --inflation 2.0 --sd-down-weight-bed sedef.bed --sd-down-weight 0.25',
      grid(card(f4, 'All against all, one sequence per locus:', 'minimap2 with the preset asm10 aligns the file of all loci to itself; -X skips a locus against itself and takes each pair once. The sequence is the span of the locus, with the exons of its most-supported isoform. All isoforms stay in the GTF.'),
-     card(f4b, 'Exons, reciprocal coverage:', 'two exons match when they overlap by 50% or more of both lengths. At least half of the exons of the locus with fewer exons must match in one alignment.'),
+     card(f4b, 'One isoform per locus:', 'the one with the most reads. At least half of the exons of the isoform with fewer exons must match in one alignment. Two exons match when they overlap by 50% or more of both lengths. An exon found only in another isoform (orange) is not compared.'),
      card(f4c, 'Whole locus, coverage:', 'aligned bases (introns count) over the exon length: 0.30 or more of the longer locus, or 0.70 or more of the shorter. Link weight = identity × this coverage.'),
      card(f4d, 'Down-weighting (--sd-down-weight 0.25):', f'links outside segmental duplications count less. The BED file lists the genome’s duplications, found by SEDEF from the DNA alone. A link counts in full when the two loci lie in the two copies of one duplication (half of the exons and of the span, or more). Any other link keeps a quarter of its weight: it is not removed. Without the file every link counts in full. Turned off in six samples: {df} more false pairs and {dt} more true ones.')) + PT + tile(('loci', 'loci compared')))
  + step(5, 'Group them into families', '', '<figure class="card real">' + real('families') + '</figure>' + grid(
      card(f5b, 'Link:', '300 bp or more aligned on exons at identity 0.70 or more, over half of the exons of the smaller locus. Weight × 0.25 unless the two loci lie in the two copies of one segmental duplication (step 4). Family = MCL cluster (inflation 2.0).'),
      card(f5c, 'Copy:', 'a member with a partner at identity 0.995 or more over 0.8 of the shorter. Any other member is a paralog.'),
      card(f5d, 'Gene family:', 'older relatives join by protein. ORF of 100 amino acids or more; 50% similar positions over 0.35 of the longer protein, score 80 or more; MCL 2.0.'))
+   + mcl.html()
    + tile(('families', 'families'), ('fam_members', 'member loci'), ('copies', 'of them copies'), ('pair_pr', 'pair precision / recall v Compara'))
    + lim('Human HG002: 0.825 / 0.331.'))
- + step(6, 'Family-wise assembly', 'RUSTLE_FAMILY_MEMBERS=dna rustle_pipeline.sh all --bam reads.bam --fasta genome.fa --out PREFIX', '<figure class="card real">' + pair('ZNF679') + '<figcaption><b>ZNF679 and its closest match ZNF733P.</b> Real reads. Orange: reads with all introns of the candidate member.</figcaption></figure>' + grid(
+ + step(6, 'Family-wise assembly', 'RUSTLE_ON=oneread RUSTLE_FAMILY_MEMBERS=dna rustle_pipeline.sh all --bam reads.bam --fasta genome.fa --out PREFIX', '<figure class="card real">' + pair('ZNF679') + '<figcaption><b>ZNF679 and its closest match ZNF733P.</b> Real reads. Orange: reads with all introns of the candidate member.</figcaption></figure>' + grid(
      card(f4e, '1. Empty place:', 'a transcript left out in step 3, at a place without a final transcript. Three or more exons, not a fragment of a final transcript (step 3).'),
      card(f6r, '2. Similar in DNA:', 'half of its spliced sequence, and 300 bp or more, aligns to another transcribed locus; half of that is not soft-masked.'),
      card(f6s, '3. Compared with all loci:', 'steps 4 and 5 once more, with these transcripts among the loci.'),

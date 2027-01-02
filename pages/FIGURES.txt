@@ -5,6 +5,7 @@ tab / figure                               tables                               
 Pipeline steps: rule schematics            none (schematic)                                     pseudocode/steps/build.py
 Pipeline steps: count tiles                pseudocode/steps/counts.tsv                          pseudocode/steps/build.py
 Pipeline steps: CT47 + CT45 families       pseudocode/steps/fig/families.tsv                    pseudocode/steps/fig/draw.py
+Pipeline steps: how MCL works (8 figures)  pseudocode/steps/fig/mcl.tsv                         pseudocode/steps/fig/mcl.py
 Pipeline steps: CT47 copies                pseudocode/steps/fig/copies.tsv                      pseudocode/steps/fig/draw.py
 Pipeline steps: ZNF679 reads               family/tables/loci.json                              pseudocode/steps/build.py
 Pipeline steps: haplotype reads            none (schematic)                                     pseudocode/steps/fig/haplotypes.svg
@@ -39,6 +40,9 @@ SD genes: by identity, nucmer bars         soto/tables/embedded/{identity_bins.j
 SD genes: nucmer dot plots                 none (a synthetic genome made by the page)           base.html
 Primary among equal scores: every chart    primary/tables/primary.json                          primary/build/template.html
 Primary alignment and PSVs                 psv/tables/                                          psv/build/build.py
+People and species: every chart           graph/tables/graph.json                              graph/build/template.html
+Assigning reads to copies: every chart   assign_reads/tables/*                                 assign_reads/build/template.html
+Copies the genome lacks: every chart     missing/tables/*                                      missing/build/template.html
 Trees                                      trees/tables/ (distances, newick; fig/*.svg by jobs/plot.R)   trees/build/build.py
 Trees: other methods, TBC1D3, SRGAP2      trees/tables/methods/*                               trees/build/methods.py
 Data                                       data/tables/DATA.public.tsv                          data/build/build.py

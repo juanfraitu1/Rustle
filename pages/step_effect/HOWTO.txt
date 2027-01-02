@@ -1,0 +1,11 @@
+"What each step changes" (user, 2 Jan 2027: what is left of Rustle without comparing family members, and what do comparing loci, MCL and sharing information add?)
+Not a tab of the public page yet; a private draft was published by itself.
+  python3 step_effect/build/build.py OUT.html        then inline or link theme.css (site.py does it for tabs)
+tables/steps.json = jobs/table.py RUN (workspace step_effect_2027-01-02), from
+  run.sbatch SAMPLE ARM     all = the whole pipeline, to = `all --to assemble --no-flag`; final.gtf has the same SHA-256 in four of four libraries (table.py stops if not).
+                            Also ties = `assemble --seed-pool own`, the recipe of the Assembly tab: 7 to 125 transcripts apart from `all`, because `assemble` by itself also repairs short exons. Not the families.
+  chains.py                 spliced intron chains per step, 12 libraries, runs of pages_runs_2026-12-29c (5f111084)
+  components.sh             the graph before MCL as connected components, and MCL's clusters, scored with pair-score (gene universe of the Family tab)
+  steps.sbatch              family genes with a transcript per step (ledger.py of row 2605)
+`assemble` alone seeds from primaries only. The pipeline with ties and without families is `all --to assemble` (or `assemble --seed-pool own`).
+one_read is typed from family/HOWTO.txt (rerun of 29 Dec, 5f111084).

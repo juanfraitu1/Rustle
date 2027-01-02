@@ -18,7 +18,7 @@ PAT = re.compile(r'\$\{(RUSTLE_[A-Z0-9_]+):?[-=]([^}$]*)\}')
 STEP = re.compile(r'step_on ([a-z0-9-]+) ([01])\b'); OPT = re.compile(r'--([a-z0-9-]+) ([a-z0-9.]+)'); env = lambda w: 'RUSTLE_' + w.upper().replace('-', '_')
 SAME = {'on': '1', 'drop': '1', 'off': '0'}   # the words of a switch that became a step
 
-LABEL = {'steps': 'pipeline steps', 'rules': 'rule effects', 'lrgasp': 'LRGASP', 'comparison': 'assembler comparison', 'comparison-quant': 'quantification', 'family': 'family-wise assembly', 'paralog-splicing': 'splicing of paralogs', 'soto': 'SD genes', 'usage': 'differential usage', 'yag': 'Y gene families'}
+LABEL = {'steps': 'pipeline steps', 'rules': 'rule effects', 'lrgasp': 'LRGASP', 'comparison': 'assembler comparison', 'comparison-quant': 'quantification', 'family': 'family-wise assembly', 'paralog-splicing': 'splicing of paralogs', 'soto': 'SD genes', 'usage': 'differential usage', 'yag': 'Y gene families', 'graph': 'people and species'}
 
 def defaults(text):
     d = {}

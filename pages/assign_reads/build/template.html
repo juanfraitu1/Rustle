@@ -1,0 +1,91 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Assigning reads to copies</title>
+<meta name="claude:search" content="Tests of assigning long RNA reads to the gene copy they come from, in figures: how often minimap2's primary alignment is the true copy by its lead, the 10-point lead for single copies and for groups, methods that try to move reads (PSV votes, Winnowmap, DuploMap, Strainy, IsoCon, haplotypes), amounts of near-identical copies, and a table of every test with its result.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--one:light-dark(#0b6b74,#5cc4cc);--two:light-dark(#b4560f,#f0a060);--non:light-dark(#b9c3c8,#4b575d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;overflow-x:clip}
+section,header{padding:clamp(24px,3.2vw,44px) max(3vw,16px)}section{border-top:1px solid var(--line)}.in{max-width:1400px}
+h1{margin:0 0 12px}h2{margin:0 0 8px}h3{font-size:17px;margin:0 0 6px}p{max-width:72ch;margin:0 0 12px}.s{color:var(--soft);font-size:14.5px}
+.part{font-size:clamp(24px,2.4vw,30px)!important;margin:0 0 6px}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{font-size:13.5px;fill:var(--ink)}svg .t{fill:var(--soft)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 60px}.w{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:30px 56px;align-items:center}
+@media(max-width:860px){.g2,.w{grid-template-columns:minmax(0,1fr)}}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14.5px;margin:6px 0 16px}.key i{display:inline-block;width:14px;height:12px;border-radius:2px;margin-right:7px;vertical-align:-1px}.key i.o{border-radius:50%;width:12px}
+.pick{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}.pick button{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--ink);font-size:15px;cursor:pointer}
+.b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:15px;margin:0 0 14px}.b span:nth-child(2){font-variant-numeric:tabular-nums;font-weight:650}.b .bar{grid-column:1/-1;height:14px;display:flex;gap:2px;background:var(--t-fill);border-radius:3px}.b .bar b{display:block;height:100%;border-radius:3px}.b .s{grid-column:1/-1}
+.ld{font-size:clamp(17px,1.5vw,20px);line-height:1.45;max-width:62ch}
+summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:650}
+
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 40px}@media(max-width:860px){.three{grid-template-columns:minmax(0,1fr)}}
+#ans{margin:18px 0 0;padding-left:1.3em;max-width:78ch;font-size:17px}#ans li{margin:0 0 10px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}th{color:var(--soft);font-weight:500}td:last-child,td:first-child{white-space:nowrap}
+@media(max-width:760px){#all thead{display:none}#all tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}#all td{display:block;border:0;padding:2px 0}#all td:nth-child(2){font-weight:650}}
+.mv{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr) 130px;gap:4px 16px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.mv .bar{display:flex;height:14px;gap:2px}.mv b{height:100%;border-radius:3px}.mv>:last-child{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:620px){.mv{grid-template-columns:minmax(0,1fr) auto}.mv .bar{grid-column:1/-1;order:3}}
+</style></head><body>
+<header><div class="in"><h1>Which gene copy does each read come from?</h1>
+<p class="ld">Tested on reads whose copy is known: real reads compared with the donor’s own genome, simulated reads, and gene copies planted in a genome.</p>
+<ol id="ans"><li><b>Most reads are assigned, and rightly.</b> Of 125,509 real reads from human gene families whose copy is known, 99.5 % have their primary alignment at the true copy. Another person’s or animal’s genome can lower this.</li>
+<li><b>Ties are reported as ties.</b> A read that fits several copies equally well is kept at all of them and shared equally in the amounts. Copies that are nearly identical also get one amount as a group.</li>
+<li><b>Moving reads afterwards rarely helps.</b> Most methods tried here move more reads away from their copy than to it. Alleles from many other people are the exception, for a small share of the reads.</li></ol></div></header>
+
+<section><div class="in"><h2>The larger the lead, the surer the copy</h2>
+<p>Real reads of HG002 from gene families, aligned to another person’s genome (CHM13). Lead: how far the score of the primary alignment is above the next place.</p>
+<div class="g2"><div><h3>Reads, by lead</h3><div id="n"></div></div><div><h3>Primary at the true copy</h3><div id="r"></div></div></div>
+<p style="margin-top:14px">A limit of 10 points keeps the safest reads. It also sets aside those with a lead of 6 to 10, where the primary is right for 97 % of the reads that can be judged. At a lead of 0 the choice between the places is arbitrary: <a href="#primary" data-go="primary">Primary among equal scores</a>.</p></div></section>
+
+<section><div class="in"><div class="g2"><div><h2>It depends on the genome</h2>
+<p>Share of real reads whose primary is at the true copy. Each dot is one genome the reads were aligned to.</p><svg id="g" role="img"></svg></div>
+<div><h2>What a tied read can tell</h2>
+<p>5,871 real reads fit two copies that differ somewhere else. Is there a difference within the read?</p><div id="tie"></div><p class="s">Where there is none, no comparison of the read’s own bases can name the copy.</p></div></div></div></section>
+
+<section><div class="in"><h2>A lead of 10 points: over one copy, or over a group of copies</h2>
+<p>Real HG002 reads that are close to a tie between single copies. A group holds copies at least 99 % identical, two copies in the median. “Right” means the same answer as the published 10-point filter (Guitart et al. 2024), run on HG002’s own two haplotypes.</p>
+<div class="g2"><div><h3>Decided</h3><div id="d"></div></div><div><h3>Right, of those decided</h3><div id="dr"></div></div></div>
+<p style="margin-top:14px">The answer for a group is “one of these copies”. With groups made from the sample alone, 80 % are decided in HG002 and 74 % in a gorilla; 96.6 % and 99.3 % of these are right.</p></div></section>
+
+<section><div class="in"><h2>Can another method place the reads better?</h2>
+<p>Each method was compared with minimap2’s primary on the same reads. Bars show the split between reads moved to their true copy and reads moved away from it.</p>
+<div class="key"><span><i style="background:var(--one)"></i>moved to the true copy</span><span><i style="background:var(--two)"></i>moved away from it</span></div>
+<div id="mv"></div>
+<p style="margin-top:14px">Winnowmap’s gain on HG01106 comes from one gene family, HLA-DRB; without it, it loses on both genomes.</p></div></section>
+
+<section><div class="in"><h2>Amounts: one number per copy, or per group</h2>
+<p>Planted reads with known amounts in four ape species, from genes with a very similar copy. Share of amounts within 10 % of the truth.</p>
+<div class="key"><span><i style="background:var(--one)"></i>group of copies at least 99 % identical</span><span><i style="background:var(--two)"></i>each copy alone</span></div>
+<div class="g2"><div><h3>Genome of the animal itself</h3><div id="a1"></div></div><div><h3>Its other haplotype</h3><div id="a2"></div></div></div></div></section>
+
+<section><div class="in"><h2>Every test on this page, and its result</h2><p id="cnt"></p>
+<div class="scroll"><table id="all"><thead><tr><th>Date</th><th>Method</th><th>Tested on</th><th>Result</th><th>Outcome</th></tr></thead><tbody></tbody></table></div>
+<p class="s" style="margin-top:12px">Outcome: against the limits or expectations written down before the test. Passed: all held. Partly: some held. Failed: the main one did not hold. Answered: a question, decided by the count. The number after the date is the row in the project’s register.</p></div></section>
+
+<section><div class="in"><details><summary>How the tests were made, and what they do not show</summary>
+<p><b>True copy of a real read.</b> The read is aligned to the donor’s own two assembled haplotypes; the copy it fits best there is taken as its origin. Reads that fit several copies equally well have no known origin and are not judged. So 99.5 % is the share among reads that can be judged, not among all reads.</p>
+<p><b>Lead.</b> Measured on minimap2’s ranking score (ms). Judged reads per group: 34, 104, 281 and 14,739. The 34 and 104 are few. Of the reads with a lead of 1 to 5, 90 % fit several of the donor’s copies equally; at 6 to 10, 65 %.</p>
+<p><b>Gorilla.</b> Much of the loss on the other haplotype is in HLA genes; without HLA class I it is 87 % instead of 81 %.</p>
+<p><b>Groups.</b> The decision for a group is an optional step of Rustle. The amounts per group are written by default. A group of several copies is not an assignment to one of them.</p>
+<p><b>Moved reads.</b> The tests differ in their reads and in how the true copy was set, so compare the two sides of a bar, not the counts of two bars. For “both haplotypes”, 127 of the 157 reads went to a place the reference does not have. Strainy, IsoCon and correlation clustering were tested on 32 gene families. VACmap and changed settings of minimap2 are in the table only.</p>
+<p><b>Alleles of 96 haplotypes.</b> An optional step, for human only. Of the 149 real reads, 136 are at one gene, CCZ1B.</p>
+<p><b>The published 10-point filter</b> compares groups of copies across many assembled human genomes. Tests that apply it to one genome and to single copies are adaptations.</p>
+<p><b>Not in the table.</b> Settings of a listed test that were tried along the way, and tests shown on other tabs: <a href="#family-proof" data-go="family-proof">Family finding, tested</a>, <a href="#psv" data-go="psv">Primary alignment and PSVs</a>, <a href="#psv-effect" data-go="psv-effect">Reads by number of PSVs</a>. The tests ran between November 2026 and January 2027, each with the Rustle version of its day.</p></details></div></section>
+<script>
+{
+const D=/*DATA*/,$=s=>document.querySelector(s),nf=x=>x.toLocaleString('en-US');
+const bar=(t,v,p,c,note)=>`<div class="b"><span>${t}</span><span>${v}</span><span class="bar" aria-hidden="true"><b style="width:${p}%;background:var(--${c})"></b></span>${note?`<span class="s">${note}</span>`:''}</div>`,pc=(x,k=0)=>(100*x).toFixed(k)+' %';
+const mx=Math.max(...D.lead.map(l=>l[1]));
+$('#n').innerHTML=D.lead.map(([l,n])=>bar(l,nf(n),100*n/mx,'non')).join('');
+$('#r').innerHTML=D.lead.map(([l,,r,k])=>bar(l,pc(r,r>.99?1:0),100*r,'one')).join('');
+$('#tie').innerHTML=bar('No difference within the read','91 %',90.9,'non','5,338 reads')+bar('A difference, or another reason','9 %',9.1,'one','533 reads');
+const two=(a,b)=>bar('over every other copy',pc(a,1),100*a,'two')+bar('over every other group',pc(b,1),100*b,'one');
+$('#d').innerHTML=two(.147,.784);$('#dr').innerHTML=two(.793,.98);
+$('#a1').innerHTML=bar('groups','95 %',95.2,'one')+bar('each copy alone','33 %',32.6,'two');$('#a2').innerHTML=bar('groups','82 %',81.9,'one')+bar('each copy alone','18 %',18,'two');
+{const svg=$('#g');let w=0;const draw=()=>{const W=svg.clientWidth||500,x=v=>8+(W-70)*(v-.8)/.2;svg.setAttribute('viewBox',`0 0 ${W} 300`);svg.setAttribute('aria-label',D.genomes.map(([l,v])=>`${l}: ${[v].flat().map(q=>pc(q,1)).join(', ')}`).join('; '));
+svg.innerHTML=[.8,.85,.9,.95,1].map(v=>`<line x1="${x(v)}" x2="${x(v)}" y1="4" y2="268" stroke="var(--line)"/><text class="t" x="${x(v)}" y="290" text-anchor="${v===.8?'start':'middle'}">${Math.round(100*v)} %</text>`).join('')+D.genomes.map(([l,v],i)=>{const y=22+i*52,V=[v].flat(),s=V.length>1?`${pc(Math.min(...V),1)} to ${pc(Math.max(...V),1)}`:pc(V[0],1);return `<text x="8" y="${y}" style="paint-order:stroke;stroke:var(--t-bg);stroke-width:4">${l}: ${s}</text><line x1="${x(.8)}" x2="${x(1)}" y1="${y+16}" y2="${y+16}" stroke="var(--t-fill)" stroke-width="3"/>`+V.map(q=>`<g><title>${l}: ${pc(q,1)}</title><circle cx="${x(q)}" cy="${y+16}" r="6" fill="var(--one)" stroke="var(--t-bg)" stroke-width="1.5"/></g>`).join('')}).join('')};new ResizeObserver(()=>{if(svg.clientWidth!==w){w=svg.clientWidth;draw()}}).observe(svg);draw()}
+$('#mv').innerHTML=[...D.moved].map(([m,o,a,b])=>`<div class="mv" title="${m}, ${o}: ${nf(a)} moved to the true copy, ${nf(b)} away from it"><span>${m}<br><span class="s">${o}</span></span><span class="bar" aria-hidden="true">${a?`<b style="width:${100*a/(a+b)}%;background:var(--one)"></b>`:''}<b style="width:${100*b/(a+b)}%;background:var(--two)"></b></span><span>${nf(a)} : ${nf(b)}</span></div>`).join('');
+const C=['passed','partly','failed','described','answered'].map(o=>[o,D.t.filter(t=>t[6]===o).length]);console.assert(C.reduce((s,c)=>s+c[1],0)===D.t.length);
+$('#cnt').textContent=`${D.t.length} tests: `+C.map(c=>`${c[1]} ${c[0]}`).join(', ')+'.';
+$('#all tbody').innerHTML=D.t.map(([r,d,m,k,w,q,o])=>`<tr><td>${d}<br><span class="s">${r}</span></td><td>${m}</td><td>${w}<br><span class="s">${k} reads</span></td><td>${q}</td><td style="font-weight:650">${o}</td></tr>`).join('');
+document.addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(a){e.preventDefault();try{parent.location.hash=a.dataset.go}catch(x){location.hash=a.dataset.go}}});
+}
+</script></body></html>

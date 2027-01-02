@@ -1,0 +1,40 @@
+# one line per test: register row, method, reads, tested on, result, outcome against the limits set before, strings (separated by ~) that build.py looks up in the register row. The date comes from the row.
+1777	Variants of the sample itself, added to a graph of the genes	real	HG002 on CHM13, 710 reads with a close second place	7 reads moved to the right copy, 48 to a wrong one	failed	7 right / 48 wrong~710 decidable
+1778	Assign by the bases that differ between copies	real	The same 710 reads	Decides 7 of them: 5 right, 2 wrong	failed	7 (5 right, 2 wrong~710 decidable
+1782	Another aligner: Winnowmap	real	The same reads	18 reads fixed, 52 broken	failed	fixes 18, breaks 52
+1783	Bases seen in the sample’s own clear reads	real	The same 710 reads	5 reads moved to the right copy, 12 to a wrong one	failed	5 right / 12 wrong
+1786	Take the copy with the highest alignment score when it leads by more than 10	real	HG002 on CHM13; a gorilla on its own genome	At a lead of 11 to 50 it is wrong for 16.7 % and 40.0 %; keeping minimap2’s primary is wrong for 0.9 % and 0.08 %	failed	wrong 16.7%~40.0%~0.9% and 0.08%
+1844	DuploMap, which places reads by PSVs	real	TBC1D3 genes, 36 reads	None fixed; 14 right reads moved away	failed	fixes 0~moves 14 right reads
+1918	Assembly with every tied place, then a label per copy	planted	133 human gene copies, compared with other assemblers	At 3 reads per copy 125 copies found, 120 after the label, StringTie 95; at 5 reads the lead is gone (128, 117, 121)	partly	mode 125, mode + EM 120, StringTie 95 of 133~128 / 117 / 121
+1923	Ignore the typical sequencing errors when comparing	real	HG002 and a gorilla	4 reads fixed, 39 broken; none moved in the gorilla	failed	moves 44, fixes 4, breaks 39~0 reads moved
+1936	Another aligner: VACmap	real	HG002, 600 reads with a close second place	248 wrong; minimap2’s primary 47	failed	352 / 248~553 / 47
+1940	32 other settings of minimap2	real	The same 600 reads	40 to 54 wrong, two settings far more; the default 47	failed	40 to 54 of 600 against 47~32 real~282, 353
+1954	Keep the primary when it leads by 10	real	HG002 and a gorilla	Right for 99.89 % and 99.995 %; applies to 9 to 15 % of the near ties	passed	99.89% / 99.995%~11.7 / 9.6 / 15.4 / 8.7%
+1972	The 10-point filter as published, on the donor’s two own haplotypes	real	HG002, 136,074 reads	Keeps 98.9 % of the reads; the primary on CHM13 names the same gene copy for 91.5 %, less than the 95 % expected	failed	retains 98.9%~E1 FAILS (91.5%~>= 95%
+1974	The 10-point lead between groups of near-identical copies	real	HG002, 7,051 reads that tie between single copies	Decides 78 % instead of 15 %; 98 % right	passed	7,051 reads~78.4% retained, 98.0% right~per copy 14.7%
+1975	The same, with groups made from the sample alone	real, planted	HG002, a gorilla, planted copies	80 % and 74 % decided, 96.6 % and 99.3 % right; planted 82 to 85 %, all right	passed	80.0%, 96.6%~99.3%; 74.3%~82.4-84.6%, 100%
+2002	The primary by its lead	real	HG002 and a gorilla	Right for 99.9 % above 10, 97 % at 6 to 10, 84 % at 1 to 5, half at 0	partly	0.999 [14,739]~0.972 [281]~0.840 [104]~0.486 [34]~M2 FAILS
+2044	Could reads that are linked to each other ever settle a tie?	real	HG002, 5,871 reads that fit two copies which differ elsewhere	91 % are identical to both copies along the whole read	answered	5,338 (0.909)~5,871
+2046	Votes at the PSVs of the reference	real	HG002, 17,992 reads	9 fixed, 89 broken	failed	fixes 9 and breaks 89~17,992
+2047	Correlation clustering	planted	Copies that differ from the genome	4 fixed, 37 broken	failed	fixes 4, breaks 37
+2085	The primary against the donor’s own genome	real	HG002, a gorilla and a chimpanzee	99.5 % right for HG002 on CHM13; 97.9 % for the chimpanzee and 81 % for the gorilla, each on its other haplotype	partly	0.9946 of 125,509~0.9786 of 105,368~0.8093 of 83,437
+2086	The primary on the genomes of other people	real	HG002 on eight haplotypes of four people	At least 98 % right on 6 of 8	passed	>= 0.98 on 6 of 8
+2089	Fewest differences, without and with the sample’s own variants	real	HG002, 1,155 reads in doubt	22 fixed, 50 broken; 43 fixed, 89 broken	failed	fixed 22, broke 50~fixed 43, broke 89~pool 1,155
+2102	Winnowmap, Strainy, correlation clustering and IsoCon	real	HG002 on two genomes	None of them helps on both	failed	NO METHOD HELPS ON BOTH
+2298	The primary on planted copies, by its lead	planted	Human gene families	Right for 99.7 % and 99.5 % above 10; 99.1 % at 1 to 10; 71 % at 0	partly	0.9971 of 12,653; 0.9951 of 25,612~0.9908; 0.9913~0 = 0.71
+2304	A graph with the donor’s haplotypes as paths	real	HG002, 24 gene families	Separates PSVs from alleles (99.8 % right), but does not improve the assignment	partly	0.998~NO gain for read-to-copy assignment
+2305	Reads that only the haplotypes could settle	real	HG002, 55 gene families	None of 2,478 tied reads	failed	2,478~`haplotypes` 0.000
+2329	Move the read to the copy with more clear reads	planted, real	Planted copies; HG002	Planted: 70.6 % right instead of 70.1 %; real: 153 fixed, 290 broken	failed	primary 0.701~arm A 0.706~fixed 153 v broken 290
+2440	PSVs confirmed by the sample’s clear reads	real	HG002 and a gorilla, reads with a close second place	1 fixed, 13 broken	failed	fixes 1 and breaks 13
+2442	Align to the donor’s own two haplotypes	real	HG002, 557 reads with a close second place	40 of 92 wrong reads fixed; 30 right ones broken and 127 placed where the reference has no such gene	failed	40 / 92~30 now wrong and 127 land
+2558	Is the primary of a tied read a coin toss?	real	Human and gorilla testis, gorilla fibroblast	Yes: the smaller side of a gene pair holds 46 to 49 % of the reads	partly	0.488 / 0.460 / 0.465~T2 FAILS
+2601	The primary at eight rates of read errors	simulated	Human genes, reads of CHM13 and of HG002	Not tied, up to 1 % errors: 99.96 % right, 94.7 % for HG002’s similar genes; PSV votes add at most 0.1 %	partly	0.9996 / 0.9965~0.947 FAILS~<= 0.1 %
+2604	Alleles of 96 other haplotypes at each copy	simulated, real	Four unseen people; HG002	412 fixed, 15 broken; real reads 149 fixed, 3 broken. Settles 21 % of the wrong reads, 30 % was the aim	partly	412 fixed / 15 broken~149 / 3~only 21 %
+2606	The 10-point filter with the data and commands of its paper	simulated, real	Human haplotypes, TBC1D3	Full-length transcripts get the right group every time, shortened ones in 84 to 97 %; 9 to 51 % of known copies lead by 10	partly	(1.00), FAILS for shortened ones (0.84-0.97)~0.09-0.51
+2608	How alike may two copies be?	simulated	3,529 loci of human testis	Reads start to tie at 99.5 % identity; below 97 % under 1 % are misplaced	partly	3,529~0.295~misplaced 0.007
+2611	A lead of 10 between copies at least 99.5 % identical	simulated	Eight unseen people	Right for 86 %; 99 % when a PSV shared by all people agrees, which holds for 8 % of the reads	passed	0.857~0.9936 (1,247 of 15,133 reads, 8 %)
+2613	Count single copies where PSVs allow it	planted	Four apes	94 % of the amounts right on the animal’s own genome, 69 % on its other haplotype	partly	0.935~0.693
+2615	Count only reads that lead by 10	planted	Four apes	These reads are right for 99 % (own genome) and 84 % (other haplotype); the amounts get worse	partly	0.9935~0.8425~clear reads alone also make group counts worse
+2668	Share a tied read equally among its places	planted, simulated, real	Four apes, human cell lines	Fewer copies with less than half of their reads (1,824 to 1,649) and closer repeats; the summed error does not fall	partly	1,824 -> 1,649~B1 summed error lower by 5 % FAILS
+2692	Share tied reads by the clear reads of each copy	planted	Human and four apes, 8,030 copies	The error rises from 0.509 to 0.563	failed	0.509 -> 0.563~8,030 copies
+2702	IsoCon on deep targeted reads	simulated	Y gene families of two humans and five other apes	Following its clusters moves 442 reads to the right copy and 19,010 to a wrong one. No verdict: IsoCon recovered 0.796 of the sequences in the check made first, and 0.80 was required	described	fixes 442 reads and breaks 19,010~0.796, gate 0.80

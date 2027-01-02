@@ -19,7 +19,7 @@ def share(v, seed=2611):
     for _ in range(1000):
         s = rnd.choices(G, k=len(G)); b.append(sum(x for x, _ in s) / sum(n for _, n in s))
     b.sort(); return {'n': len(v), 'genes': len(G), 'ok': sum(r['okP'] for r in v), 'lo': round(b[25], 4), 'hi': round(b[974], 4)}
-D = {'bins': {}, 'rule': {}, 'move': {}}
+D = {'bins': {}, 'rule': {}, 'move': {}, 'tied': {}}
 for k, a in SETS.items():
     V = list(load(*a))
     for c, lo in (('all', 0), ('copies', .995)):
@@ -31,6 +31,11 @@ for k, a in SETS.items():
         ref = [r for r in nt if r['mref'] < 0]; pan = [r for r in nt if r['verdict'] == 'moved']
         D['move'][f'{k}|{c}'] = {'n': len(nt), 'wrong': sum(not r['okP'] for r in nt), 'ref': [sum(not r['okP'] and r['okR'] for r in ref), sum(r['okP'] and not r['okR'] for r in ref)],
                                  'panel': [sum(not r['okP'] and r['okm'] for r in pan), sum(r['okP'] and not r['okm'] for r in pan)]}
+        t = [r for r in v if r['lead'] == 0]; x = [r for r in t if r['nref']]   # tied for the best score
+        def moved(z, to):   # [to the true copy, away from it, genes of origin of the first]
+            f = [r for r in z if not r['okP'] and r[to]]; return [len(f), sum(r['okP'] and not r[to] for r in z), len({r['truth'] for r in f})]
+        D['tied'][f'{k}|{c}'] = {'n': len(t), 'none': len(t) - len(x), 'even': sum(r['mref'] == 0 for r in x), 'one': sum(r['mref'] != 0 for r in x), 'ok': sum(r['okP'] for r in t),
+                                 'untied': [sum(r['okP'] for r in nt), len(nt)], 'ref': moved([r for r in t if r['mref'] < 0], 'okR'), 'panel': moved([r for r in t if r['verdict'] == 'moved'], 'okm')}
 best = {}; hold = [0, 0]
 for r in csv.DictReader(open(f'{R}/pairs.tsv'), delimiter='\t'):
     i, p = float(r['identity']), int(r['psv'])

@@ -1,0 +1,62 @@
+# A119b, CHM13. locus: number, place, strand, annotated gene it overlaps. link: locus, locus, weight MCL reads (mcl-families --dump-graph). big: sizes after MCL of the largest connected group
+locus	0	chr17:37271742-37282723	+	TBC1D3G
+locus	1	chr17:37325490-37336453	-	TBC1D3H
+locus	2	chr17:37427052-37438025	-	TBC1D3B
+locus	3	chr17:38911381-38922355	+	TBC1D3K
+locus	4	chr17:38918052-39001934	+	TBC1D3D + E
+locus	5	chr17:38965102-38976085	-	TBC1D3D
+locus	6	chr17:39044253-39128870	-	TBC1D3 + NPEPPSP1
+locus	7	chr17:60876848-60891779	-	TBC1D3P1
+locus	8	chr17:63134601-63145611	-	TBC1D3P2
+locus	9	chr17:37270893-37271714	-	AC005702.5
+locus	10	chr17:37270893-37274094	-	AC005702.5 (longer)
+locus	11	chr17:38990106-38993296	-	beside TBC1D3E
+locus	12	chr17:63145671-63146540	+	AC005702.5
+locus	13	chr17:60995492-61004703	-	AC025048.2
+link	0	1	0.989545
+link	0	2	0.995537
+link	0	3	0.995626
+link	0	4	0.996079
+link	0	5	0.995993
+link	0	6	0.996174
+link	0	7	0.972461
+link	0	8	0.975139
+link	1	2	0.988000
+link	1	3	0.988370
+link	1	4	0.986716
+link	1	5	0.988368
+link	1	6	0.987550
+link	1	7	0.965953
+link	1	8	0.968529
+link	2	3	0.994987
+link	2	4	0.995238
+link	2	5	0.995444
+link	2	6	0.995169
+link	2	7	0.972456
+link	2	8	0.974868
+link	3	4	0.997631
+link	3	5	0.997722
+link	3	6	0.996356
+link	3	7	0.973281
+link	3	8	0.975792
+link	4	5	0.998299
+link	4	6	0.996459
+link	4	7	0.970668
+link	4	8	0.975746
+link	5	6	0.996996
+link	5	7	0.973010
+link	5	8	0.975754
+link	6	7	0.969288
+link	6	8	0.974843
+link	6	10	0.631579
+link	6	11	0.628809
+link	7	8	0.986987
+link	9	10	0.086599
+link	9	11	0.345470
+link	9	12	0.965352
+link	9	13	0.114047
+link	10	11	0.997806
+link	10	12	0.345766
+link	11	12	0.345268
+link	12	13	0.111655
+big	162	84	75	57	49	49	45	40	35	34	25	23	22	21	20	19	19	15	13	11	9	9	8	6	5	5	5	5	5	5	4	4	4	4	4	4	4	4	3	3	3	3	2	2	2	2	2	2	2	2	2	2	2	2	2	2	2	2	2	2	1	1	1	1	1	1	1	1	1	1	1	1	1

@@ -13,7 +13,10 @@ run(py, f'{H}/pseudocode/simulations/build/build.py', f'{OUT}/simulations.html')
 run(py, f'{H}/pseudocode/lrgasp/build/build.py', f'{OUT}/lrgasp.html')
 run(py, f'{H}/performance/build/build.py', OUT)   # performance.html, quantification.html
 run(py, f'{H}/overview/build/build.py', OUT)   # overview.html, after the tabs whose numbers it shows
+run(py, f'{H}/graph/build/build.py', f'{OUT}/graph.html')
 run(py, f'{H}/family/build/build.py', f'{OUT}/family.html')
+run(py, f'{H}/missing/build/build.py', f'{OUT}/missing.html')
+run(py, f'{H}/assign_reads/build/build.py', f'{OUT}/assign_reads.html')
 run(py, f'{H}/usage/build/build.py', f'{OUT}/usage.html')
 run(py, f'{H}/yag/build/build.py', f'{OUT}/yag.html')
 run(py, f'{H}/primary/build/build.py', f'{OUT}/primary.html')

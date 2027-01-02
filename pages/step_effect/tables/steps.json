@@ -1,0 +1,306 @@
+{
+"libraries": {
+"A119b": {
+"sha": "747bcffa57f39d162896b6d5f114ff24f7ab42b303459bc9077979a334fe81a5",
+"transcripts": 169467,
+"chains": {
+"primary": [
+156711,
+37918
+],
+"ties": [
+157163,
+37968
+],
+"familywise": [
+157429,
+37976
+],
+"members": [
+160897,
+38190
+]
+},
+"ties_change": [
+74,
+24,
+561,
+159
+],
+"copies_gtf": [
+1259,
+32
+],
+"genes": {
+"all": 1402,
+"primary": 871,
+"ties": 902,
+"familywise": 951,
+"members": 1041
+},
+"pairs": {
+"compared": [
+1444,
+302,
+0.827,
+0.689
+],
+"mcl": [
+1331,
+87,
+0.939,
+0.635
+],
+"stage": [
+1420,
+128,
+0.917,
+0.677
+],
+"familywise": [
+1517,
+145,
+0.913,
+0.724
+]
+},
+"wall": {
+"assemble": 423.5,
+"families": 737.73,
+"copies": 190.45,
+"flag": 64.0
+}
+},
+"HG002_kinnex.t2t": {
+"sha": "793122d44707695d350921bd5f7ad8ebb8b3b7f00fa0ffa4dcf2a381aa1c2209",
+"transcripts": 107134,
+"chains": {
+"primary": [
+101279,
+33147
+],
+"ties": [
+101337,
+33152
+],
+"familywise": [
+101404,
+33154
+],
+"members": [
+103209,
+33365
+]
+},
+"ties_change": [
+10,
+5,
+98,
+45
+],
+"copies_gtf": [
+326,
+6
+],
+"genes": {
+"all": 1402,
+"primary": 445,
+"ties": 447,
+"familywise": 463,
+"members": 500
+},
+"pairs": {
+"compared": [
+174,
+274,
+0.388,
+0.381
+],
+"mcl": [
+125,
+28,
+0.817,
+0.274
+],
+"stage": [
+159,
+34,
+0.824,
+0.348
+],
+"familywise": [
+202,
+42,
+0.828,
+0.442
+]
+},
+"wall": {
+"assemble": 465.68,
+"families": 366.02,
+"copies": 306.37,
+"flag": 57.0
+}
+},
+"OR6737": {
+"sha": "d498b57de6de3a217ae4428233ab946693f0c685474f9426e13aaa612b8c734f",
+"transcripts": 66350,
+"chains": {
+"primary": [
+65237,
+25821
+],
+"ties": [
+65342,
+25850
+],
+"familywise": [
+65612,
+25882
+],
+"members": [
+68399,
+26210
+]
+},
+"ties_change": [
+35,
+6,
+96,
+20
+],
+"copies_gtf": [
+1727,
+80
+],
+"genes": {
+"all": 340,
+"primary": 210,
+"ties": 209,
+"familywise": 215,
+"members": 250
+},
+"pairs": {
+"compared": [
+13,
+29,
+0.31,
+0.149
+],
+"mcl": [
+11,
+5,
+0.688,
+0.126
+],
+"stage": [
+11,
+6,
+0.647,
+0.126
+],
+"familywise": [
+15,
+7,
+0.682,
+0.172
+]
+},
+"wall": {
+"assemble": 119.21,
+"families": 156.56,
+"copies": 41.2,
+"flag": 63.0
+}
+},
+"GGO_KB3781_fib_mm": {
+"sha": "6d9c7b2e198b43310cfb747d7db4c43edd83fc0526d406a203017ab974301381",
+"transcripts": 63603,
+"chains": {
+"primary": [
+62704,
+25466
+],
+"ties": [
+62748,
+25469
+],
+"familywise": [
+62820,
+25477
+],
+"members": [
+64182,
+25702
+]
+},
+"ties_change": [
+6,
+3,
+54,
+13
+],
+"copies_gtf": [
+547,
+24
+],
+"genes": {
+"all": 340,
+"primary": 150,
+"ties": 150,
+"familywise": 152,
+"members": 162
+},
+"pairs": {
+"compared": [
+10,
+32,
+0.238,
+0.152
+],
+"mcl": [
+8,
+3,
+0.727,
+0.121
+],
+"stage": [
+9,
+4,
+0.692,
+0.136
+],
+"familywise": [
+10,
+6,
+0.625,
+0.152
+]
+},
+"wall": {
+"assemble": 194.01,
+"families": 156.53,
+"copies": 84.13,
+"flag": 60.0
+}
+}
+},
+"twelve": {
+"primary": [
+882375,
+294255
+],
+"ties": [
+884361,
+294455
+],
+"members": [
+915625,
+298320
+]
+},
+"one_read": [
+30363,
+31264
+]
+}

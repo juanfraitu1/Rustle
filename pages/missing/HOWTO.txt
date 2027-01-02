@@ -1,0 +1,7 @@
+Tab "Copies the genome lacks" (#missing-copies, served as missing.html): tests of whether reads show a gene copy the genome lacks. Built by pages/site.py; the Overview tab shows three of its bars.
+  tables/tests.tsv          typed from docs/NEGATIVE_RESULTS_REGISTER.md; build.py looks every number up in its register row and stops when one is not there
+  jobs/example.py WORKSPACE > tables/example.json     FCGR2B on HG002's own paternal assembly, removal part 1 of row 2020 (needs pysam, 1 s)
+  jobs/table.py WORKSPACE > tables/same_reads.json    row 2475: simulated copies (seeds 2 and 3) and the 16 orangutan places
+The bars in template.html are typed from the same register rows: 1583, 1584, 1823 / 1983, 2004, 2010 / 2612, 2612, 2194.
+FCGR2B was chosen after looking, as a clear case. Nothing here is rerun at new defaults: it is a record of finished tests, each at the Rustle version of its day.
+Not listed: follow-ups that changed a setting of the same step (rows 1986, 2154, 2219, 2258, 2483-2496) and the forms read on the family graph (2251, 2259), which failed.

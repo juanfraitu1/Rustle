@@ -1,0 +1,93 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Missing copies</title>
+<meta name="claude:search" content="Tests of whether long RNA reads show a gene copy that the genome lacks, in figures: the reads of FCGR2B before and after the gene is removed from the genome, simulated and real missing copies, clustering of reads by correlation clustering and by IsoCon's test, telling a copy from a second allele, and a table of every test with its result, failed ones included.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--one:light-dark(#0b6b74,#5cc4cc);--two:light-dark(#b4560f,#f0a060);--non:light-dark(#b9c3c8,#4b575d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;overflow-x:clip}
+section,header{padding:clamp(24px,3.2vw,44px) max(3vw,16px)}section{border-top:1px solid var(--line)}.in{max-width:1400px}
+h1{margin:0 0 12px}h2{margin:0 0 8px}h3{font-size:17px;margin:0 0 6px}p{max-width:72ch;margin:0 0 12px}.s{color:var(--soft);font-size:14.5px}
+.part{font-size:clamp(24px,2.4vw,30px)!important;margin:0 0 6px}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{font-size:13.5px;fill:var(--ink)}svg .t{fill:var(--soft)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 60px}.w{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:30px 56px;align-items:center}
+@media(max-width:860px){.g2,.w{grid-template-columns:minmax(0,1fr)}}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14.5px;margin:6px 0 16px}.key i{display:inline-block;width:14px;height:12px;border-radius:2px;margin-right:7px;vertical-align:-1px}.key i.o{border-radius:50%;width:12px}
+.pick{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}.pick button{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--ink);font-size:15px;cursor:pointer}
+.b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:15px;margin:0 0 14px}.b span:nth-child(2){font-variant-numeric:tabular-nums;font-weight:650}.b .bar{grid-column:1/-1;height:14px;display:flex;gap:2px;background:var(--t-fill);border-radius:3px}.b .bar b{display:block;height:100%;border-radius:3px}.b .s{grid-column:1/-1}
+.ld{font-size:clamp(17px,1.5vw,20px);line-height:1.45;max-width:62ch}
+summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:650}
+
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 40px}@media(max-width:860px){.three{grid-template-columns:minmax(0,1fr)}}
+#ans{margin:18px 0 0;padding-left:1.3em;max-width:78ch;font-size:17px}#ans li{margin:0 0 10px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}th{color:var(--soft);font-weight:500}td:last-child,td:first-child{white-space:nowrap}
+@media(max-width:760px){#all thead{display:none}#all tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}#all td{display:block;border:0;padding:2px 0}#all td:nth-child(2){font-weight:650}}
+</style></head><body>
+<header><div class="in"><h1>Can reads show a gene copy that the genome lacks?</h1>
+<p class="ld">Tested from both sides: group the reads and look for a sequence the genome does not explain, or remove a known copy from the genome and follow its reads.</p>
+<ol id="ans"><li><b>The reads do carry the sign.</b> Without their copy they stay aligned, on the closest relative, and share the same differences from it.</li>
+<li><b>Clustering can recover the sequence.</b> Once it is written into the genome, most of the copy’s reads move to it. Many removed copies are still missed: too few reads, or too similar to a relative.</li>
+<li><b>Copy or second allele stays open.</b> RNA of one person does not separate the two, except on X and Y of a male.</li></ol></div></header>
+
+<section><div class="in"><h2>One gene removed from the genome: FCGR2B</h2>
+<p>Real reads of HG002 on HG002’s own genome. Each line is one read, drawn from its 3′ end; each mark is a difference from the genome at the place where the read aligns. A read keeps its row in all three pictures.</p>
+<div class="key"><span><i style="background:var(--two)"></i>read of FCGR2B</span><span><i style="background:var(--one)"></i>read of its relative FCGR2C</span></div>
+<div class="three" id="ex"></div>
+<p style="margin-top:20px">All 1,150 reads move to FCGR2C and keep the highest mapping quality (60), so neither unmapped reads nor mapping quality reveal the gap. The shared differences do. None of the 1,125 reads of FCGR2C moves to the new sequence.</p></div></section>
+
+<section><div class="in"><div class="g2"><div><h2>The same with simulated copies</h2>
+<p>Gorilla genes were copied with 0.5 to 10 % of the bases changed. Same reads, genome without and with the copy.</p>
+<div class="key"><span><i class="o" style="background:var(--two)"></i>copy missing</span><span><i class="o" style="background:var(--one)"></i>copy present</span><span><i class="o" style="background:var(--non)"></i>second allele, for comparison</span></div><svg id="sim" role="img" aria-label="Differences per 1,000 bases of simulated reads with the copy missing and present, for copies 0.5 to 10 percent from their relative"></svg>
+<p class="s">Medians over 662 copies. No read is unmapped, and 97 to 99 % land on the gene that was copied.</p></div>
+<div><h2>And with 16 real places</h2>
+<p>A Bornean orangutan has these sequences on one of its two haplotypes only. Its reads, on the haplotype without and with them.</p>
+<div class="key"><span><i class="o" style="background:var(--two)"></i>sequence missing</span><span><i class="o" style="background:var(--one)"></i>sequence present</span></div><svg id="real" role="img" aria-label="Differences per 1,000 bases of the reads of 16 places, on the haplotype that lacks the sequence and on the one that has it"></svg></div></div></div></section>
+
+<section><div class="in"><h2>Finding them by clustering the reads</h2>
+<p>Two published ideas, both rewritten for reads aligned to a genome: correlation clustering, as in Strainy, groups reads that agree at variable sites; the test of IsoCon asks whether a group is a sequence of its own or read errors.</p>
+<div class="key"><span><i style="background:var(--one)"></i>missing copies or their places called</span><span><i style="background:var(--two)"></i>called although nothing is missing there</span></div>
+<div class="g2"><div><h3>Correlation clustering</h3><div id="cc"></div></div><div><h3>IsoCon’s test</h3><div id="ic"></div></div></div></div></section>
+
+<section><div class="in"><h2>Another copy, or a second allele?</h2>
+<p>Both give a group of reads with its own differences. Three ways to tell them apart, on copies removed from the genome:</p>
+<div class="key"><span><i style="background:var(--one)"></i>removed copies called</span><span><i style="background:var(--two)"></i>called although no copy was removed</span></div>
+<div class="three" id="al"></div>
+<p style="margin-top:12px">Without such help, most calls on real animals are not missing copies. In two orangutans, 9 of 20 copies that only the other haplotype has were found, and 9 of 126 calls were such copies. Most of the other calls were reads that fit the other haplotype better.</p></div></section>
+
+<section><div class="in"><h2>Every test on this page, and its result</h2><p id="cnt"></p>
+<div class="scroll"><table id="all"><thead><tr><th>Date</th><th>Method</th><th>Tested on</th><th>Result</th><th>Outcome</th></tr></thead><tbody></tbody></table></div>
+<p class="s" style="margin-top:12px">Outcome: against the limits written down before the test. Passed: all held. Partly: some held. Failed: the main limit did not hold. Described or answered: no limit was set. The number after the date is the row in the project’s register.</p></div></section>
+
+<section><div class="in"><details><summary>How the tests were made, and what they do not show</summary>
+<p><b>Not in the table.</b> Later variants that only changed a setting of a listed test, and versions read on a graph of the gene family. Most of them failed.</p>
+<p><b>Removed copies.</b> One expressed copy per gene family is replaced by N in the genome, and the reads that touched it are aligned again. The copies were known beforehand; no missing copy that nobody knew of has been confirmed.</p>
+<p><b>FCGR2B.</b> Chosen after looking, as a clear case. Of 98 copies removed in that test, 37 gave a cluster of their own. Shown are 24 and 14 reads drawn at random among those with at least five introns; the counts are of reads with at least three. The new sequence is the relative’s locus with the differences of the cluster written in, so a few differences remain.</p>
+<p><b>The 16 places.</b> They can be differences between the two assemblies as well as true extra copies. The rule that picks them was changed once, before any read was looked at.</p>
+<p><b>Correlation clustering, first bar.</b> A cluster near the missing copy counts as found. In 5 of the 13 it is made mostly of reads of that copy.</p>
+<p><b>IsoCon without a genome.</b> Only copies with reads of their own were rebuilt. Copies touched only by secondary alignments gave no cluster.</p>
+<p><b>X and Y.</b> The 10 called places include 9 of 13 away from the chromosome ends, where X and Y differ; that split was made after the result.</p>
+<p><b>Copy number.</b> RNA does not count copies: a copy that is not transcribed leaves no reads.</p>
+<p><b>In Rustle.</b> The step is called <code>placed</code>. It is optional, and it reports “a sequence the genome lacks”, not “a copy”. The tests ran between September 2026 and January 2027, each with the Rustle version of its day.</p></details></div></section>
+<script>
+{
+const D=/*DATA*/,$=s=>document.querySelector(s),nf=x=>x.toLocaleString('en-US');
+// reads of FCGR2B on three genomes
+const E=D.e,mx=Math.max(...E.rows.map(r=>r.len)),cap=[['FCGR2B in the genome','Reads align to their own gene',0],['FCGR2B removed','All its reads align to FCGR2C',1],['Sequence from the reads added','They leave FCGR2C again',2]];
+$('#ex').innerHTML=cap.map(([h,t,k])=>{let y=0;const g=E.rows.map((r,i)=>{if(i&&!r.c&&E.rows[i-1].c)y+=12;const Y=y;y+=8;const w=400*r.len/mx;return `<rect x="${400-w}" y="${Y+1.5}" width="${w}" height="4" rx="1" fill="var(--${r.c?'two':'one'})" opacity=".34"/><path d="${r.d[k].map(d=>`M${(400-400*d/mx).toFixed(1)} ${Y}v7`).join('')}" stroke="var(--${r.c?'two':'one'})" stroke-width="1.3"/>`}).join('');
+ return `<div><h3>${h}</h3><p class="s">${t}</p><svg viewBox="0 0 400 ${y+22}" role="img" aria-label="${h}: ${t}">${g}<text class="t" x="400" y="${y+18}" text-anchor="end">3′ end</text></svg><div class="big" style="margin-top:10px">${E.copy.kb[k].toFixed(k===1?0:1)}</div><div class="s">differences per 1,000 bases in reads of FCGR2B (median); FCGR2C: ${E.resident.kb[k].toFixed(1)}</div></div>`}).join('');
+// dots on a log scale, redrawn at the width of the column
+const dots=(el,rows,lab)=>{const svg=$(el),draw=()=>{const W=svg.clientWidth||500,L=rows[0].l.length>8?96:64,x=v=>L+(W-L-24)*Math.log(v/.5)/Math.log(240),H=rows.length*(lab?40:22)+44;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);const st=lab?40:22;
+ svg.innerHTML=[1,3,10,30,100].map(v=>`<line x1="${x(v)}" x2="${x(v)}" y1="4" y2="${H-38}" stroke="var(--line)"/><text class="t" x="${x(v)}" y="${H-20}" text-anchor="middle">${v}</text>`).join('')+`<text class="t" x="${W}" y="${H-3}" text-anchor="end">differences per 1,000 bases (log scale)</text>`+rows.map((r,i)=>{const y=i*st+st/2+4;return `<g><title>${r.t}</title><text class="t" x="0" y="${y+5}">${r.l}</text><line x1="${x(r.p)}" x2="${x(r.a)}" y1="${y}" y2="${y}" stroke="var(--non)" stroke-width="2"/>${r.q?`<circle cx="${x(r.q)}" cy="${y}" r="5" fill="var(--non)" stroke="var(--t-bg)" stroke-width="1.5"/>`:''}<circle cx="${x(r.p)}" cy="${y}" r="5.5" fill="var(--one)" stroke="var(--t-bg)" stroke-width="1.5"/><circle cx="${x(r.a)}" cy="${y}" r="5.5" fill="var(--two)" stroke="var(--t-bg)" stroke-width="1.5"/></g>`}).join('')};let w=0;const ro=new ResizeObserver(()=>{if(svg.clientWidth!==w){w=svg.clientWidth;draw()}});ro.observe(svg);draw()};
+dots('#sim',D.s.sim.map(r=>({l:100*r.d+' %',a:r.absent,p:r.present,q:r.allele,t:`${100*r.d} % changed, ${r.n} copies: missing ${r.absent}, present ${r.present}, second allele ${r.allele}`})),1);
+dots('#real',D.s.real.map(([n,a,p])=>({l:nf(n)+' reads',a,p,t:`${nf(n)} reads: missing ${a}, present ${p}`})),0);
+// bars: found of n, false of n
+const bar=(t,n,N,c)=>`<div class="b"><span>${t}</span><span>${nf(n)} of ${nf(N)}</span><span class="bar" aria-hidden="true"><b style="width:${100*n/N}%;background:var(--${c})"></b></span></div>`,set=(h,s,R)=>`<div style="margin:0 0 26px"><div style="font-weight:650">${h}</div><p class="s" style="margin-bottom:8px">${s}</p>${R.map(r=>bar(...r)).join('')}</div>`;
+$('#cc').innerHTML=set('Human testis on GRCh38','Copies that CHM13 has and GRCh38 lacks',[['found',10,13,'one'],['places with nothing missing',7,30,'two']])+set('HG002 on GRCh38','Same test, second person; clustering or many variable sites',[['found',2,6,'one'],['places with nothing missing',0,7,'two']])+set('HG002 on CHM13','Families with at least six reads that fit no copy of the genome',[['called',13,13,'one'],['families without such reads',15,122,'two']]);
+$('#ic').innerHTML=set('Simulated human families','A quarter of the copies hidden from the genome',[['hidden copies found',85,104,'one'],['groups called with nothing hidden',35,171,'two']])+set('Gorilla, copies removed','Real reads on the animal’s own genome',[['places called',33,82,'one'],['untouched places',480,1843,'two']])+set('The same, stricter','At least 20 reads that share 1 difference per 1,000 bases',[['places called',32,82,'one'],['untouched places',76,1843,'two']]);
+$('#al').innerHTML=set('X and Y of a male','Only one allele, so a second sequence is a second copy. Two orangutans.',[['places called',10,28,'one'],['untouched places',0,63,'two']])+set('Several people','A copy that everyone has shows both sequences in nearly every person. HG002 and eight others.',[['clusters called',31,44,'one'],['other clusters',5,178,'two']])+set('A second person only','The sequence is seen again in one other person.',[['removed copies confirmed',25,59,'one'],['other sequences',70,210,'two']]);
+// every test
+const O=['passed','partly','failed','described','answered'],C=O.map(o=>[o,D.t.filter(t=>t[6]===o).length]);
+$('#cnt').textContent=`${D.t.length} tests: `+C.filter(c=>c[1]).map(c=>`${c[1]} ${c[0]}`).join(', ')+'.';
+$('#all tbody').innerHTML=D.t.map(([r,d,m,k,w,q,o])=>`<tr><td>${d}<br><span class="s">${r}</span></td><td>${m}</td><td>${w}<br><span class="s">${k} ${k==='removed'?'copies, real reads':k==='removed, real'?'copies':'reads'}</span></td><td>${q}</td><td style="font-weight:650">${o}</td></tr>`).join('');
+}
+</script></body></html>

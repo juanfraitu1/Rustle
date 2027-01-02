@@ -1,0 +1,6 @@
+Tab "Assigning reads to copies" (#assign-reads, served as assign_reads.html): how often a read is at its true copy, and every test of placing it better.
+Built by pages/site.py; the Overview tab shows three of its bars. No run of its own: everything is typed from docs/NEGATIVE_RESULTS_REGISTER.md.
+  tables/tests.tsv      one line per test; build.py looks the numbers up in the register row, takes the date from it, and stops when one is missing
+  tables/figures.json   numbers of the charts, each with its row
+The count 7,051 (row 1974) is in the run's output (workspace r1974_cluster_filter/run.4510290.out), not in the row.
+A new test = one line in tests.tsv.

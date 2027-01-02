@@ -1,0 +1,8 @@
+Tab "People and species" (#graph, served as graph.html): what gene graphs add to the assembly. Built by pages/site.py; the map on top of the Overview tab also reads tables/graph.json.
+  jobs/1_family_graphs.sbatch   stage `graph` on the A119b run of the Steps tab (68 s on 72 cores)
+  jobs/2_junctions.sbatch       `rustle xlift compare` + `pan-table` on the lifts of the Trees tab: the six-ape junction table of register row 2538, redone at 5f111084
+  jobs/table.py WORKSPACE RUN REGISTER.md > tables/graph.json     RUN = folder of jobs 1 and 2; the rest is read from the folders of rows 2697, 2696, 2695, 2586 and the register line of row 2304
+Both job scripts carry the paths of this cluster.
+Typed sentences are checked against the table by build/build.py. TOR1AIP1 is an example chosen after looking; the twelve families were picked by name.
+The folded panel quotes the rerun of 22 December 2026 (6.38 Mb); the 14.6 Mb in the register line of row 2586 is the first build, with repeated allele nodes.
+PSVs are not shown: their labels on these graphs are opt-in and unchecked (rows 2569, 2595).

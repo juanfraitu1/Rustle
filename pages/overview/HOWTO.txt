@@ -5,4 +5,5 @@ Runs: none of its own. RUN = ties_and_rules_2026-12-31 (row 2699: every library 
   TIES_RUN=RUN jobs/table.py OUT COMPARISON_RUN -> tables/overview.json (COMPARISON_RUN = pages_runs_2026-12-29c/comparison, for the Y members)
 Isoforms on several copies take the run with ties as the reference; not every copy is proven to be expressed (simulated: 878 of 1,233 added loci hold a read made there).
 Of the 800 loci only ties find in A119b, 669 are units of the ribosomal DNA arrays; the page shows them apart.
-SSX4 and CFC1 are examples, picked by eye. FLAIR and IsoQuant count as finding a transcript with or without their switch for several places.
+  TIES_RUN=RUN jobs/support.py SET OUT/SET.json per library, then jobs/support.py --table OUT -> tables/support.json: different reads per reported copy (row 2708; run tied_support_2027-01-02)
+SSX4 and CFC1 are examples, picked by eye: CFC1 shows two copies reported by the same two reads (user 2027-01-02). FLAIR and IsoQuant count as finding a transcript with or without their switch for several places.
