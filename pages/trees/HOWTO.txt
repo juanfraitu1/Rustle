@@ -1,5 +1,7 @@
 Recalculate (since 2 Jan 2027): python3 pages/refresh.py start trees   then  collect. It runs the job scripts below in order and skips what a change does not reach; its define() is the list of commands. Notes on older reruns below are a record.
 
+Since 2 Jan 2027 every number of the first half and of the scoreboard is read from tables/ (build.py: values()); nothing to retype. NOT part of refresh.py: tables/methods (other methods, rows 2713 / 2714; jobs/methods, run of 30 Dec 2026). The page says so.
+
 Trees from shared gene models - how to rebuild the page
 
 WHAT IT IS

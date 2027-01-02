@@ -146,7 +146,7 @@ def define(J):
     tr('trees.apes', 'bash 2_apes.sbatch', e, ['trees/run/apes.contree', 'trees/run/apes.dist.tsv', 'trees/run/apes.patterns.tsv', 'trees/run/fa/*.fa'], deps=['trees.models'], clean=['trees/run/fa', 'trees/run/ape_loci', 'trees/run/to_*', 'trees/run/apes*'], uses=['tree.py'])
     H = open(f'{J}/trees/tables/haps.txt').read().split()
     for i, x in enumerate(H, 1): tr(f'trees.hap.{x}', f'SLURM_ARRAY_TASK_ID={i} bash 3_haps.sbatch', e, f'trees/run/haps/{x}.fa', deps=['trees.models'], clean=[f'trees/run/haps/{x}', f'trees/run/haps/{x}.fa'], uses=['tree.py'])
-    tr('trees.split', 'bash 4_panel_split.sbatch && ls $RUN/panel_loci > $RUN/panel.list', e, 'trees/run/panel.list', deps=['trees.apes|*/fa/*'] + [f'trees.hap.{x}' for x in H], clean=['trees/run/panel_loci', 'trees/run/auto'], uses=['tree.py'])
+    tr('trees.split', f'bash 4_panel_split.sbatch && ls {RUN}/trees/run/panel_loci > {RUN}/trees/run/panel.list', e, 'trees/run/panel.list', deps=['trees.apes|*/fa/*'] + [f'trees.hap.{x}' for x in H], clean=['trees/run/panel_loci', 'trees/run/auto'], uses=['tree.py'])
     for k in range(14): tr(f'trees.aln.{k}', f'SLURM_ARRAY_TASK_ID={k} bash 5_panel_aln.sbatch && touch {RUN}/trees/run/aln.{k}', e, f'trees/run/aln.{k}', deps=['trees.split'] + [f'trees.hap.{x}' for x in H])
     tr('table.trees', f'. {RUN}/trees/config.sh; bash 6_panel_dist.sbatch && bash 7_tables.sh', e, [f'code/pages/trees/tables/{x}' for x in ('counts.tsv', 'score.txt', 'apes.*', 'all/*', 'auto/*', 'fig/*')], deps=['trees.apes'] + [f'trees.aln.{k}' for k in range(14)], uses=['tree.py', 'score.R', 'plot.R'])
 

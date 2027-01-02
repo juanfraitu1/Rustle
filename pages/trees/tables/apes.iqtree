@@ -2,7 +2,7 @@ IQ-TREE 2.1.2 COVID-edition built Mar 30 2021
 
 Input file name: apes.concat.fa
 Type of analysis: tree reconstruction + ultrafast bootstrap (1000 replicates)
-Random seed number: 260524
+Random seed number: 967431
 
 REFERENCES
 ----------
@@ -25,11 +25,11 @@ https://doi.org/10.1093/molbev/msx281
 SEQUENCE ALIGNMENT
 ------------------
 
-Input data: 8 sequences with 56705732 nucleotide sites
-Number of constant sites: 5.25206e+07 (= 92.6195% of all sites)
-Number of invariant (constant or ambiguous constant) sites: 5.25206e+07 (= 92.6195% of all sites)
-Number of parsimony informative sites: 1437436
-Number of distinct site patterns: 21454
+Input data: 8 sequences with 57069101 nucleotide sites
+Number of constant sites: 5.28337e+07 (= 92.5785% of all sites)
+Number of invariant (constant or ambiguous constant) sites: 5.28337e+07 (= 92.5785% of all sites)
+Number of parsimony informative sites: 1455509
+Number of distinct site patterns: 21615
 
 SUBSTITUTION PROCESS
 --------------------
@@ -38,49 +38,49 @@ Model of substitution: GTR+F+G4
 
 Rate parameter R:
 
-  A-C: 0.9822
-  A-G: 4.6274
-  A-T: 0.6251
-  C-G: 1.2779
-  C-T: 4.9674
+  A-C: 0.9823
+  A-G: 4.6215
+  A-T: 0.6261
+  C-G: 1.2803
+  C-T: 4.9496
   G-T: 1.0000
 
 State frequencies: (empirical counts from alignment)
 
-  pi(A) = 0.2692
-  pi(C) = 0.2377
-  pi(G) = 0.2418
-  pi(T) = 0.2513
+  pi(A) = 0.2694
+  pi(C) = 0.2374
+  pi(G) = 0.2414
+  pi(T) = 0.2518
 
 Rate matrix Q:
 
-  A   -0.9014    0.1394    0.6682    0.0938
-  C    0.1579    -1.088    0.1845    0.7454
-  G    0.7438    0.1814    -1.075      0.15
-  T    0.1005    0.7052    0.1444   -0.9501
+  A   -0.9012    0.1395    0.6674    0.0943
+  C    0.1583    -1.089    0.1849    0.7455
+  G    0.7448    0.1818    -1.077    0.1506
+  T    0.1009    0.7027    0.1444    -0.948
 
 Model of rate heterogeneity: Gamma with 4 categories
-Gamma shape alpha: 0.2507
+Gamma shape alpha: 0.2531
 
  Category  Relative_rate  Proportion
-  1         0.002143       0.25
-  2         0.06717        0.25
-  3         0.5029         0.25
-  4         3.428          0.25
+  1         0.002262       0.25
+  2         0.06897        0.25
+  3         0.5081         0.25
+  4         3.421          0.25
 Relative rates are computed as MEAN of the portion of the Gamma distribution falling in the category.
 
 MAXIMUM LIKELIHOOD TREE
 -----------------------
 
-Log-likelihood of the tree: -106887773.2886 (s.e. 11896.0645)
-Unconstrained log-likelihood (without tree): -158480030.0316
+Log-likelihood of the tree: -107712759.6475 (s.e. 11959.7523)
+Unconstrained log-likelihood (without tree): -160001390.6453
 Number of free parameters (#branches + #model parameters): 22
-Akaike information criterion (AIC) score: 213775590.5773
-Corrected Akaike information criterion (AICc) score: 213775590.5773
-Bayesian information criterion (BIC) score: 213775939.3518
+Akaike information criterion (AIC) score: 215425563.2949
+Corrected Akaike information criterion (AICc) score: 215425563.2949
+Bayesian information criterion (BIC) score: 215425912.2099
 
-Total tree length (sum of branch lengths): 0.0938
-Sum of internal branch lengths: 0.0261 (27.7871% of tree length)
+Total tree length (sum of branch lengths): 0.0944
+Sum of internal branch lengths: 0.0262 (27.7763% of tree length)
 
 NOTE: Tree is UNROOTED although outgroup taxon 'MFA' is drawn at root
 Numbers in parentheses are  ultrafast bootstrap support (%)
@@ -103,13 +103,13 @@ Numbers in parentheses are  ultrafast bootstrap support (%)
 
 Tree in newick format:
 
-((((HSA:0.0049041172,(PTR:0.0015562625,PPA:0.0015985750)100:0.0033692767)100:0.0014781192,GGO:0.0065752517)100:0.0069178979,(PPY:0.0014527755,PAB:0.0014374364)100:0.0122298791)100:0.0020613354,SSY:0.0160830894,MFA:0.0341078753);
+((((HSA:0.0049394190,(PTR:0.0015701925,PPA:0.0016075167)100:0.0034091046)100:0.0014843376,GGO:0.0066055553)100:0.0069682286,(PPY:0.0014730305,PAB:0.0014657445)100:0.0122897765)100:0.0020760244,SSY:0.0161849954,MFA:0.0343501295);
 
 CONSENSUS TREE
 --------------
 
 Consensus tree is constructed from 1000 bootstrap trees
-Log-likelihood of consensus tree: -106887773.2886377722
+Log-likelihood of consensus tree: -107712759.6474507153
 Robinson-Foulds distance between ML tree and consensus tree: 0
 
 Branches with support >0.0000000000% are kept (extended consensus)
@@ -135,12 +135,12 @@ Numbers in parentheses are bootstrap supports (%)
 
 Consensus tree in newick format: 
 
-((((HSA:0.0049041174,(PTR:0.0015562629,PPA:0.0015985763)100:0.0033692774)100:0.0014781203,GGO:0.0065752521)100:0.0069178975,(PPY:0.0014527766,PAB:0.0014374373)100:0.0122298789)100:0.0020613355,SSY:0.0160830908,MFA:0.0341078746);
+((((HSA:0.0049394202,(PTR:0.0015701927,PPA:0.0016075179)100:0.0034091054)100:0.0014843370,GGO:0.0066055560)100:0.0069682282,(PPY:0.0014730315,PAB:0.0014657461)100:0.0122897764)100:0.0020760225,SSY:0.0161849979,MFA:0.0343501293);
 
 TIME STAMP
 ----------
 
-Date and time: Wed Dec 30 01:02:50 2026
-Total CPU time used: 4697.939301 seconds (1h:18m:17s)
-Total wall-clock time used: 161.6605155 seconds (0h:2m:41s)
+Date and time: Sat Jan  2 15:00:26 2027
+Total CPU time used: 2593.796718 seconds (0h:43m:13s)
+Total wall-clock time used: 124.8308345 seconds (0h:2m:4s)
 
