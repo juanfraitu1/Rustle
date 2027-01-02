@@ -99,7 +99,7 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
         .arg(if candidates { "1" } else { "0" })
         .env_remove("RUSTLE_SEDEF_BED") // the caller's shell must not switch the SD context stage on
         .env_remove("RUSTLE_ON")
-        .env("RUSTLE_OFF", "graph") // nor the graph stage, which runs when seqwish + vg happen to be on the test machine's PATH
+        .env("RUSTLE_OFF", "graph").env("RUSTLE_ON", "oneread-tier") // nor the graph stage, which runs when seqwish + vg happen to be on the test machine's PATH
         .envs(env.iter().copied())
         .output()
         .expect("bash failed to spawn");
@@ -328,7 +328,7 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
             .arg(&log)
             .env("SETTING", setting)
             .env("FAIL_STAGE", fail)
-            .env("RUSTLE_OFF", "graph")
+            .env("RUSTLE_OFF", "graph").env("RUSTLE_ON", "oneread-tier")
             .output()
             .expect("bash failed to spawn");
         let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg" && *l != "multicopy_bg" && *l != "sdcontext_bg").map(String::from).collect();
@@ -432,7 +432,7 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
     );
     let run = || -> (Vec<String>, i32) {
         let _ = std::fs::remove_file(&log);
-        let o = Command::new("bash").arg("-c").arg(&script).arg(&stub_driver).arg(&log).env("RUSTLE_OFF", "graph").output().expect("bash failed to spawn");
+        let o = Command::new("bash").arg("-c").arg(&script).arg(&stub_driver).arg(&log).env("RUSTLE_OFF", "graph").env("RUSTLE_ON", "oneread-tier").output().expect("bash failed to spawn");
         let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg" && *l != "multicopy_bg" && *l != "sdcontext_bg").map(String::from).collect();
         (ran, o.status.code().unwrap_or(-1))
     };
@@ -896,8 +896,8 @@ fn shiftdrop_needs_the_assembly_and_then_writes_the_shiftdrop_gtf() {
     assert_eq!(std::fs::read_to_string(&gtf).unwrap(), "model\n");
 }
 
-/// Register 1761, default since 2026-11-16: the layered assembly is filtered by the chain score; RUSTLE_OFF=chainscore turns it
-/// off, and a failing filter leaves PREFIX.final.gtf as the layered run wrote it.
+/// Register 1761, opt-in since row 2707: with RUSTLE_ON=chainscore the layered assembly is filtered by the chain score, by default by the
+/// 5' truncation rule alone, and a failing filter leaves PREFIX.final.gtf as the layered run wrote it.
 #[test]
 fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("final_chainscore");
@@ -922,13 +922,17 @@ fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing()
         assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
         (std::fs::read_to_string(&fin).unwrap(), String::from_utf8_lossy(&o.stdout).into_owned())
     };
-    assert_eq!(run("").0, "filtered\n");
+    assert_eq!(run("RUSTLE_ON=chainscore").0, "filtered\n");
     assert_eq!(std::fs::read_to_string(format!("{}.chainscore.gtf", out.display())).unwrap(), "scored\n");
     // the weight file: r1813 (register 1816)
     let model = || std::fs::read_to_string(format!("{}.chainscore.gtf.tmp.model", out.display())).unwrap();
     assert_eq!(model(), "tools/data/chainscore_r1813.json\n");
-    assert_eq!(run("RUSTLE_OFF=chainscore").0, "layered\n");
-    let (kept, said) = run("FAIL=1");
+    // score off: the 5' truncation rule still runs (register 2707), without a model and without a chainscore GTF; off too at ratio 0
+    assert_eq!(run("").0, "filtered\n");
+    assert_eq!(model(), "-\n");
+    assert!(!std::path::Path::new(&format!("{}.chainscore.gtf", out.display())).exists());
+    assert_eq!(run("RUSTLE_TRUNC5_RATIO=0").0, "layered\n");
+    let (kept, said) = run("FAIL=1 RUSTLE_ON=chainscore");
     assert_eq!(kept, "layered\n");
     assert!(said.contains("WARNING the chain score filter failed"), "{said}");
 }

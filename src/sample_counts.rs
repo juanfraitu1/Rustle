@@ -135,6 +135,52 @@ pub struct Tally {
     by_split: Vec<(u64, FxHashMap<Vec<(u32, u8)>, f64>)>,
 }
 
+/// Row 2708. Spliced transcripts at different places that one tied read fits with its whole intron chain are copies of one isoform (`whole`: per tied
+/// read its transcripts; `reads`: id -> reads with the whole chain, a tied one counted at every copy). Returned, id -> (copies, different reads):
+/// the groups with fewer than two different reads per copy, where the same reads carried more than one copy over the two-read minimum.
+pub fn unresolved_copies(txs: &[Tx], whole: &[Vec<u32>], reads: &std::collections::HashMap<String, usize>) -> std::collections::HashMap<String, (usize, usize)> {
+    type Copy<'a> = (&'a str, Vec<(i64, i64)>); // contig and introns: transcripts that differ only in their ends are one copy
+    let copy = |t: u32| -> Copy { let x = &txs[t as usize]; (x.chrom.as_str(), x.exons.windows(2).map(|e| (e[0].1, e[1].0)).collect()) };
+    let mut index: FxHashMap<Copy, usize> = Default::default();
+    let mut members: Vec<(std::collections::BTreeSet<u32>, usize)> = Vec::new(); // per copy its transcripts and tied reads
+    let mut group: Vec<usize> = Vec::new();
+    let mut first = Vec::with_capacity(whole.len()); // a copy of each tied read
+    for r in whole {
+        let mut at: Vec<usize> = Vec::new();
+        for &t in r {
+            let i = *index.entry(copy(t)).or_insert(members.len());
+            if i == members.len() {
+                members.push(Default::default());
+                group.push(i);
+            }
+            members[i].0.insert(t);
+            at.push(i);
+        }
+        at.sort_unstable();
+        at.dedup();
+        at.iter().for_each(|&i| members[i].1 += 1);
+        at.windows(2).for_each(|w| crate::uf_union(&mut group, w[0], w[1]));
+        first.extend(at.first());
+    }
+    let mut total = vec![(0usize, 0usize); members.len()]; // per group: copies, different reads
+    for i in first {
+        total[crate::uf_find(&mut group, i)].1 += 1;
+    }
+    for (i, (ts, tied)) in members.iter().enumerate() {
+        let most = ts.iter().filter_map(|&t| reads.get(&txs[t as usize].id)).max().copied().unwrap_or(0);
+        let g = &mut total[crate::uf_find(&mut group, i)];
+        *g = (g.0 + 1, g.1 + most.saturating_sub(*tied));
+    }
+    let mut out = std::collections::HashMap::new();
+    for (i, (ts, _)) in members.iter().enumerate() {
+        let (copies, n) = total[crate::uf_find(&mut group, i)];
+        if copies > 1 && n < 2 * copies {
+            out.extend(ts.iter().map(|&t| (txs[t as usize].id.clone(), (copies, n))));
+        }
+    }
+    out
+}
+
 /// (gene, other gene) -> the part of the gene's count that comes from reads that fit the other gene equally well; other gene `*` = any
 pub type Shared<'a> = std::collections::BTreeMap<(&'a str, &'a str), f64>;
 
@@ -272,6 +318,21 @@ mod tests {
         t.tied(&[h(0), h(1), vec![Hits::new()]], 1); // three places, transcripts at two
         t.tied(&[vec![Hits::new()]], 1); // no transcript at any place
         assert_eq!((t.seen, f.counts(t, &[Split::EmEnds]).remove(0)), (3, (vec![1.5, 0.5, 0.0], 2)));
+    }
+
+    #[test]
+    fn copies_without_two_reads_each_are_unresolved() {
+        let t = |id: &str, at: i64| Tx { id: id.into(), ..tx(&[(at, at + 100), (at + 200, at + 300)]) };
+        let txs = [t("a", 0), t("b", 1000), t("c", 2000), t("d", 3000), t("e", 4000)];
+        let n = |v: &[(&str, usize)]| v.iter().map(|x| (x.0.to_string(), x.1)).collect::<std::collections::HashMap<_, _>>();
+        let two = vec![vec![0, 1], vec![1, 0]]; // CFC1: the same two reads at both copies
+        let got = unresolved_copies(&txs, &two, &n(&[("a", 2), ("b", 2), ("c", 2)]));
+        assert_eq!((got.len(), got["a"], got["b"]), (2, (2, 2), (2, 2)));
+        // two reads that only b has: four different reads for two copies
+        assert!(unresolved_copies(&txs, &two, &n(&[("a", 2), ("b", 4)])).is_empty());
+        // a chain of ties is one group; a read tied to no second transcript makes none
+        let got = unresolved_copies(&txs, &[vec![0, 1], vec![1, 2], vec![0, 2], vec![3], vec![]], &n(&[("a", 2), ("b", 2), ("c", 2), ("d", 1)]));
+        assert_eq!((got.len(), got["c"]), (3, (3, 3)));
     }
 
     #[test]

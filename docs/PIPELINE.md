@@ -25,6 +25,7 @@ Consolidated 2026-12-11 from the documents named in the last column: each is one
 
 ### Current state
 Since 2026-12-04 (commit d51a7db0, the user's decision after row 2129) `PREFIX.ranked.gtf` has **three tiers by default**.
+**Since 2027-01-02 (row 2707, user) the file is opt-in, `RUSTLE_ON=oneread-tier`:** its second tier is ordered by a score fitted on annotated chains.
 The third tier holds the multi-exon chains the assembler's rules removed, each with the rule that removed it, and costs no
 extra assembly. Rows 2126-2129 of `NEGATIVE_RESULTS_REGISTER.md` hold the measurements; this page is the reference for the
 file, the switches, the numbers and the two side questions that were closed on the way (rows 2127, 2128).
@@ -33,7 +34,7 @@ Why it exists: a request to report chains with little support too, in a form tha
 (decided in a project meeting). The strict set does not change.
 
 ### 1. The file
-`PREFIX.ranked.gtf` is written by the `oneread` step (a last step of `all`; `RUSTLE_OFF=ranked-list` = no file). It is a
+`PREFIX.ranked.gtf` is written by the `oneread` step (a last step of `all` with `RUSTLE_ON=oneread-tier`; `RUSTLE_OFF=ranked-list` = no file). It is a
 reading order over transcripts that other products already hold or that the assembler dropped. No other stage reads it.
 
 | tier | what it holds | order | made from |
@@ -241,7 +242,7 @@ tier 3, no assembly started); whole `cargo test --release` before and after the 
   0.35 and 0.1 node-hours).
 - The cause of most `=1`-only chains, and of A119b's many multi-gene loci, is not traced.
 - The driver's refusal of a bad `RUSTLE_RANKED_TAIL` value was not exercised through a run.
-- Tier 3 from the tables needs both runs of the pipeline as they are today; with `RUSTLE_OFF=oneread-tier` there is no
+- Tier 3 from the tables needs both runs of the pipeline as they are today; without `RUSTLE_ON=oneread-tier` there is no
   ranked list at all.
 - `PREFIX.ranked.gtf` files made before 2026-12-04 have two tiers.
 
@@ -1194,7 +1195,7 @@ Since 2027-01-02 (row 2701) the driver has one switch for the steps and one per 
 
 | switch | what it does |
 |---|---|
-| `RUSTLE_OFF=word,word` | these steps are off, e.g. `RUSTLE_OFF=misaligned,chainscore` |
+| `RUSTLE_OFF=word,word` | these steps are off, e.g. `RUSTLE_OFF=misaligned,contained` |
 | `RUSTLE_ON=word,word` | these opt-in steps are on, e.g. `RUSTLE_ON=nmd,hap-hom` (off wins when a word is in both) |
 | `RUSTLE_ASSEMBLE_ARGS="--option value"` | options of `rustle copy-assign` for the assembly; they win over the defaults |
 | `RUSTLE_FAMILIES_ARGS="--option value"` | the same for `rustle mcl-families` in stage `families` |
@@ -1317,7 +1318,7 @@ What moved off the critical path (all default, none under `--low-mem`):
 
 | change | where | gain (mouse / human) |
 |---|---|---|
-| the layered assembly's report (chain score, ptc tag) is run by the side job, beside families, on a hard link of the assembler's GTF (`RP_LAYERS_DEFER`, `PREFIX.final.base.gtf`, removed after) | assemble | 15 / 27 s |
+| the layered assembly's report (the last filters, ptc tag) runs in the background beside families, on the seeding pool and a hard link of the assembler's GTF (`RP_LAYERS_ASYNC`, `PREFIX.final.base.gtf`, removed after) | assemble | 15 / 27 s |
 | the floor-1 assembly starts before the seeding-pool pass, not after it | assemble | lets the three below pay in full |
 | the one-read loci side file (`PREFIX.oneloci.gtf`) is written by the side job (`all_oneloci`) | assemble | 10 / 17 s |
 | the read pre-flight runs beside the assembly and once, not again in the floor-1 run | assemble | 9 / 10 s |
@@ -1940,6 +1941,11 @@ no call more often: read `regular_FDR` too when the warning appears.
 `PREFIX.counts.shared.tsv` (row 2672) lists the genes whose reads fit another gene equally well: `gene_id`, `other_gene` (`*` = any), `shared_reads`, `gene_reads`, all samples
 together. `usage` reads it for the label `shares_reads_with`; not written with `RUSTLE_OFF=gtf-share-ties`.
 
+**Copies the reads cannot settle** (row 2708, default since 2027-01-02, user; `RUSTLE_OFF=unresolved-copies` = no label). A read that fits two copies equally well counts at both for the two-read minimum, so
+the same two reads can report two copies (CFC1 and CFC1B in human testis). Spliced transcripts linked by reads with their whole intron chain at equal `ms` are taken
+together; when they have fewer than two different reads per copy, each gets `unresolved_copies "2"; unresolved_reads "2";` (copies, different reads). No transcript is dropped:
+at least one copy is expressed, the reads do not say which. A transcript without the label is not proven at its copy either; one-exon transcripts are not looked at.
+
 `TPM_i = reads_i / Σ reads * 1e6` — **not** length-normalised, because a long read is one molecule.
 Measured against StringTie's TPM on chr20: count-based ρ 0.879, length-normalised 0.714. On chr20 our
 median locus size ratio against the annotation is **0.994**, with 55.6% inside ±10% (StringTie 53.7%,
@@ -2431,9 +2437,9 @@ the default products untouched:
 | `altends` | `PREFIX.altends.gtf` | 1660 |
 | `trunc5` | `PREFIX.trunc5.gtf` | 1677, 1692 |
 | `shiftdrop` | `PREFIX.shiftdrop.gtf` | 1728-1739 |
-| `chainscore` | `PREFIX.chainscore.gtf` (`PREFIX.gtf` without multi-exon chains below the fixed cut of the frozen chain score; default since 2026-11-16: the same chains are also removed from `PREFIX.final.gtf`, `RUSTLE_OFF=chainscore`) | 1677, 1760, 1761, 1769. Weight file since 2026-11-19: `chainscore_r1813.json` (register 1816); the earlier ones left with row 2701. |
+| `chainscore` | `PREFIX.chainscore.gtf` (`PREFIX.gtf` without multi-exon chains below the fixed cut of the frozen chain score; opt-in since row 2707: with `RUSTLE_ON=chainscore` the same chains are also removed from `PREFIX.final.gtf`; the 5' truncation rule runs either way, `RUSTLE_TRUNC5_RATIO=0` turns it off). The score is a logistic regression **fitted on annotated chains** of 11 human and ape samples | 1677, 1760, 1761, 1769. Weight file since 2026-11-19: `chainscore_r1813.json` (register 1816); the earlier ones left with row 2701. |
 | `shortexons` | `PREFIX.shortexons.gtf` (its tables are `PREFIX.shortexons.side.*` since 2026-12-07: `PREFIX.shortexons.reads.tsv` means the MAIN assembly was repaired; default reassembly after reads that skip an exon of <= 15 bp are rewritten through it; needs room for a second copy of the BAM while it runs). `RUSTLE_END_EXONS` (rows 2420 / 2431, here and in the repair of `assemble`; DEFAULT 2 since 2026-12-15, user; 0 = off): an END exon of 6-34 bp that minimap2 soft-clips or runs into the intron is placed at the one splice-flanked site within 20 kb that the read's end bases spell exactly (>= 2 reads per intron); the read gets the intron and the exon; table `PREFIX.shortexons.ends.tsv`. `RUSTLE_END_EXONS=2` (row 2431, the default) = the same with >= 3 reads for introns >= 5 kb; `=1` = row 2420 without that floor | 1746, 1753, 1754, 1757, 2420, 2431 |
-| `oneread` (since 2026-11-20 also a last step of `all`; `RUSTLE_OFF=oneread-tier`) | side files, read by no other stage: `PREFIX.oneread.gtf` (one-read chains with every junction in another read and a clean reading frame) and `PREFIX.oneread.ranked.gtf` (every one-read chain the default lacks, scored; a ranking, not a filter), and `PREFIX.ranked.gtf` = one ranked list in three tiers (`list_tier`): the transcripts of `PREFIX.final.gtf`, the one-read chains, and since 2026-12-04 the multi-exon chains a rule removed, each with `dropped_by "RULE"`, read from the assembler's tables at no extra assembly (`RUSTLE_RANKED_TAIL=0` = two tiers; `docs/PIPELINE.md`). With `--partners A.bam,B.bam` (other libraries of the species): `PREFIX.oneread.promoted.gtf`, appended to `PREFIX.final.gtf` with `oneread_promoted "1"`. `RUSTLE_ON=oneread` also appends the strict tier; `RUSTLE_OFF=oneread` keeps `final.gtf` free of one-read models. Costs a second assembly at a floor of one read (A119b: 27 min at 36 threads) | 1766, 1806, 1808 |
+| `oneread` (also a last step of `all` with `RUSTLE_ON=oneread-tier`; opt-in since row 2707) | side files, read by no other stage: `PREFIX.oneread.gtf` (one-read chains with every junction in another read and a clean reading frame) and `PREFIX.oneread.ranked.gtf` (every one-read chain the default lacks, scored; a ranking, not a filter), and `PREFIX.ranked.gtf` = one ranked list in three tiers (`list_tier`): the transcripts of `PREFIX.final.gtf`, the one-read chains, and since 2026-12-04 the multi-exon chains a rule removed, each with `dropped_by "RULE"`, read from the assembler's tables at no extra assembly (`RUSTLE_RANKED_TAIL=0` = two tiers; `docs/PIPELINE.md`). With `--partners A.bam,B.bam` (other libraries of the species): `PREFIX.oneread.promoted.gtf`, appended to `PREFIX.final.gtf` with `oneread_promoted "1"`. `RUSTLE_ON=oneread` also appends the strict tier; `RUSTLE_OFF=oneread` keeps `final.gtf` free of one-read models. Costs a second assembly at a floor of one read (A119b: 27 min at 36 threads) | 1766, 1806, 1808 |
 | `assemble --names ANNOT` / `names` | `PREFIX.named.gtf`, `PREFIX.final.named.gtf` (the same models with the annotation's gene and transcript names as attributes; independent of `--guide`) | none |
 | `eqclasses` | `PREFIX.eq.classes.tsv`, `PREFIX.eq.loci.tsv` (sets of loci the alignment score does not separate; per locus the reads placed only there, the maximum with every tied read, an EM count between the two) | none |
 | `famwise` | `PREFIX.famwise.families.tsv`, `.tx.tsv`, `.classes.tsv`, `.reads.tsv`, `.gtf` (transcripts joined across loci by tied molecules, each molecule counted once; per transcript a count range and a status; reporting only) | none |
@@ -2444,6 +2450,10 @@ the default products untouched:
 | `graphcmp` | `PREFIX.fam.graphcmp/` (per family a variation graph, copy-to-copy junction table, junctions carried to each copy) | 2249 |
 | `xlift` | `PREFIX.xlift.lifted.gtf` (the assembly on another species' genome, `--target`), `PREFIX.xlift.lift.tsv`, `PREFIX.xlift.lift.introns.tsv`; with `--target-gtf` `PREFIX.xlift.xcmp.{junctions,transcripts,summary}.tsv` (each lifted junction shared / lacks / not judged / no site); per-gene variation graphs of the two species: `rustle xlift graphs`; read-checked calls `rustle xlift compare --bam` (driver: `--target-bam BAM`), exon boundaries checked by a spliced alignment `--boundary A.gtf,A.fa,B.fa` (driver: `--boundary`; register 2536b), worked example `test_data/xlift_example/run.sh`, every placement of a gene `lift --copies`, several source species in one estimate `rustle xlift merge` (register 2530); with `--families` one cross-genome transcriptome variation graph per family of `PREFIX.fam.copies.tsv` (`PREFIX.xlift.famgraphs/FAMILY/`: copies, the lifted target places and every isoform as paths, haplotypes from `PREFIX.hap.vcf` exact-tied - the HAP paths are in g2g.tsv and in famgraphs.paths.tsv (kind `hap`), so the closest-path pooling of `rustle graph tree` rides the copy or its closer phased haplotype, whichever matches best across the panel); `isoforms.tsv` = each isoform x each target place, `carried.tsv` = each PSV / ALLELE / MIXED site x each target place, `places.tsv` = the lifted places with identity), `PREFIX.xlift.famgraphs.tsv`; with `--species SPECIES.tsv` one graph per family spans a whole panel, and `rustle graph tree FAMGRAPHS --out OUT` averages the per-family path sharing into a genome-wide neighbor-joining tree (`OUT.tree.nwk`, `OUT.matrix.tsv`, per-family RF agreement in `OUT.families.tsv`; `--bootstrap B | --jackknife B [--keep F]` = locus resampling over the families (with / without replacement), branch labels on `OUT.tree.nwk`, counts in `OUT.bootstraps.tsv` / `OUT.jackknife.tsv`; source `src/graph/tree.rs`) | 2526 |
 | `relatives` | `PREFIX.fam.relatives.tsv` | 1676, 1737 |
+
+**Since 2027-01-02 (row 2707, user) no score fitted on annotated chains acts by default.** The chain score, the fraction rescue that needs it and the
+one-read models are opt-in (`RUSTLE_ON=chainscore,oneread,oneread-tier` = the default before); a spliced transcript needs two reads. The 5' truncation
+rule (ratio 3.22, chosen on two annotated development samples) stays on. Cost and gain per library: row 2707. The paragraph below tells the earlier defaults.
 
 Since 2026-12-09 two defaults of `assemble` differ from every earlier run (rows 2241-2244, user decisions):
 the main assembly is seeded on every primary alignment plus every alignment within 3 `ms` of the read's best

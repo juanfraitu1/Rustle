@@ -85,6 +85,53 @@ fn gtf_tpm_genes_takes_reads_past_the_end_and_reads_that_share_introns() {
 }
 
 #[test]
+fn two_copies_reported_by_the_same_two_reads_are_marked() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("unresolved_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let t = |n: i32, a: i32, reads: i32| {
+        let line = |k: &str, a: i32, b: i32| format!("c1\tr\t{k}\t{a}\t{b}\t.\t+\t.\tgene_id \"g{n}\"; transcript_id \"t{n}\"; reads \"{reads}\";\n");
+        line("transcript", a, a + 299) + &line("exon", a, a + 99) + &line("exon", a + 200, a + 299)
+    };
+    std::fs::write(dir.join("f.gtf"), t(1, 1001, 2) + &t(2, 3001, 2) + &t(3, 5001, 2)).unwrap();
+    let rec = |n: &str, flag: i32, at: i32| format!("{n}\t{flag}\tc1\t{at}\t0\t100M100N100M\t*\t0\t0\t*\t*\tms:i:200");
+    let recs = [rec("x", 0, 1001), rec("x", 256, 3001), rec("y", 256, 1001), rec("y", 0, 3001), rec("z", 0, 5001), rec("w", 0, 5001)];
+    let b = bam(&dir, "a", &recs.iter().map(String::as_str).collect::<Vec<_>>());
+    let run = |from: &str, to: &str, mark: bool| {
+        let mut c = Command::new(bin());
+        c.arg("gtf-tpm").arg(dir.join(from)).arg(dir.join(to)).arg("--bam").arg(&b).arg("--share-ties");
+        if mark {
+            c.arg("--mark-unresolved");
+        }
+        assert!(c.status().unwrap().success());
+        std::fs::read_to_string(dir.join(to)).unwrap()
+    };
+    // reads that run past the end of both copies and fit a longer transcript at the second place: still the same two reads
+    let longer = t(4, 3001, 0).replace("\t3001\t3300\t", "\t2801\t3300\t").replace("\t3001\t3100\t", "\t2801\t2900\t.\t+\t.\tgene_id \"g4\"; transcript_id \"t4\";\nc1\tr\texon\t2971\t3100\t");
+    std::fs::write(dir.join("l.gtf"), t(1, 1001, 2) + &t(2, 3001, 2) + &longer).unwrap();
+    let past = |n: &str, flag: i32, at: i32| format!("{n}\t{flag}\tc1\t{at}\t0\t130M100N100M\t*\t0\t0\t*\t*\tms:i:200");
+    let recs = [past("x", 0, 971), past("x", 256, 2971), past("y", 256, 971), past("y", 0, 2971)];
+    let b2 = bam(&dir, "past", &recs.iter().map(String::as_str).collect::<Vec<_>>());
+    assert!(Command::new(bin()).arg("gtf-tpm").arg(dir.join("l.gtf")).arg(dir.join("l2.gtf")).arg("--bam").arg(&b2).args(["--share-ties", "--mark-unresolved", "--genes"]).arg(dir.join("l.genes")).status().unwrap().success());
+    let l2 = std::fs::read_to_string(dir.join("l2.gtf")).unwrap();
+    assert_eq!(l2.lines().filter(|l| l.contains("unresolved_copies \"2\"; unresolved_reads \"2\"")).count(), 2, "{l2}");
+    // a third read ties at both copies but has its primary, with a lower score, at a third place: one more read, not one per copy
+    std::fs::write(dir.join("h.gtf"), t(1, 1001, 3) + &t(2, 3001, 3)).unwrap();
+    let low = rec("z", 0, 5001).replace("ms:i:200", "ms:i:199");
+    let recs = [rec("x", 0, 1001), rec("x", 256, 3001), rec("y", 256, 1001), rec("y", 0, 3001), low, rec("z", 256, 1001), rec("z", 256, 3001)];
+    let b3 = bam(&dir, "low", &recs.iter().map(String::as_str).collect::<Vec<_>>());
+    assert!(Command::new(bin()).arg("gtf-tpm").arg(dir.join("h.gtf")).arg(dir.join("h2.gtf")).arg("--bam").arg(&b3).args(["--share-ties", "--mark-unresolved"]).status().unwrap().success());
+    let h2 = std::fs::read_to_string(dir.join("h2.gtf")).unwrap();
+    assert_eq!(h2.lines().filter(|l| l.contains("unresolved_copies \"2\"; unresolved_reads \"3\"")).count(), 2, "{h2}");
+    let (plain, marked) = (run("f.gtf", "p.gtf", false), run("f.gtf", "m.gtf", true));
+    let label = " unresolved_copies \"2\"; unresolved_reads \"2\";";
+    let with: Vec<bool> = marked.lines().filter(|l| l.contains("\ttranscript\t")).map(|l| l.ends_with(label)).collect();
+    assert_eq!(with, [true, true, false]);
+    assert_eq!(marked.replace(label, ""), plain);
+    assert_eq!(run("m.gtf", "m2.gtf", true), marked); // a second pass does not repeat the label
+    assert_eq!(run("m.gtf", "p2.gtf", false), plain);
+}
+
+#[test]
 fn a_read_that_fits_two_places_equally_well_is_shared() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("share_ties_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

@@ -266,6 +266,10 @@ pub enum Cmd {
         /// transcript (row 2668); without: it counts at its primary
         #[arg(long)]
         share_ties: bool,
+        /// Row 2708, the driver passes it: a spliced transcript reported at several copies whose reads tie gets `unresolved_copies` (copies) and
+        /// `unresolved_reads` (different reads of all copies together) when there are fewer than two reads per copy
+        #[arg(long, requires = "share_ties", requires = "bam")]
+        mark_unresolved: bool,
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
@@ -274,6 +278,7 @@ pub enum Cmd {
     OrientReads,
     /// The frozen chain score as a filter: OUT = GTF without the multi-exon transcripts whose intron chain scores below
     /// the model's cut (register 1761 / 1813); reads RUSTLE_TRUNC5_RATIO. GTF2 is filtered by the same chain list.
+    /// MODEL `-` = no score: the 5' truncation rule of RUSTLE_TRUNC5_RATIO alone.
     ChainScore {
         model: String,
         gtf: String,
@@ -549,22 +554,27 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::ProteinBridge(a) => protein_bridge::run(a),
         Cmd::GtfPtc { gtf, fasta, out } => gtf_ptc::run(&gtf, &fasta, &out),
         Cmd::GtfNmd { gtf, fasta } => gtf_nmd::run(&gtf, &fasta),
-        Cmd::GtfTpm { gtf, out, bam, genes, share_ties, threads } => {
+        Cmd::GtfTpm { gtf, out, bam, genes, share_ties, mark_unresolved, threads } => {
+            let mut unresolved = Default::default();
             let counts = match bam {
                 None => None,
                 Some(b) => {
                     let txs = count_transcripts(&gtf)?;
                     use rustle::sample_counts::Split;
                     let splits: &[Split] = if genes.is_some() { &[Split::EmEndsPast, Split::EmEndsNear] } else { &[Split::EmEnds] };
-                    let mut c = pool(threads)?.install(|| count_bam(&txs, &b, "BAM", splits, share_ties, &mut Default::default()))?.into_iter();
+                    let mut whole = Vec::new();
+                    let mut c = pool(threads)?.install(|| count_bam(&txs, &b, "BAM", splits, share_ties, &mut Default::default(), &mut whole))?.into_iter();
                     let (c, near) = (c.next().unwrap(), c.next());
                     if let (Some(g), Some(near)) = (&genes, near) {
                         gene_amounts(&txs, &near, g)?;
                     }
+                    if mark_unresolved {
+                        unresolved = rustle::sample_counts::unresolved_copies(&txs, &whole, &rustle::gtf_tpm::whole_chain_reads(&gtf)?);
+                    }
                     Some(txs.into_iter().map(|t| t.id).zip(c).collect())
                 }
             };
-            rustle::gtf_tpm::run(&gtf, &out, counts.as_ref())
+            rustle::gtf_tpm::run(&gtf, &out, counts.as_ref(), &unresolved)
         }
         Cmd::OrientReads => orient_reads::run(),
         Cmd::OneReadClean { base, f1, bam, fasta, out, threads, min_introns, table } => one_read::clean(&base, &f1, &bam, &fasta, &out, threads, &min_introns, table.as_deref()),
@@ -875,12 +885,19 @@ fn over_bam<T: Default + Send>(bam: &str, one: impl Fn(&noodles_bam::Record, &st
 }
 
 /// Per split the counts per transcript of one BAM (`sample-counts`, `gtf-tpm --bam`): a read counts once, at its primary alignment or shared
-/// over the alignments that are as good (`share_ties`); `shared` gains the genes such a read lies on, by the first split.
-fn count_bam<'a>(txs: &'a [rustle::sample_counts::Tx], bam: &str, name: &str, splits: &[rustle::sample_counts::Split], share_ties: bool, shared: &mut rustle::sample_counts::Shared<'a>) -> Result<Vec<Vec<f64>>> {
+/// over the alignments that are as good (`share_ties`); `shared` gains the genes such a read lies on, by the first split;
+/// `whole` gains, per such read, the spliced transcripts whose whole intron chain it has.
+fn count_bam<'a>(txs: &'a [rustle::sample_counts::Tx], bam: &str, name: &str, splits: &[rustle::sample_counts::Split], share_ties: bool, shared: &mut rustle::sample_counts::Shared<'a>, whole: &mut Vec<Vec<u32>>) -> Result<Vec<Vec<f64>>> {
     use anyhow::Context;
     use rustle::sample_counts::{Finder, Hits, Tally};
     use rustc_hash::FxHashMap;
     let find = Finder::new(txs);
+    // by contig and introns, not by `hits`: a read past the end of one transcript that fits another counts for the other alone
+    let introns = |e: &[(i64, i64)]| e.windows(2).map(|w| (w[0].1, w[1].0)).collect::<Vec<_>>();
+    let mut by_chain: FxHashMap<(&str, Vec<(i64, i64)>), Vec<u32>> = Default::default();
+    for (i, t) in txs.iter().enumerate().filter(|x| share_ties && x.1.exons.len() > 1) {
+        by_chain.entry((&t.chrom, introns(&t.exons))).or_default().push(i as u32);
+    }
     let read = |r: &noodles_bam::Record| {
         let mut h = rustc_hash::FxHasher::default();
         std::hash::Hash::hash(&r.name().map(|n| -> &[u8] { n.as_ref() }), &mut h);
@@ -913,8 +930,9 @@ fn count_bam<'a>(txs: &'a [rustle::sample_counts::Tx], bam: &str, name: &str, sp
         };
         over_bam(bam, one, join).with_context(|| format!("sample-counts: {bam}"))?
     };
-    // of a read with equally good places: (read, not the primary, hits per split)
-    type Parts = (Tally, Vec<(u64, bool, Vec<Hits>)>);
+    // of a read with equally good places: (read, not the primary, hits per split, transcripts with its whole chain); then the reads
+    // whose primary scores less than their best secondary ones: counted at the primary, but they report a transcript at the best places
+    type Parts = (Tally, Vec<(u64, bool, Vec<Hits>, Vec<u32>)>, rustc_hash::FxHashSet<u64>);
     let one = |r: &noodles_bam::Record, contig: &str, t: &mut Parts| -> Result<()> {
         let secondary = r.flags().is_secondary();
         if skip(r) || secondary && second.is_empty() {
@@ -931,22 +949,30 @@ fn count_bam<'a>(txs: &'a [rustle::sample_counts::Tx], bam: &str, name: &str, sp
             return Ok(());
         }
         if !tied {
+            if let (Some(b), Some(s)) = (second.get(&name), ms(r)?) {
+                if s < *b {
+                    t.2.insert(name);
+                }
+            }
             find.read(contig, &ex, splits, &mut t.0);
             return Ok(());
         }
         let hits = find.hits(contig, &ex, splits);
-        if !secondary || hits.iter().any(|h| !h.is_empty()) {
-            t.1.push((name, secondary, hits));
+        let same = by_chain.get(&(contig, introns(&ex))).cloned().unwrap_or_default();
+        if !secondary || !same.is_empty() || hits.iter().any(|h| !h.is_empty()) {
+            t.1.push((name, secondary, hits, same));
         }
         Ok(())
     };
     let join = |a: &mut Parts, mut b: Parts| {
         a.0.add(b.0);
         a.1.append(&mut b.1);
+        a.2.extend(b.2);
     };
-    let (mut tally, mut parts): Parts = over_bam(bam, one, join).with_context(|| format!("sample-counts: {bam}"))?;
+    let (mut tally, mut parts, lower): Parts = over_bam(bam, one, join).with_context(|| format!("sample-counts: {bam}"))?;
     parts.sort_unstable(); // the primary first; the same order, so the same sums, on any number of threads
     let mut n_tied = 0;
+    whole.extend(parts.chunk_by(|a, b| a.0 == b.0).filter(|p| !p[0].1 || lower.contains(&p[0].0)).map(|p| p.iter().flat_map(|x| x.3.iter().copied()).collect()));
     for of_read in parts.chunk_by(|a, b| a.0 == b.0).filter(|p| !p[0].1) {
         let places: Vec<Vec<Hits>> = of_read.iter().map(|p| p.2.clone()).collect();
         tally.tied(&places, splits.len());
@@ -978,7 +1004,7 @@ fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rus
     ensure!(bams.len() == names.len(), "sample-counts: {} BAMs but {} sample names", bams.len(), names.len());
     let txs = count_transcripts(gtf)?;
     let mut pairs = Default::default();
-    let cols: Vec<Vec<f64>> = pool(threads)?.install(|| bams.iter().zip(&names).map(|(bam, name)| Ok(count_bam(&txs, bam, name, &[split], share_ties, &mut pairs)?.remove(0))).collect::<Result<_>>())?;
+    let cols: Vec<Vec<f64>> = pool(threads)?.install(|| bams.iter().zip(&names).map(|(bam, name)| Ok(count_bam(&txs, bam, name, &[split], share_ties, &mut pairs, &mut Vec::new())?.remove(0))).collect::<Result<_>>())?;
     if let Some(f) = shared {
         let mut of = rustc_hash::FxHashMap::<&str, f64>::default();
         txs.iter().enumerate().for_each(|(i, t)| *of.entry(&t.gene).or_default() += cols.iter().map(|c| c[i]).sum::<f64>());
@@ -1887,7 +1913,7 @@ mod chain_score {
     }
 
     pub fn apply(model_p: &str, gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, second: Option<(&str, &str)>, mut frac: Option<Frac>) -> Result<()> {
-        let m = model(model_p)?;
+        let m = (model_p != "-").then(|| model(model_p)).transpose()?; // none: the 5' truncation rule alone (register 2707)
         let d = load(gtf)?;
         let per = per_contig(&d);
         let mut want = want_of(&per);
@@ -1903,8 +1929,10 @@ mod chain_score {
         }
         let scanned = scans(bam, want, threads)?;
         let rows = rows_all(fasta, &per, &scanned, threads)?;
-        let p = score(&rows, &m, fasta)?;
-        let mut bad: HashSet<(&str, &Chain)> = rows.iter().zip(&p).filter(|x| *x.1 < m.tau).map(|x| (x.0.chrom.as_str(), &x.0.chain)).collect();
+        let mut bad: HashSet<(&str, &Chain)> = HashSet::default();
+        if let Some(m) = &m {
+            bad.extend(rows.iter().zip(score(&rows, m, fasta)?).filter(|x| x.1 < m.tau).map(|x| (x.0.chrom.as_str(), &x.0.chain)));
+        }
         let (t5, n_score) = (env("RUSTLE_TRUNC5_RATIO")?.unwrap_or(0.0), bad.len());
         if t5 > 0.0 {
             bad.extend(rows.iter().filter(|r| (r.f["cont5"] + 1.0) / (r.f["full"] + 1.0) > t5).map(|r| (r.chrom.as_str(), &r.chain)));
@@ -1945,6 +1973,10 @@ mod chain_score {
                 }
             }
         }
+        let Some(m) = m else {
+            println!("dropped {n} multi-exon transcripts ({} of {} chains) by the 5' truncation rule (ratio > {t5})", bad.len(), rows.len());
+            return Ok(());
+        };
         let tail = if t5 > 0.0 { format!("; {} of these chains only by the 5' truncation rule (ratio > {t5})", bad.len() - n_score) } else { String::new() };
         println!("dropped {n} multi-exon transcripts ({} of {} chains) below score {}{tail}", bad.len(), rows.len(), pyfloat(m.tau));
         Ok(())

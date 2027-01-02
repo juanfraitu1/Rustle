@@ -400,13 +400,13 @@
 #                              RUSTLE_ONE_READ_LOCI=1 (opt-in, row 1987): also PREFIX.oneloci.gtf = PREFIX.gtf + every spliced
 #                              one-read transcript at an empty place whose lone read has no rival alignment (as StringTie -L
 #                              admits one spliced read; 0.84-0.94 correct on simulated reads, 13% annotated on a human library).
-#   tools/rustle_pipeline.sh oneread --bam B --fasta G --out PREFIX [--threads N]   (registers 1766 / 1806 / 1808; also a last step of `all` since 2026-11-20,
-#                              RUSTLE_OFF=oneread-tier): side files, never read by another stage. PREFIX.oneread.gtf = one-read chains with every
+#   tools/rustle_pipeline.sh oneread --bam B --fasta G --out PREFIX [--threads N]   (registers 1766 / 1806 / 1808; also a last step of `all` with
+#                              RUSTLE_ON=oneread-tier, opt-in since row 2707): side files, never read by another stage. PREFIX.oneread.gtf = one-read chains with every
 #                              junction in another read and a clean reading frame (`rustle one-read-admit`); PREFIX.oneread.ranked.gtf = every one-read chain
 #                              the default lacks, scored (a ranking, not a filter). `--partners A.bam,B.bam` (other libraries of the species; =
 #                              RUSTLE_ONEREAD_PARTNERS=A.bam:B.bam): PREFIX.oneread.promoted.gtf = ranked chains in the best 20% that a partner read
 #                              carries, appended to PREFIX.final.gtf with oneread_promoted "1". RUSTLE_ON=oneread also appends the strict tier,
-#                              RUSTLE_OFF=oneread keeps PREFIX.final.gtf free of one-read models. A multi-sample run (--bam a,b) pools the libraries
+#                              without it PREFIX.final.gtf has no one-read models. A multi-sample run (--bam a,b) pools the libraries
 #                              first, so a chain seen once in each already has two reads there. After assemble.
 #                              The candidates (row 1868) include the
 #                              single-read chains the assembly gate's pooling guard hides (row 1864). The promoted tier is a RECALL tier
@@ -495,7 +495,7 @@
 #     pairs 0.795 true against 0.627 for the other family pairs (its own bar 0.90 not passed); non-coding pairs are unscored.
 #   tools/rustle_pipeline.sh trunc5 --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1677): PREFIX.trunc5.gtf = PREFIX.gtf without
 #                              multi-exon chains that at least as many primary reads run through and continue 5' of as end with
-#   tools/rustle_pipeline.sh chainscore --bam B --fasta G --out PREFIX [--threads N]   (register 1761; applied to PREFIX.final.gtf by default since 2026-11-16, RUSTLE_OFF=chainscore): PREFIX.chainscore.gtf = PREFIX.gtf without
+#   tools/rustle_pipeline.sh chainscore --bam B --fasta G --out PREFIX [--threads N]   (register 1761; applied to PREFIX.final.gtf with RUSTLE_ON=chainscore; the default from 2026-11-16 to row 2707): PREFIX.chainscore.gtf = PREFIX.gtf without
 #                              multi-exon chains whose frozen chain score is below the fixed cut (tools/data/chainscore_r1813.json, register 1816)
 #   tools/rustle_pipeline.sh capstarts --bam B --fasta G --out PREFIX [--threads N]   (register 1717 / 1720; also a last step of `all`, RUSTLE_OFF=capstarts; writes nothing on a library without cap G): PREFIX.capstarts.gtf = PREFIX.gtf plus
 #                              nested starts backed by >= 3 capped reads (non-templated 5' G); refuses libraries without a usable cap G
@@ -596,13 +596,15 @@
 #                         as = the rule before (with --seed-ties gated: that assembly byte for byte).
 #                         Row 2204: with ms the own pool keeps about a third of the secondaries and the assembly keeps
 #                         0.9999 of its exact chains at the same precision.
-#   frac-rescue    on (DEFAULT since 2026-12-09, user, row 2244): PREFIX.final.gtf also holds the chains the
+#   chainscore     off (OPT-IN since 2027-01-02, user, row 2707: no score fitted on annotated chains acts by default): PREFIX.final.gtf loses the
+#                         multi-exon chains below the cut of the fitted chain score. The 5' truncation rule (RUSTLE_TRUNC5_RATIO) runs either way
+#   frac-rescue    with RUSTLE_ON=chainscore only (row 2244; the default from 2026-12-09 to row 2707): PREFIX.final.gtf also holds the chains the
 #                         isoform-fraction rule dropped whose chain score is >= 0.2, tagged
 #                         rescued "frac" (see final_frac_rescue); 0 = off.
 #   end-rescue     on (DEFAULT since 2026-12-09, user, row 2255): PREFIX.final.gtf also holds sub-chain and
 #                         retained-intron drops whose own reads end like an isoform of their own (see final_end_rescue,
 #                         tags rescued "ends_ism" / "ends_ret"); 0 = off. Internally primed 3' ends are skipped (row 2262).
-#   oneread        on (DEFAULT since 2026-12-09, user, row 2268): PREFIX.final.gtf also holds the one-read models of
+#   oneread        off (OPT-IN since 2027-01-02, user, row 2707; the default from 2026-12-09, row 2268): PREFIX.final.gtf also holds the one-read models of
 #                         rule S3b whose one-read score is >= RUSTLE_ONEREAD_MIN_SCORE (unset = 0.25; empty = no cut), tagged
 #                         oneread "1" (see final_oneread; costs the floor-1 assembly and two BAM passes); 0 = off.
 #   RUSTLE_NONCANON       unset = off (strict canonical junctions); u12 = opt-in (register 2449, HUMAN-ONLY claim: mouse and gorilla fail precision, rows 2447 / 2449):
@@ -641,6 +643,8 @@
 #                         read that fits several places equally well (same ms) is shared equally over those where it fits a transcript. The aligner's choice of
 #                         the primary among them is arbitrary. Planted copies with less than half of their reads 1,824 -> 1,649 of 12,430; the summed error stays
 #                         Several samples: PREFIX.counts.tsv follows the same switch (row 2669); isoform usage error -8 %, on 10 of 10 planted sets
+#   unresolved-copies on (DEFAULT since 2027-01-02, user, row 2708; off = no label; needs gtf-share-ties): a spliced transcript reported at several copies whose reads tie gets
+#                         unresolved_copies "N"; unresolved_reads "R" when the copies together have fewer than two different reads each. Nothing is dropped
 #   RUSTLE_FINAL_ENDS     unset = both (DEFAULT since 2026-12-15, user, row 2427; 0 = off, PREFIX.final.gtf keeps the most extended read at both ends): 3 | 5 | both
 #                         moves those ends of the spliced transcripts of PREFIX.final.gtf by the supported-end rule of row 1992 (see
 #                         final_ends; tag ends_moved). Chains do not change. 5' gains on human and loses against gorilla RefSeq starts; LRGASP
@@ -806,7 +810,7 @@ fi
 if [ "${RP_OWNER_PID:-}" = "$$" ]; then trap 'rm -f "$RP_SNAPSHOT"' EXIT; fi
 # step_on WORD DEFAULT: is this step on? RUSTLE_OFF=word,word turns steps off, RUSTLE_ON=word,word on (row 2701: one word per step in place of one variable);
 # off wins, and a word in neither list leaves the step at its default (0 | 1, given at the call)
-STEP_WORDS=" ptc contained separate-loci primed-pieces template-switch long-intron-rival unspanned misaligned frac-rescue end-rescue chainscore haplotypes graph famreps sdcore copy-label capstarts earlyends oneread oneread-tier ranked-list families-additions alt-ends one-read-chains unspliced-members copies-extend copies-group-counts copies-merged-counts copies-psv copies-read-class copies-support copies-unspliced rescue-group rescue-own-read hap-phased gtf-share-ties multicopy-eq proteins-similar proteins-open-all sd-context shortexons assembly-layers final-subchain polish-mono-overlap nmd partner-drop tied-fragments copy-partner-psv family-primed-drop relative-rescue copies-clusters copies-expressed copies-sequences hap-hom hap-sensitive unspliced-relatives family-fragments seed-repick multicopy-mono pseudogenes-reads famgtf-members-only keep-intermediates unaligned-ends strict-families sd-allow-unmasked guide-close-gaps guide-junctions guide-partial graph-sites unspliced-by-strand expansions-segments "
+STEP_WORDS=" ptc contained separate-loci primed-pieces template-switch long-intron-rival unspanned misaligned frac-rescue end-rescue chainscore haplotypes graph famreps sdcore copy-label capstarts earlyends oneread oneread-tier ranked-list families-additions alt-ends one-read-chains unspliced-members copies-extend copies-group-counts copies-merged-counts copies-psv copies-read-class copies-support copies-unspliced rescue-group rescue-own-read hap-phased gtf-share-ties unresolved-copies multicopy-eq proteins-similar proteins-open-all sd-context shortexons assembly-layers final-subchain polish-mono-overlap nmd partner-drop tied-fragments copy-partner-psv family-primed-drop relative-rescue copies-clusters copies-expressed copies-sequences hap-hom hap-sensitive unspliced-relatives family-fragments seed-repick multicopy-mono pseudogenes-reads famgtf-members-only keep-intermediates unaligned-ends strict-families sd-allow-unmasked guide-close-gaps guide-junctions guide-partial graph-sites unspliced-by-strand expansions-segments "
 step_on() {
   case ",${RUSTLE_OFF:-}," in *",$1,"*) return 1 ;; esac
   case ",${RUSTLE_ON:-}," in *",$1,"*) return 0 ;; esac
@@ -1417,10 +1421,10 @@ POLISH="$POLISH --polish-junction-snap reads"
 case "${RUSTLE_NONCANON:-}" in ""|u12|track|dominant) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12, track, dominant or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac   # refused before any work (see final_noncanon)
 # RUSTLE_FAMILY_MEMBERS (row 2605; off by default): a missing tool stops the run
 case "${RUSTLE_FAMILY_MEMBERS:-0}" in 0) ;; 1) _fm=; for v in mmseqs minimap2; do command -v $v > /dev/null || _fm="$_fm $v on PATH"; done
-     step_on ranked-list 1 || _fm="$_fm the ranked list (RUSTLE_OFF=ranked-list is set)"
+     { step_on ranked-list 1 && step_on oneread 0; } || _fm="$_fm the ranked list (RUSTLE_ON=oneread writes it)"
      [ -z "$_fm" ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS needs$_fm" >&2; exit 2; } ;;
   dna) for v in minimap2 $(! step_on relative-rescue 0 || echo mmseqs); do command -v $v > /dev/null || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS=dna needs $v on PATH" >&2; exit 2; }; done
-     step_on ranked-list 1 || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS=dna needs the ranked list (RUSTLE_OFF=ranked-list is set)" >&2; exit 2; } ;;
+     { step_on ranked-list 1 && step_on oneread 0; } || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS=dna needs the ranked list (RUSTLE_ON=oneread writes it)" >&2; exit 2; } ;;
   *) echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS must be 0, 1 or dna (got '$RUSTLE_FAMILY_MEMBERS')" >&2; exit 2 ;; esac
 for v in relative-rescue family-primed-drop; do
   ! step_on "$v" 0 || [ "${RUSTLE_FAMILY_MEMBERS:-0}" = dna ] || { echo "[rustle_pipeline] RUSTLE_ON=$v needs RUSTLE_FAMILY_MEMBERS=dna" >&2; exit 2; }; done
@@ -1429,6 +1433,9 @@ case "${RUSTLE_FAMILY_MIN_EXONS:-3}" in [1-9]|[1-9][0-9]) ;; *) echo "[rustle_pi
 case "${RUSTLE_RANKED_TAIL:-tables}" in 0|1|tables) ;; *) echo "[rustle_pipeline] RUSTLE_RANKED_TAIL must be 0, 1 or tables (got '$RUSTLE_RANKED_TAIL')" >&2; exit 2 ;; esac
 case "${RUSTLE_GTF_COUNTS:-2}" in 0|1|2) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_COUNTS must be 0, 1 or 2 (got '$RUSTLE_GTF_COUNTS')" >&2; exit 2 ;; esac
 ! step_on partner-drop 0 || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] || { echo "[rustle_pipeline] RUSTLE_ON=partner-drop needs --partners (other libraries of the species)" >&2; exit 2; }
+# the promotion takes the best of the ranked one-read chains, a fitted score: off by default since row 2707, so partners alone would do nothing
+[ -z "${RUSTLE_ONEREAD_PARTNERS:-}" ] || [ "$STAGE" = oneread ] || step_on oneread 0 || step_on oneread-tier 0 || step_on partner-drop 0 \
+  || { echo "[rustle_pipeline] --partners needs RUSTLE_ON=oneread (promotion, by the fitted one-read score) or RUSTLE_ON=partner-drop" >&2; exit 2; }
 case "${RUSTLE_FINAL_ENDS:-both}" in 0|3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_FINAL_ENDS must be 0, 3, 5 or both (got '$RUSTLE_FINAL_ENDS')" >&2; exit 2 ;; esac   # refused before any work (see final_ends)
 POLISH="$POLISH --polish-spliced-share 0.05 --polish-junction-ratio 20"
 case "${RUSTLE_ONEREAD_MIN_SCORE:-}" in *[!0-9.-]*) echo "[rustle_pipeline] RUSTLE_ONEREAD_MIN_SCORE must be a number (got '$RUSTLE_ONEREAD_MIN_SCORE')" >&2; exit 2 ;; esac
@@ -1558,18 +1565,14 @@ stage_assemble() {
       say "assemble: seeding pool: $([ "$RUSTLE_SEED_TIES" = strict ] && echo "every primary + ties within $RUSTLE_SEED_TIE_GAP ms" || echo own) ($(tail -1 "$OUT.seedpool.log" | sed 's/^[a-z_]* ([^)]*): //; s/ -> .*//'))"
       # RP_LAYERS_BG=0: the layered run reads pool.bam, so it must end before the pool is removed (found 2026-11-27: under `all` it
       # was left running and failed on the missing index)
-      # RP_LAYERS_DEFER (speed audit 2026-12-07): under `all` the layered run is still waited for here, but its report (chain
-      # score, ptc tag: 15-27 s) is left to all_layers_wait, which runs it beside families
+      # the report (the last filters) reads this pool too, not the whole BAM: read later from the BAM it gave other transcripts (row 2707)
       ( export RP_OWNPOOL_FROM="$BAM"; RP_F1_EARLY_PID=; [ "$SEED_POOL" != own ] || RP_F1_EARLY_PID=${RP_F1_BG:-}   # other pools: the early job assembles other reads than this pool
          RP_F1_EARLY_SET=$(SEED_RATIO=$RP_FAMILY_RATIO; f1_settings 0)
-        BAM="$od/pool.bam"; SEED_POOL=all; AS_TABLE=""; RP_LAYERS_DEFER=${RP_LAYERS_BG:-0}; RP_LAYERS_BG=0; RP_F1_BG=
-        # speed 2026-12-18: where the report must read the pool (below) it still runs in this subshell's context, but in the
+        BAM="$od/pool.bam"; SEED_POOL=all; AS_TABLE=""; RP_LAYERS_ASYNC=${RP_LAYERS_BG:-0}; RP_LAYERS_BG=0; RP_F1_BG=
+        # speed 2026-12-18: the report runs in this subshell's context, but in the
         # background (RP_LAYERS_ASYNC): it owns the pool and removes it when done, and `all` waits for it in all_layers_wait.
         # The short-exon repair keeps the old path.
-        RP_LAYERS_ASYNC=0; [ "$RP_LAYERS_DEFER" = 1 ] && ! step_on shortexons 0 && RP_LAYERS_ASYNC=1 RP_POOL_DIR=$od
-        # not deferred where the report must see this subshell's reads: the short-exon repair (chain score on the repaired BAM) and the opt-in one-read append
-        if step_on shortexons 0 || step_on oneread 1 || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] \
-           || step_on seed-repick 0; then RP_LAYERS_DEFER=0; fi   # audit 2026-12-12: with re-picked primaries the pool is not the BAM
+        if step_on shortexons 0; then RP_LAYERS_ASYNC=0; fi; RP_POOL_DIR=$od
         stage_assemble ) || orc=$?
       step_on keep-intermediates 0 || { [ "$orc" = 0 ] && [ -e "$OUT.final.async" ]; } || rm -rf "${od:?}"; trap - TERM INT HUP   # an async report removes it itself
       [ "$orc" = 0 ] || { [ -z "${RP_F1_BG:-}" ] || kill_tree "$RP_F1_BG"; exit "$orc"; }
@@ -1760,11 +1763,8 @@ stage_assemble() {
     # round 66: under `all` the layered run (about 25 s longer on A119b) ends under families; `all` waits for this pid
     # pid, host and start time: a later run must not take another process that reuses the pid for this one (audit 2026-11-19)
     echo "$fin_pid $(hostname) $(proc_start "$fin_pid")" > "$OUT.final.pid"
-    ln -f "$OUT.gtf" "$OUT.final.base.gtf" 2>/dev/null || cp -p "$OUT.gtf" "$OUT.final.base.gtf"   # as on the deferred path below (audit 2026-12-12)
+    ln -f "$OUT.gtf" "$OUT.final.base.gtf" 2>/dev/null || cp -p "$OUT.gtf" "$OUT.final.base.gtf"   # as on the background path below (audit 2026-12-12)
     say "assemble: the layered assembly $OUT.final.gtf is finishing in the background"
-  elif [ -n "$fin_pid" ] && [ "${RP_LAYERS_DEFER:-0}" = 1 ]; then
-    # the chain score reads this assembly, before the ends and one-read steps change PREFIX.gtf: a hard link keeps it
-    wait "$fin_pid" || true; ln -f "$OUT.gtf" "$OUT.final.base.gtf" 2>/dev/null || cp -p "$OUT.gtf" "$OUT.final.base.gtf"; echo "0 $(hostname) ended" > "$OUT.final.pid"
   elif [ -n "$fin_pid" ] && [ "${RP_LAYERS_ASYNC:-0}" = 1 ]; then
     # the report reads the assembler's PREFIX.gtf (the ends and one-read steps after this stage replace it): a hard link keeps it
     wait "$fin_pid" || true; ln -f "$OUT.gtf" "$OUT.final.base.gtf" 2>/dev/null || cp -p "$OUT.gtf" "$OUT.final.base.gtf"; : > "$OUT.final.async"
@@ -1792,8 +1792,9 @@ stage_assemble() {
 # Register 1816 (user, 2026-11-19): the default model is r1813 (register 1813: nothing taken from the sample, so a chain's score does
 # not move with the rest of the chain set), and the 5' truncation rule is on.
 # RUSTLE_TRUNC5_RATIO=R (register 1815; unset = 3.22, 0 = off): the same pass also drops a chain when the reads
-# that carry it and splice on past its 5' end outnumber the reads matching it exactly by more than R. Needs the chain score pass on.
-# Register 1761, default since 2026-11-16 (user; RUSTLE_OFF=chainscore): the layered assembly loses the multi-exon chains the
+# that carry it and splice on past its 5' end outnumber the reads matching it exactly by more than R. Its own switch since register 2707:
+# the rule runs with and without the fitted score (and the fraction rescue, which needs the score).
+# Register 1761, opt-in since row 2707 (RUSTLE_ON=chainscore; the default from 2026-11-16): the layered assembly loses the multi-exon chains the
 # frozen chain score puts below its fixed cut. The score is computed on $OUT.gtf (what the rule was tested on) and the same chain
 # list is taken out of $OUT.final.gtf;
 # $OUT.chainscore.gtf is $OUT.gtf filtered. $OUT.gtf and the families input are never changed. A failure is reported and leaves $OUT.final.gtf unfiltered.
@@ -1815,8 +1816,12 @@ cap_stage() {
   [ $rc != 3 ] || rc=1; return $rc
 }
 final_chainscore() {
-  step_on chainscore 1 || return 0
-  local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"   # the deferred report (RP_LAYERS_DEFER)
+  local model="$RP_DRIVER_DIR/data/chainscore_r1813.json" what="chain score filter"
+  if ! step_on chainscore 0; then
+    [ "${RUSTLE_TRUNC5_RATIO:-3.22}" != 0 ] || return 0
+    model=- what="5' truncation rule"
+  fi
+  local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"   # the background report
   local fr=()
   # audit 2026-12-21: the Rust command also runs the fraction rescue on its own BAM pass (one pass, not two; final_frac_rescue
   # takes $OUT.frac_rescue.pre.gtf), unless the tied fragments step changes $OUT.final.gtf in between
@@ -1824,13 +1829,16 @@ final_chainscore() {
   if ! step_on tied-fragments 0 && frac_wanted; then
     fr=(--frac "$OUT.polish_reasons.tsv" "$OUT.frac_rescue.pre.gtf" --frac-cut 0.2 --frac-trunc5 "${RUSTLE_TRUNC5_RATIO:-0}")
   fi
-  if rs_run chain-score "$RP_DRIVER_DIR/data/chainscore_r1813.json" "$base" "$BAM" "$FASTA" \
+  if rs_run chain-score "$model" "$base" "$BAM" "$FASTA" \
        "$OUT.chainscore.gtf.tmp" "${JOB_THREADS:-$THREADS}" "$OUT.final.gtf" "$OUT.final.gtf.tmp" ${fr[@]+"${fr[@]}"} > "$OUT.chainscore.log" 2>&1 && [ -s "$OUT.final.gtf.tmp" ]; then
-    mv -f "$OUT.chainscore.gtf.tmp" "$OUT.chainscore.gtf"; mv -f "$OUT.final.gtf.tmp" "$OUT.final.gtf"
+    mv -f "$OUT.final.gtf.tmp" "$OUT.final.gtf"
+    if [ "$model" = - ]; then rm -f "$OUT.chainscore.gtf.tmp" "$OUT.chainscore.gtf"   # nothing was scored: no file of that name
+      say "assemble: $what, $(grep -m1 'by the same chain list' "$OUT.chainscore.log" | sed 's/^[^:]*: //') taken out of $OUT.final.gtf"; return 0; fi
+    mv -f "$OUT.chainscore.gtf.tmp" "$OUT.chainscore.gtf"
     say "assemble: chain score filter, $(grep -m1 'by the same chain list' "$OUT.chainscore.log" | sed 's/^[^:]*: //') taken out of $OUT.final.gtf ($OUT.chainscore.gtf: $(tail -1 "$OUT.chainscore.log"))"
   else
     rm -f "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.pre.gtf.tmp" "$OUT.frac_rescue.pre.gtf.union.tmp"
-    say "assemble: WARNING the chain score filter failed (see $OUT.chainscore.log); $OUT.final.gtf is the unfiltered layered assembly"
+    say "assemble: WARNING the $what failed (see $OUT.chainscore.log); $OUT.final.gtf is the unfiltered layered assembly"
   fi
 }
 # oneread: OPT-IN (register 1766, rule S3b; RUSTLE_ON=oneread also appends its models to $OUT.final.gtf at the end of assemble).
@@ -2081,8 +2089,8 @@ stage_oneread() {
 # (--partners / RUSTLE_ONEREAD_PARTNERS, user 2026-11-20): only the promoted chains are appended (a recall tier: 0.22-0.30 precision under
 # today's defaults, row 1866; row 1808's "as precise as the default's two-read chains" held on 2026-11-18 only); RUSTLE_OFF=oneread keeps $OUT.final.gtf free of one-read models whatever else is set.
 final_oneread() {
-  local on=0 cut=${RUSTLE_ONEREAD_MIN_SCORE-0.25}   # default on at score 0.25 since row 2268 (user 2026-12-09); MIN_SCORE set empty = no cut
-  step_on oneread 1 || return 0; on=1
+  local on=0 cut=${RUSTLE_ONEREAD_MIN_SCORE-0.25}   # score 0.25 (row 2268); opt-in since row 2707; MIN_SCORE set empty = no cut
+  step_on oneread 0 || return 0; on=1
   if stage_oneread; then
     # RUSTLE_ONEREAD_MIN_SCORE=X (opt-in, register 2250; unset = no cut): with RUSTLE_ON=oneread only the models whose one-read score
     # (PREFIX.oneread.ranked.gtf) is >= X are appended (`rustle one-read-cut` -> $OUT.oneread.cut.gtf)
@@ -2149,7 +2157,7 @@ final_tied_fragments() {
 # gives the final GTF of before. Needs the chain score filter on and $OUT.polish_reasons.tsv. One more BAM pass. $OUT.gtf and the
 # families input are never changed; a failure leaves $OUT.final.gtf as it was.
 frac_wanted() {
-  step_on frac-rescue 1 && step_on chainscore 1 && [ -s "$OUT.polish_reasons.tsv" ] &&
+  step_on frac-rescue 1 && step_on chainscore 0 && [ -s "$OUT.polish_reasons.tsv" ] &&
     grep -q $'\tfrac$' "$OUT.polish_reasons.tsv"   # nothing dropped by the fraction rule: no BAM pass
 }
 final_frac_rescue() {
@@ -2327,9 +2335,10 @@ ranked_list() {
 # RUSTLE_GTF_COUNTS=2 (DEFAULT since 2026-12-25, user, row 2623): a read that has a transcript's introns and only runs past its end counts for it too, and
 # PREFIX.final.genes.tsv / PREFIX.guided.genes.tsv hold amounts per gene that also take the reads sharing half of their introns.
 # `gtf-share-ties` (row 2668): a read tied on ms counts in equal parts at its places instead of at its primary.
+# `unresolved-copies` (row 2708, default): marks the spliced transcripts reported at several copies with fewer than two different reads per copy.
 gtf_tpm() {
   local how=(); [ "${RUSTLE_GTF_COUNTS:-2}" = 0 ] || how=(--bam "$BAM" --threads "${JOB_THREADS:-$THREADS}")
-  [ ${#how[@]} = 0 ] || ! step_on gtf-share-ties 1 || how+=(--share-ties)
+  [ ${#how[@]} = 0 ] || ! step_on gtf-share-ties 1 || { how+=(--share-ties); ! step_on unresolved-copies 1 || how+=(--mark-unresolved); }
   rm -f "${1%.gtf}.genes.tsv"; [ "${RUSTLE_GTF_COUNTS:-2}" != 2 ] || how+=(--genes "${1%.gtf}.genes.tsv")
   if [ ${#how[@]} != 0 ] && ! { rs_run gtf-tpm "$1" "$1.tpm.tmp" "${how[@]}" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; }; then
     say "WARNING counting the reads of $BAM on $1 failed (see $1.count.log); its TPM comes from the whole-chain reads alone"; mv -f "$1.tpm.log" "$1.count.log"; how=(); rm -f "$1.tpm.tmp"
@@ -2597,7 +2606,7 @@ stage_famreps() {
   rm -f "$r.families.gtf" "$r.merged.copies.tsv" "$r.attached.tsv"
   say "famreps: $(awk 'NR>1' "$OUT.fam.base.copies.tsv" | wc -l) -> $(awk 'NR>1' "$OUT.fam.copies.tsv" | wc -l) copies ($OUT.fam.copies.tsv; the first run's table is $OUT.fam.base.copies.tsv)"
 }
-# chainscore: the named stage (register 1761); the same filter is applied to $OUT.final.gtf by default, see final_chainscore. $OUT.chainscore.gtf = $OUT.gtf minus the multi-exon chains the
+# chainscore: the named stage (register 1761); the same filter is applied to $OUT.final.gtf with RUSTLE_ON=chainscore, see final_chainscore. $OUT.chainscore.gtf = $OUT.gtf minus the multi-exon chains the
 # frozen logistic score (tools/data/chainscore_*.json; the default model and its cut are named in final_chainscore) puts below the cut; $OUT.gtf is not touched.
 # HG002 held out: keeps 0.972 of the correct chains, precision +0.026 over a read-count cut at equal correct chains.
 stage_chainscore() {
@@ -4091,12 +4100,12 @@ stage_all() {
   # rows 1717 / 1720, default since 2026-11-14 (user): PREFIX.capstarts.gtf, a side product like earlyends. Human-tested only;
   # the stage's self-check refuses a library without usable cap G (both gorilla libraries), which is reported and not a failure.
   # A refusal newer than PREFIX.gtf is not retried, so a rerun of `all` does not repeat the BAM pass.
-  # rows 1766 / 1806, default since 2026-11-20 (user): the one-read tiers as side products like earlyends, outside the plan
+  # rows 1766 / 1806, opt-in since row 2707 (RUSTLE_ON=oneread-tier): the one-read tiers as side products like earlyends, outside the plan
   # (nothing reads them): PREFIX.oneread.gtf (strict) and PREFIX.oneread.ranked.gtf (every one-read chain the default lacks,
   # scored; a ranking, not a filter), plus PREFIX.oneread.promoted.gtf with partner libraries. Costs a second assemble at a
-  # floor of one read and two BAM passes. RUSTLE_OFF=oneread-tier turns it off. A failure leaves every other product complete.
+  # floor of one read and two BAM passes. A failure leaves every other product complete.
   all_oneread() {
-    step_on oneread-tier 1 && [ -s "$OUT.gtf" ] || return 0
+    step_on oneread-tier 0 && [ -s "$OUT.gtf" ] || return 0
     if [ -s "$OUT.oneread.ranked.gtf" ] && [ ! "$OUT.oneread.ranked.gtf" -ot "$OUT.gtf" ]; then return 0; fi
     say "all: oneread"
     bash "$0" oneread "${args[@]}" || say "all: oneread FAILED (see $OUT.oneread.log); every other product is complete"

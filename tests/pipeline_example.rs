@@ -21,7 +21,7 @@ fn tools() -> bool {
     there
 }
 
-/// The commands `map` and `all` reach on the example.
+/// The commands `map` and `all` reach on the example, with the fitted scores switched on (opt-in since register 2707).
 const REACHED: [&str; 26] = [
     "bam-sort", "fasta-index",
     "orient-reads", "check-reads", "seed-rule", "copy-assign", "chain-score", "one-read-admit", "one-read-rank", "ranked-list", "gtf-ptc", "gtf-tpm", "mcl-families", "locus-reps",
@@ -39,15 +39,27 @@ fn map_and_all_run_on_the_program_alone() {
     let (driver, x) = (common::driver(), common::root().join("test_data/usage_example").display().to_string());
     // `rustle` lists the commands asked for; a `python3` and a `samtools` in front of the real ones list their calls and fail
     let list = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap_or_default();
-    std::fs::write(dir.join("bin/rustle"), format!("#!/bin/bash\n[ \"${{2:-}}\" = --help ] || echo \"$1\" >> '{}'\nexec '{}' \"$@\"\n", dir.join("rustle.list").display(), env!("CARGO_BIN_EXE_rustle"))).unwrap();
+    std::fs::write(dir.join("bin/rustle"), format!("#!/bin/bash\n[ \"${{2:-}}\" = --help ] || {{ echo \"$1\" >> '{0}'; echo \"$*\" >> '{0}.args'; }}\nexec '{1}' \"$@\"\n", dir.join("rustle.list").display(), env!("CARGO_BIN_EXE_rustle"))).unwrap();
     std::fs::write(dir.join("bin/python3"), format!("#!/bin/bash\necho \"$*\" >> '{}'\nexit 1\n", dir.join("python.list").display())).unwrap();
     std::fs::copy(dir.join("bin/python3"), dir.join("bin/samtools")).unwrap();
     let env = [("PATH", format!("{}:{}", dir.join("bin").display(), std::env::var("PATH").unwrap_or_default())), ("RUSTLE_BIN", dir.join("bin").display().to_string())];
     sh(&dir, &format!("chmod +x bin/* && gunzip -c '{x}/genome.fa.gz' > genome.fa"), &[]);
     sh(&dir, &format!("bash '{driver}' map --reads '{x}/lung_d1.fq.gz' --reads-type ccs --fasta genome.fa --out s --threads 8 > map.log 2>&1"), &env);
-    sh(&dir, &format!("bash '{driver}' all --no-flag --bam s.bam --fasta genome.fa --out x --threads 8 > all.log 2>&1"), &env);
+    sh(&dir, &format!("bash '{driver}' all --no-flag --bam s.bam --fasta genome.fa --out x --threads 8 > all.log 2>&1").replace("bash ", "RUSTLE_ON=chainscore,oneread,oneread-tier bash "), &env);
     // `assemble` by name also repairs short exons, which moves the start of reads: its BAM and index are of the program's own making
     sh(&dir, &format!("bash '{driver}' assemble --bam s.bam --fasta genome.fa --out y --threads 8 > assemble.log 2>&1 && test -s y.final.gtf"), &env);
+    // the last filters of a default `all` read the seeding pool, not the whole BAM, which gave other transcripts (register 2707)
+    std::fs::remove_file(dir.join("rustle.list.args")).unwrap();
+    sh(&dir, &format!("bash '{driver}' all --no-flag --to families --bam s.bam --fasta genome.fa --out z --threads 8 > z.log 2>&1 && test -s z.final.gtf"), &env);
+    let args = list("rustle.list.args");
+    for c in ["chain-score ", "gtf-filters ", "gtf-tpm "] {
+        let l: Vec<&str> = args.lines().filter(|l| l.starts_with(c)).collect();
+        assert!(!l.is_empty() && l.iter().all(|l| l.contains("pool.bam")), "{c}: {l:?}");
+    }
+    // by default no score fitted on annotated chains acts: nothing ranked, scored or kept by one (register 2707)
+    let made = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|f| f.starts_with("y.oneread") || f.starts_with("y.ranked") || f == "y.chainscore.gtf").collect::<Vec<_>>();
+    assert!(made.is_empty() && !list("y.final.gtf").contains("chain_score") && !list("y.final.gtf").contains("oneread"), "{made:?}");
+    assert!(list("y.chainscore.log").contains("by the 5' truncation rule"), "the 5' truncation rule did not run");
     assert_eq!(list("python.list"), "", "a step started Python or samtools");
     let ran = list("rustle.list");
     for c in REACHED {

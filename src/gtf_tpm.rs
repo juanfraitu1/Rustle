@@ -12,11 +12,11 @@ fn attr(attrs: &str, key: &str) -> Option<String> {
     crate::gtf_attr(attrs, key).map(String::from)
 }
 
-/// The attribute string without its `count`, `cov` and `TPM` entries (other bytes kept).
+/// The attribute string without the entries this module writes (other bytes kept).
 fn strip(attrs: &str) -> String {
     attrs
         .split(';')
-        .filter(|s| !matches!(s.trim_start().split(' ').next(), Some("count") | Some("cov") | Some("TPM")))
+        .filter(|s| !matches!(s.trim_start().split(' ').next(), Some("count") | Some("cov") | Some("TPM") | Some("unresolved_copies") | Some("unresolved_reads")))
         .collect::<Vec<_>>()
         .join(";")
 }
@@ -69,13 +69,32 @@ pub fn annotate(lines: &mut [String], counts: Option<&HashMap<String, f64>>) -> 
     n
 }
 
-/// `rustle gtf-tpm IN OUT`: IN with every transcript's `cov` / `TPM` recomputed over the whole file, from `counts` when given.
-pub fn run(gtf: &str, out: &str, counts: Option<&HashMap<String, f64>>) -> anyhow::Result<()> {
+/// transcript id -> `reads` of its transcript line (reads with the whole chain).
+pub fn whole_chain_reads(gtf: &str) -> anyhow::Result<HashMap<String, usize>> {
+    let text = std::fs::read_to_string(gtf)?;
+    let of = |l: &str| -> Option<(String, usize)> {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() < 9 || f[2] != "transcript" {
+            return None;
+        }
+        Some((attr(f[8], "transcript_id")?, attr(f[8], "reads")?.parse().ok()?))
+    };
+    Ok(text.lines().filter_map(of).collect())
+}
+
+/// `rustle gtf-tpm IN OUT`: IN with every transcript's `cov` / `TPM` recomputed over the whole file, from `counts` when given;
+/// `unresolved`: transcript id -> (copies, different reads) of `sample_counts::unresolved_copies`.
+pub fn run(gtf: &str, out: &str, counts: Option<&HashMap<String, f64>>, unresolved: &HashMap<String, (usize, usize)>) -> anyhow::Result<()> {
     let text = std::fs::read_to_string(gtf)?;
     let mut lines: Vec<String> = text.lines().map(String::from).collect();
     let n = annotate(&mut lines, counts);
     // no read fits any transcript: an empty table must not leave the old values standing as if they were counts
     anyhow::ensure!(counts.is_none() || n > 0 || lines.is_empty(), "gtf-tpm: no read of the BAM fits a transcript of {gtf}");
+    for l in lines.iter_mut().filter(|l| !unresolved.is_empty() && l.contains("\ttranscript\t")) {
+        if let Some((copies, reads)) = attr(l, "transcript_id").and_then(|t| unresolved.get(&t)) {
+            l.push_str(&format!(" unresolved_copies \"{copies}\"; unresolved_reads \"{reads}\";"));
+        }
+    }
     let tmp = format!("{out}.tmp");
     std::fs::write(&tmp, lines.join("\n") + if lines.is_empty() { "" } else { "\n" })?;
     std::fs::rename(&tmp, out)?;

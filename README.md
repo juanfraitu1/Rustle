@@ -245,7 +245,7 @@ cd run/usage_example
   --samples lung_d1,lung_d2,atrium_d1,atrium_d2 --fasta genome.fa --out x
 ```
 
-This gives 116 transcripts in `x.final.gtf` and the count table `x.counts.tsv`:
+This gives 119 transcripts in `x.final.gtf` and the count table `x.counts.tsv`:
 
 ```
 transcript_id            gene_id                  lung_d1  lung_d2  atrium_d1  atrium_d2
