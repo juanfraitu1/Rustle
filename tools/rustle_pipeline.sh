@@ -1290,10 +1290,14 @@ case "$STAGE" in
     awk -F'\t' 'NR == FNR { g[$1] = $2; next } ($1 in g) && g[$1] == $2 { ok = 1; exit } END { exit !ok }' "$FASTA.fai" - <<< "$_nc" \
       || { echo "[rustle_pipeline] no contig of $BAM is in $FASTA with the same length: the reads were aligned to another genome" >&2; exit 2; };;
 esac
-# A mistyped switch would change nothing and say nothing (audit 2027-01-02): every exported RUSTLE_ name that neither the scripts nor the program holds is named.
+# A mistyped switch would change nothing and say nothing (audit 2027-01-02): every exported RUSTLE_ name that neither the scripts nor the program holds is named,
+# once per run (rustle_samples.sh starts the driver several times). RUSTLE_DIR, _ENV, _REPO and _DEV_TARGET belong to tools/container and tools/sedef.
+# shortcut: a name that is the start of a real one (RUSTLE_BAM_THREAD) is not noticed; the program would have to list its switches
 case "$STAGE" in
-  *) if [ "${RP_OWNER_PID:-}" = "$$" ] && [ -x "$BIN/rustle" ]; then
+  *) if [ -z "${RP_SWITCHES_CHECKED:-}" ] && [ -x "$BIN/rustle" ]; then
+      export RP_SWITCHES_CHECKED=1
       for v in $(compgen -e RUSTLE_ || true); do
+        case "$v" in RUSTLE_DIR|RUSTLE_ENV|RUSTLE_REPO|RUSTLE_DEV_TARGET) continue ;; esac
         grep -qw "$v" "$0" "$RP_DRIVER_DIR/rustle_samples.sh" || grep -qaF "$v" "$BIN/rustle" || echo "[rustle_pipeline] WARNING: $v is set but is no switch of this version: it changes nothing (mistyped?)" >&2
       done
     fi;;
@@ -1722,7 +1726,7 @@ case "${RUSTLE_FAMILY_RELATIONS:-}" in
 esac
 say() {
   echo "[rustle_pipeline] $(date +%H:%M:%S) $*" >&2
-  case "$*" in *WARNING*) [ -z "${RP_WARNINGS:-}" ] || echo "$*" >> "$RP_WARNINGS" ;; esac   # `all` repeats them at its end
+  case "$*" in *WARNING*) [ -z "${RP_WARNINGS:-}" ] || { echo "$*" >> "$RP_WARNINGS"; } 2> /dev/null || true ;; esac   # `all` repeats them at its end; a full disk must not stop the run here
 }
 # The de novo loci a stage reads ($FAM_GTF: PREFIX.families.gtf when BRIDGE_MODE is f1, f1v2 or f1units, else PREFIX.gtf) must
 # come from the assembly on disk: with a bridge mode (the default), PREFIX.families.gtf must exist and be no older than
@@ -2380,7 +2384,7 @@ final_oneread() {
 final_step() {
   local log=$1 good=$2 bad=$3 tmp=$OUT.final.step.tmp.gtf; shift 3
   if rs_run "$@" > "$log" 2>&1 && [ -s "$tmp" ] && mv -f "$tmp" "$OUT.final.gtf"; then say "${good%%\%*}$(tail -1 "$log")${good#*%}"
-  else rm -f "$tmp"; say "$bad"; fi
+  else rm -f "$tmp" "$tmp.tmp"; say "$bad"; fi
 }
 # Register 1766 (user 2026-11-16): transcript lines of $OUT.final.gtf get orf_len and ptc attributes (`rustle gtf-ptc`; ptc "1" = the
 # longest ORF stops > 50 nt before the last junction). A tag only, nothing is dropped; RUSTLE_PTC=0 = off; a failure leaves the file as it was.
@@ -4344,11 +4348,11 @@ stage_all() {
   time_record() { { cat "$OUT.$1.time.tmp" 2>/dev/null | grep -E '^(wall_s|peak_rss_kb)' || true; printf 'exit\t%s\n' "$2"; } > "$OUT.$1.time"; rm -f "$OUT.$1.time.tmp"; }
   all_bg_stop() {
     if [ -n "$scan_pid" ]; then kill_tree "$scan_pid"; fi
-    rm -f "$OUT".final.gtf.*.tmp "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp" "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.pre.gtf.tmp" "$OUT.frac_rescue.pre.gtf.union.tmp" "$OUT.end_rescue.gtf.tmp" "$OUT.oneread.cut.gtf.tmp" "$OUT.final.raw.gtf.tmp"
+    rm -f "$OUT".final.gtf.*.tmp "$OUT.final.step.tmp.gtf"* "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp" "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.pre.gtf.tmp" "$OUT.frac_rescue.pre.gtf.union.tmp" "$OUT.end_rescue.gtf.tmp" "$OUT.oneread.cut.gtf.tmp" "$OUT.final.raw.gtf.tmp"
     if [ -n "${hap_pid:-}" ]; then kill_tree "$hap_pid"; rm -f "$OUT.hap.bg.err"; fi
     if [ -n "${sdc_pid:-}" ]; then kill_tree "$sdc_pid"; rm -f "$OUT.sdcontext.bg.err" "$OUT.fam.sd_context.tsv.tmp"; fi
     if [ -n "${mc_pid:-}" ]; then kill_tree "$mc_pid"; rm -f "$OUT.multicopy.bg.err" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; fi
-    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".earlyends.gtf.tmp.log "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.final.step.tmp.gtf" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
+    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".earlyends.gtf.tmp.log "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
     # only a layered run that is still going is stopped, and then assemble must run again (its record goes); a finished one
     # keeps its pid file, so the rerun's all_layers_wait still applies the chain score and ptc steps to PREFIX.final.gtf
     if [ -s "$OUT.final.pid" ] && final_alive; then
@@ -4479,8 +4483,16 @@ stage_all() {
     [ "$rc" = 0 ] || { all_bg_stop; say "all: FAILED, the layered assembly did not finish (no $OUT.final.gtf); rerun"; exit 1; }; }
   # --to STAGE: finish the background work before stopping after $st. Called as a plain command, never in `&&` / `if`:
   # there bash turns set -e off for the whole call tree, and a failed copy would go on to delete the guard files
+  # a step that fails leaves the product without it and the run goes on: hours of log later that has to be said again
+  all_warned() {
+    if [ -s "$RP_WARNINGS" ]; then
+      echo "[rustle_pipeline] all: $(wc -l < "$RP_WARNINGS") WARNING(s) in this run; if a step failed, repair the cause, remove $OUT.assemble.env and run again:" >&2
+      sed 's/^/[rustle_pipeline]   /' "$RP_WARNINGS" >&2
+    fi
+    rm -f "$RP_WARNINGS"
+  }
   all_to_stop() {
-    [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; [ "$side_ran" = 1 ] || { all_oneloci; all_ends_caps; all_earlyends; all_capstarts; all_oneread; }; say "all: stopped after $st (--to $TO_STAGE); product $prod"; }
+    [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; [ "$side_ran" = 1 ] || { all_oneloci; all_ends_caps; all_earlyends; all_capstarts; all_oneread; }; say "all: stopped after $st (--to $TO_STAGE); product $prod"; all_warned; }
   for item in "${plan[@]}"; do
     st=${item%%:*}; prod=${item#*:}; env_now=$(stage_all_env "$st")
     # guided: in the side job when there is one (all_side_start), else here, before the stage (it needs only the layered report)
@@ -4557,7 +4569,7 @@ stage_all() {
       # round-41 audit: a background scan must not outlive the run (it writes PREFIX.flag_scan.* in place; a rerun's own scan
       # would race it). A background index build is left to finish: it writes a temporary name and renames.
       all_bg_stop
-      say "all: $st FAILED (exit $rc); see $OUT.$st.time and the stage's log"; exit "$rc"
+      all_warned; say "all: $st FAILED (exit $rc); see $OUT.$st.time and the stage's log"; exit "$rc"
     fi
     # audit 2026-12-03: a stage that ended on its fallback (copies without its extension, assemble without its own pool) exits 0
     # but is not recorded, so the next `all` runs it again and does not print SKIPPED over a missing product
@@ -4608,12 +4620,7 @@ stage_all() {
     st=${item%%:*}
     awk -F'\t' -v st="$st" '$1=="wall_s"{w=$2} $1=="peak_rss_kb"{m=$2} END{printf "[rustle_pipeline]   %-11s %8.0f s  %s\n", st, w, m=="" ? "  peak n/a (no GNU time)" : sprintf("%6.1f GB", m/1048576)}' "$OUT.$st.time" >&2
   done
-  # a step that fails leaves the product without it and the run goes on: hours of log later that has to be said again
-  if [ -s "$RP_WARNINGS" ]; then
-    echo "[rustle_pipeline] all: $(wc -l < "$RP_WARNINGS") step(s) of this run gave a WARNING; after repairing the cause, remove $OUT.assemble.env and run again to redo them:" >&2
-    sed 's/^/[rustle_pipeline]   /' "$RP_WARNINGS" >&2
-  fi
-  rm -f "$RP_WARNINGS"
+  all_warned
 }
 case "$STAGE" in
   merged) stage_merged;;

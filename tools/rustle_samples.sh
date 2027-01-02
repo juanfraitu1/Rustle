@@ -129,6 +129,7 @@ say "all: assemble + families on the pooled reads"
 # one sample's reads are (own pool, one-read loci, side products). Until then the two stages were called by name with the pool
 # `good`, because `all` needed /usr/bin/time; it has not since 2026-11-06.
 bash "$P" all --to families --no-flag --bam "$POOLED" --out "$OUT" "${REST[@]}"
+export RP_SWITCHES_CHECKED=1   # the call above named the mistyped switches
 # audit 2026-12-13: the count table needs only the assembly and the BAMs, so it is written before the per-sample assign
 # runs: one failed sample no longer costs it
 GTF=$OUT.final.gtf; [ -s "$GTF" ] && [ ! "$GTF" -ot "$OUT.gtf" ] || GTF=$OUT.gtf

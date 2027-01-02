@@ -81,6 +81,7 @@ fn the_usage_example_gives_the_documented_products() {
     for guide in ["README.md", "docs/WALKTHROUGH.md"] {
         assert!(std::fs::read_to_string(root.join(guide)).unwrap().contains(&format!("{n} transcripts")), "{guide} does not name the example's {n} transcripts");
     }
+    assert!(std::fs::read_to_string(root.join("docs/WALKTHROUGH.md")).unwrap().contains(&format!("`transcripts: {n} in ")), "the container check names another number");
 }
 
 /// A step that fails leaves the run going; `all` names it again as its last words, where it is seen, and a clean run says nothing.
@@ -94,10 +95,13 @@ fn all_repeats_the_failed_steps_at_its_end() {
     std::fs::create_dir_all(dir.join("bin")).unwrap();
     let (driver, x) = (common::driver(), common::root().join("test_data/synthetic_family").display().to_string());
     sh(&dir, &format!("cp '{x}'/ref.fa* '{x}'/reads_sorted.bam* .; printf '#!/bin/bash\\n[ \"$1\" != \"$BROKEN\" ] || exit 1\\nexec {} \"$@\"\\n' > bin/rustle; chmod +x bin/rustle", env!("CARGO_BIN_EXE_rustle")), &[]);
-    let run = |broken: &str| sh(&dir, &format!("rm -f x.*; bash '{driver}' all --no-flag --bam reads_sorted.bam --fasta ref.fa --out x --bin bin --threads 4 2>&1 | sed -n '/all: done/,$p'; ls x.final.gtf; ls x.warnings.tmp 2>/dev/null || true"), &[("BROKEN", broken.to_string())]);
-    let (bad, good) = (run("gtf-ptc"), run(""));
-    assert!(bad.contains("1 step(s) of this run gave a WARNING") && bad.contains("the ptc tag failed") && bad.contains("x.final.gtf"), "{bad}");
-    assert!(!good.contains("WARNING") && good.contains("x.final.gtf") && !(good + &bad).contains("x.warnings.tmp"));
+    let run = |broken: &str, more: &str| sh(&dir, &format!("rm -f x.*; bash '{driver}' all --no-flag --bam reads_sorted.bam --fasta ref.fa --out x --bin bin --threads 4 {more} 2>&1 | sed -nE '/all: (done|stopped)/,$p'; ls x.final.gtf; ls x.warnings.tmp 2>/dev/null || true"), &[("BROKEN", broken.to_string())]);
+    let good = run("", "");
+    for more in ["", "--to families"] {
+        let bad = run("gtf-ptc", more);
+        assert!(bad.contains("1 WARNING(s) in this run") && bad.contains("the ptc tag failed") && bad.contains("x.final.gtf") && !bad.contains("x.warnings.tmp"), "{bad}");
+    }
+    assert!(!good.contains("WARNING") && good.contains("x.final.gtf") && !good.contains("x.warnings.tmp"), "{good}");
 }
 
 /// `--avoid BED`: no stage sees the reads of the BED's regions, with one BAM and with several; without it nothing changes. The

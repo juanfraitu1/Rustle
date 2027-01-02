@@ -135,6 +135,8 @@ pub fn run(gtf: &str, out: &str, filters: &[Filter], bam: Option<&str>, fasta: O
         })();
         let n = 1 + usize::from(pair);
         match done {
+            // as the separate steps did: a filter that would leave nothing (a toy input) is not applied
+            Ok((t, _)) if t.is_empty() && f != TemplateSwitch => println!("WARNING {:?} would leave no transcript and is skipped", &left[..n]),
             Ok((t, said)) => {
                 text = t;
                 said.iter().for_each(|l| println!("{l}"));
@@ -1302,6 +1304,10 @@ mod tests {
             run(&p("i.gtf"), &p("o.gtf"), f, Some(&bam), None, 2).unwrap(); // no --fasta: TemplateSwitch fails
             assert_eq!(read_text(&p("o.gtf")).unwrap(), keep, "{f:?}");
         }
+        let all_bad = tx("misaligned", &[(1101, 1200), (1301, 1400)]);
+        std::fs::write(p("i.gtf"), &all_bad).unwrap();
+        run(&p("i.gtf"), &p("o.gtf"), &[Misaligned, Unspanned], Some(&bam), None, 2).unwrap();
+        assert_eq!(read_text(&p("o.gtf")).unwrap(), all_bad); // a filter never leaves an empty assembly
     }
 
     #[test]

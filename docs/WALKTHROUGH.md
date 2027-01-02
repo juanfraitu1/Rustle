@@ -686,7 +686,7 @@ apptainer exec --containall --cleanenv --bind "$PWD/w:/w" rustle.sif bash /opt/r
 
 #### What to report back
 
-- Did it finish? The last line names the transcripts file, e.g. `transcripts: 117 in /w/out/x.final.gtf`.
+- Did it finish? The last line names the transcripts file, e.g. `transcripts: 116 in /w/out/x.final.gtf`.
 - Do all 21 lines say `OK`? If any say `FAILED`, send those lines and the last 30 lines of `w/out/x.final.log`.
 - The machine: OS, and `docker --version` or `apptainer --version`.
 - No internet is needed for any of this. To prove it, run with networking off: add `--network none` to `docker run`.
