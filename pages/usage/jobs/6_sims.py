@@ -1,4 +1,4 @@
-"""sims.py : part 1 of PLAN.md -> sims.json (locus.py's score on each start-to-finish run)"""
+"""sims.py : part 1 of PLAN.txt -> sims.json (locus.py's score on each start-to-finish run)"""
 import sys, os, json
 U = '/anvme/workspace/v138da13-rustle/usage_page_2026-12-29'; sys.path.insert(0, U + '/jobs'); import locus, score
 N = os.path.dirname(os.path.abspath(__file__)); out = {}

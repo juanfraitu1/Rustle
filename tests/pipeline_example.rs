@@ -63,6 +63,26 @@ fn map_and_all_run_on_the_program_alone() {
     assert!(said.is_empty(), "{said:#?}");
 }
 
+/// `test_data/usage_example/run.sh` gives the files whose checksums the container check expects, and the guides name its transcript count.
+/// After a change of a default: `sha256sum` the same files of a new run into the list, and renew the example's numbers in both guides.
+#[test]
+fn the_usage_example_gives_the_documented_products() {
+    if !tools() {
+        return;
+    }
+    let dir = common::scratch().join("usage_example");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = common::root();
+    let bin = Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap().display().to_string();
+    sh(&dir, &format!("bash '{}' out 8 > run.log 2>&1 || {{ tail -30 run.log; exit 1; }}", root.join("test_data/usage_example/run.sh").display()), &[("RUSTLE_BIN", bin)]);
+    sh(&dir.join("out"), &format!("sha256sum --quiet -c '{}'", root.join("tools/container/expected_usage_example.sha256").display()), &[]);
+    let n = std::fs::read_to_string(dir.join("out/x.final.gtf")).unwrap().lines().filter(|l| l.split('\t').nth(2) == Some("transcript")).count();
+    for guide in ["README.md", "docs/WALKTHROUGH.md"] {
+        assert!(std::fs::read_to_string(root.join(guide)).unwrap().contains(&format!("{n} transcripts")), "{guide} does not name the example's {n} transcripts");
+    }
+}
+
 /// `--avoid BED`: no stage sees the reads of the BED's regions, with one BAM and with several; without it nothing changes. The
 /// reads of the other places and the unmapped ones stay.
 #[test]

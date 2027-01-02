@@ -1,4 +1,4 @@
-Tab "Y gene families" (served file yag.html, #yag). Plan with predictions and two amendments: jobs/PLAN.md. Workspace yag_depth_2026-12-29.
+Tab "Y gene families" (served file yag.html, #yag). Plan with predictions and two amendments: jobs/PLAN.txt. Workspace yag_depth_2026-12-29.
   python3 yag/build/build.py OUT/yag.html      (site.py runs it with the rest; python3 standard library)
 Recalculate (the scripts expect to lie in the workspace folder; paths in lib.py, which imports score.py and yag_check.py of reads_targeted_yag_PRJNA911852):
   reads.sbatch (reads at the Y copies + difference of each copy to the most similar place), asm.sbatch once per library (sbatch -J LIB; Rustle and StringTie), asm.py, page.py -> tab/yag.json -> ../tables

@@ -25,7 +25,7 @@ git clone https://github.com/juanfraitu1/Rustle && cd Rustle
 # pixi (https://pixi.sh) is the only thing to install first. The `full` environment holds the Rust toolchain, a C
 # compiler and minimap2 2.30, each at a pinned version.
 pixi install -e full && pixi shell -e full       # stay in this shell for everything below
-cargo build --release                            # about 4 min on 72 cores
+cargo build --release                            # about 2 min on 72 cores
 pixi run -e full build-minimap2-gate             # optional: the gene-family stage is about 5x slower without it
 ```
 
@@ -49,8 +49,8 @@ The script is the three commands of sections 3 and 4, nothing else: read it. Exp
 
 | | expected |
 |---|---|
-| `run/usage_example/x.final.gtf` | 117 transcripts (with the defaults of 2026-12-26) |
-| `run/usage_example/x.counts.tsv` | 117 rows, four count columns |
+| `run/usage_example/x.final.gtf` | 116 transcripts (with the defaults of 2027-01-02) |
+| `run/usage_example/x.counts.tsv` | 116 rows, four count columns |
 | transcript level | 25 transcripts in 5 genes tested; 3 calls in 2 genes |
 | junction level | 126 units tested; 28 calls by Fisher's test; 54 units in the usage test, 25 calls in 12 genes |
 

@@ -1,4 +1,4 @@
-"""junc.py : part 3 of PLAN.md -> junc.json.  junc.py selftest"""
+"""junc.py : part 3 of PLAN.txt -> junc.json.  junc.py selftest"""
 import sys, os, json, collections, math
 U = '/anvme/workspace/v138da13-rustle/usage_page_2026-12-29'; sys.path.insert(0, U + '/jobs'); import st; from score import rows, num, introns
 N = os.path.dirname(os.path.abspath(__file__)); READ = {'default': 'usage_empirical_FDR', 'plain FDR': 'usage_FDR', 'rMATS model': 'fdr_rmats'}

@@ -1,4 +1,4 @@
-"""three example genes by the rule at the end of PLAN.md, but from the calls at the default FDR (changed after the results were seen, see HOWTO.txt) -> tables/examples.json"""
+"""three example genes by the rule at the end of PLAN.txt, but from the calls at the default FDR (changed after the results were seen, see HOWTO.txt) -> tables/examples.json"""
 import json, re, score, st, collections
 from score import N, rows, num, introns, called
 R = '/anvme/workspace/v138da13-rustle/pages_runs_2026-12-29c/lrgasp/data/ref/v38.gtf'; S = ['h1_1', 'h1_2', 'h1_3', 'de1', 'de2', 'de3']

@@ -1,4 +1,4 @@
-"""scores of PLAN.md -> tables/*.json.   score.py planted SET | events | sequins SET | null | selftest"""
+"""scores of PLAN.txt -> tables/*.json.   score.py planted SET | events | sequins SET | null | selftest"""
 import collections, csv, glob, json, math, os, sys
 import st
 N = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); TOOLS = ['flair', 'isoquant', 'rustle', 'stringtie']; FDR, DIFF = .05, .1

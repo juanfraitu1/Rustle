@@ -1,4 +1,4 @@
-"""q.py: Q1-Q5 of PLAN.md from tab/*.reads.tsv.gz -> tab/q.json + text"""
+"""q.py: Q1-Q5 of PLAN.txt from tab/*.reads.tsv.gz -> tab/q.json + text"""
 import gzip, json, csv, random, collections, statistics as st
 from lib import *
 BINS = [('0', 0, 0), ('1-10', 1, 10), ('11-100', 11, 100), ('>100', 101, 10**9)]; FAM = 'TSPY RBMY DAZ CDY HSFY BPY2 VCY PRY XKRY'.split()
