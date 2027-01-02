@@ -29,7 +29,7 @@ use rustle::copy_assign::em_copy_assign::em_assign_family;
 use rustle::copy_assign::{AssignParams, AssignStatus, Assignment};
 use rustle::denovo_assemble::longest_orf;
 use rustle::denovo_assemble::{
-    assemble_gate, assemble_gate_census, pass1_skeletons_widened_compat, reads_in_region,
+    assemble_gate, pass1_skeletons_widened_compat, reads_in_region,
     tied_secondary_reads_in_region, BamIndexCache, BamRead, PrimaryRead, GATE_MIN_READS,
 };
 use rustle::denovo_pipeline::{
@@ -130,9 +130,6 @@ struct RegionWork {
     /// `--union-certificate`: what the union pass did in this region (its side-file rows + counts). Default
     /// (empty) unless the flag is on -- the pass runs INSIDE the worker because it needs the read sequences.
     union: rustle::denovo_pipeline::UnionSummary,
-    /// `RUSTLE_READTHROUGH_JUNCTIONS`: this region's flagged junctions and pool removals. Default (empty,
-    /// `rule` = `None`) unless the knob is set.
-    readthrough: rustle::denovo_assemble::ReadthroughFlags,
     /// `--polish-tss`: this region's 5'-end evidence (`None` unless the option is on).
     tss: Option<rustle::denovo_assemble::TssEvidence>,
     /// `--bridge-regroup`: this region's read evidence (`None` unless the option is on).
@@ -142,7 +139,8 @@ struct RegionWork {
 #[derive(Parser, Debug)]
 #[command(
     name = "copy_assign",
-    about = "De-novo multi-copy family detection + per-read copy assignment (PSV + copy-specific junctions)"
+    about = "De-novo multi-copy family detection + per-read copy assignment (PSV + copy-specific junctions)",
+    args_override_self = true // an option given twice takes the last value: the driver's defaults, then RUSTLE_ASSEMBLE_ARGS
 )]
 struct Args {
     /// Coordinate-sorted BAM (a `.bai` next to it enables the fast indexed region query).
@@ -178,8 +176,7 @@ struct Args {
     /// and the junction disappears (measured on NPIP: dropped junctions have a median largest-chain of 2
     /// reads vs 32 for kept ones; five dropped junctions carry 255-287 reads over 117-134 chains). With
     /// `k > 0` a chain is ALSO admitted when every one of its junctions has >= k reads supporting it,
-    /// counted per junction over all spliced reads in the region. Chains are never concatenated. Port of
-    /// `shared_definition::widen_with_read_isoforms`, which ships at k=5. **Default 0 = OFF, byte-identical.**
+    /// counted per junction over all spliced reads in the region. Chains are never concatenated. **Default 0 = OFF, byte-identical.**
     #[arg(long, default_value_t = 0)]
     read_isoform_k: u32,
 
@@ -254,21 +251,7 @@ struct Args {
     /// file is the honest record of that rather than a missing one.
     ///
     /// Composes with the assembly knobs: `--read-isoform-k`, `RUSTLE_JUNCTION_MAJORITY` (default ON since
-    /// 2026-09-21; `=0` restores the old strict-canonicity behaviour), `RUSTLE_GTF_SECONDARY`,
-    /// `RUSTLE_GATE_CENSUS`, and `RUSTLE_READTHROUGH_JUNCTIONS=off|r|rq1|r2|r3|list:<path>` (opt-in, unset/`off`
-    /// byte-identical; `docs/archive/2026-09/PREREG_readthrough_ends_representatives_2026-09-25.md`): per region (= per contig under
-    /// `--genome-wide`), junctions whose donor's transcripts mostly end inside the intron (`U >= 20*S`; `rq1` also
-    /// needs B's own start cluster and first exon, `3*V1 >= 5*S`) are flagged from the primary reads, and every pool
-    /// alignment carrying one leaves before pass 1; writes `<out>.readthrough_junctions.tsv` + `params.tsv` rows
-    /// (`RUSTLE_READTHROUGH_JUNCTIONS_ALL=1` adds `<out>.readthrough_junctions.all.tsv`, every junction with S >= 2).
-    /// `r2` (the v2 rule): `r`'s junctions minus alternative last exons (`2*L >= S` and `3*V1 < 5*S`, L = the reads
-    /// whose last splice is J), plus own-promoter junctions (`U >= S` and `V1 >= 4*S`); its TSVs add `L` and `tier`.
-    /// `r3` (the v3 rule): `r2` whose own-promoter tier also needs `V1 > N_span` (N_span = the spliced primaries from
-    /// upstream of J's donor to beyond its acceptor, J's reads included); its TSVs add `L`, `tier` and `N`.
-    /// `list:<path>` (the prereg's NULL arm) flags the junctions listed in a TSV instead (header naming contig|chrom,
-    /// donor|intron_start_1b, acceptor|intron_end_1b, strand; 1-based inclusive intron: a list
-    /// of your own or an arm's `<out>.readthrough_junctions.tsv`), same removal and outputs
-    /// (`rule` = `list`).
+    /// 2026-09-21; `=0` restores the old strict-canonicity behaviour), `RUSTLE_GTF_SECONDARY`.
     #[arg(long, default_value_t = false)]
     assemble_only: bool,
 
@@ -765,14 +748,6 @@ struct Args {
     /// on its own, independently of `--homology-primary`.
     #[arg(long, default_value_t = 2)]
     min_copies: usize,
-    /// poasta→minimap2 fallback length cap (bp) for the INTRON-RETENTION PSV discovery
-    /// (`discover_intron_psvs`, opt-in via `RUSTLE_INTRON_PSV=1`): above this a copy pair's genomic span
-    /// uses minimap2, not poasta (which is exact but O(n^2)). Threaded to the use site via `RUSTLE_POA_CAP`
-    /// (an env var, not a struct field — the const sits many call frames below `main`; see the module doc at
-    /// its use site). Default 20000 matches the prior hard-coded constant exactly, so leaving this flag
-    /// unset is byte-identical to before it existed.
-    #[arg(long, default_value_t = 20_000)]
-    poa_cap: usize,
     /// Co-located window (bp): copies must cluster within this span.
     #[arg(long, default_value_t = 5_000_000)]
     win: u64,
@@ -1280,7 +1255,7 @@ struct Args {
     /// those molecules only. The gate keeps exactly those records anyway, so families, assignments and abundance are unchanged;
     /// peak memory follows the tied reads instead of every read in the copy windows. Refused with the options that read every
     /// record (`--no-as-tied-only`, `--recover-copies`, `--tied-seed`, `--gtf`, `--flag-missing-copies`,
-    /// `--admit-aligner-disagreement`, `--assemble-only`, `RUSTLE_READTHROUGH_JUNCTIONS`).
+    /// `--admit-aligner-disagreement`, `--assemble-only`).
     #[arg(long)]
     tied_prefilter: bool,
 
@@ -1327,7 +1302,7 @@ struct Args {
     /// Emit `<out>.posterior.tsv`: per read, the soft per-copy POSTERIOR and the consistent ZONE (the genomic
     /// region of the copies it is compatible with) — the Bayesian complement to the hard assign/abstain, so an
     /// unassignable (Tied) read is localized to a zone with a distribution instead of a bare flag. The prior is
-    /// uniform by default; set `RUSTLE_POSTERIOR_PRIOR=abundance` to weight by the EM copy abundance. Default off.
+    /// uniform. Default off.
     #[arg(long, default_value_t = false)]
     posterior: bool,
 
@@ -1393,8 +1368,7 @@ struct Args {
 
     /// DISABLE the mutual-homology + distinct-locus family gate. Refinement is ON BY DEFAULT: each co-located
     /// family must have its copies MUTUALLY HOMOLOGOUS (the shared E_r primary tier -- `-k 11 -w 5` at
-    /// `sensitive_identity` 0.60 by default since X.4, `-x asm20` at 0.80 under `RUSTLE_ER_SENSITIVE_ONLY=0`
-    /// -- cov-of-shorter>=0.50)
+    /// `sensitive_identity` 0.60 -- cov-of-shorter>=0.50)
     /// across >= 2 distinct loci.
     /// ⚠ This is NOT "the same criterion `gw_family_catalog` refines by" and the two paths do NOT
     /// automatically agree — that claim was false from D1 (2026-08-09) onward and is corrected here
@@ -1431,7 +1405,7 @@ struct Args {
     /// NO-OP in copy_assign: this flag parses here but has no consumer in this binary. The
     /// collapse-enumeration gate (re-admitting near-identical <2-RNA-loci families as K0_COLLAPSED
     /// copy NUMBER, `<out>.collapsed.tsv`) runs only in `gw_family_catalog` -- use `--collapse-enumerate`
-    /// there instead. Kept here only so `RUSTLE_COLLAPSE_ENUMERATE`/CLI parsing doesn't hard-error;
+    /// there instead. Kept here only so CLI parsing doesn't hard-error;
     /// NOT wired into copy_assign's per-read assignment path (that would violate the
     /// COPY-NUMBER-ONLY contract of this feature).
     #[arg(long, default_value_t = false)]
@@ -7596,56 +7570,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     let bridge_list = resolve_bridge_units_list(&args, bridge_mode)?;
     // F1's read evidence is read unless a units list names the cuts
     let bridge_evidence_on = bridge_mode.is_some() && bridge_list.is_none();
-    // RUSTLE_READTHROUGH_JUNCTIONS (docs/archive/2026-09/PREREG_readthrough_ends_representatives_2026-09-25.md): parsed before any
-    // read is touched, so a mistyped arm fails in the first second instead of running as the base arm.
-    let rt_switch = rustle::denovo_assemble::ReadthroughSwitch::from_env()?;
-    let rt_rule = rt_switch.as_ref().map(|s| s.rule);
-    if let Some(rule) = rt_rule {
-        anyhow::ensure!(
-            args.assemble_only,
-            "RUSTLE_READTHROUGH_JUNCTIONS={} filters the --assemble-only read pool (pass 1); set it only with --assemble-only",
-            rule.as_str()
-        );
-        match rt_switch.as_ref().and_then(|s| s.list.as_ref()) {
-            Some(list) => {
-                // every listed contig must be a reference sequence of the BAM (a list for another assembly or naming
-                // scheme would remove nothing: the base arm under another name)
-                let mut reader = noodles_bam::io::reader::Builder::default().build_from_path(&args.bam)?;
-                let header = reader.read_header()?;
-                let lens: DetHashMap<String, u64> = header
-                    .reference_sequences()
-                    .iter()
-                    .map(|(name, rs)| (String::from_utf8_lossy(name).to_string(), usize::from(rs.length()) as u64))
-                    .collect();
-                list.check_contigs(|c| lens.get(c).copied())?;
-                eprintln!(
-                    "[readthrough] RUSTLE_READTHROUGH_JUNCTIONS=list:{}: {} listed junction(s) on {} contig(s); alignments \
-                     carrying a listed junction leave the read pool before pass 1 (the NULL arm)",
-                    list.path,
-                    list.len(),
-                    list.junctions.len()
-                );
-            }
-            None => eprintln!(
-                "[readthrough] RUSTLE_READTHROUGH_JUNCTIONS={}: alignments carrying a flagged readthrough junction leave the \
-                 read pool before pass 1 (R: U >= 20*S{})",
-                rule.as_str(),
-                match rule {
-                    rustle::denovo_assemble::ReadthroughRule::Rq1 => "; Q1: 3*V1 >= 5*S",
-                    rustle::denovo_assemble::ReadthroughRule::R2 => {
-                        ", unless 2*L >= S and 3*V1 < 5*S (an alternative last exon); or U >= S and V1 >= 4*S (own promoter)"
-                    }
-                    rustle::denovo_assemble::ReadthroughRule::R3 => {
-                        ", unless 2*L >= S and 3*V1 < 5*S (an alternative last exon); or U >= S, V1 >= 4*S and V1 > N_span \
-                         (own promoter, not outnumbered by the molecules spanning the intron)"
-                    }
-                    _ => "",
-                }
-            ),
-        }
-    }
-    let rt_dump_all = rt_rule.is_some()
-        && rustle::env_set("RUSTLE_READTHROUGH_JUNCTIONS_ALL");
     // §6eu: the pipeline reads RUSTLE_PSV_READFILTER; an explicit env value wins, else the flag decides.
     if std::env::var_os("RUSTLE_PSV_READFILTER").is_none() {
         std::env::set_var(
@@ -7862,10 +7786,10 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     cfg.gate.pool_locus_support = !args.no_pool_locus_support;
     cfg.tied_seed = args.tied_seed; // seed from AS-tied secondaries
     cfg.collapse_gate = args.collapse_gate; // experimental; detects paralogy, not collapse (see module header)
-    cfg.collapse_enumerate = args.collapse_enumerate || cfg.collapse_enumerate; // CLI OR env (RUSTLE_COLLAPSE_ENUMERATE)
+    cfg.collapse_enumerate = args.collapse_enumerate;
     if cfg.collapse_enumerate {
         eprintln!(
-            "[copy_assign] WARNING: --collapse-enumerate / RUSTLE_COLLAPSE_ENUMERATE is a no-op in copy_assign \
+            "[copy_assign] WARNING: --collapse-enumerate is a no-op in copy_assign \
              (no consumer in this binary); run gw_family_catalog --collapse-enumerate instead."
         );
     }
@@ -7937,8 +7861,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     let mut tid_family: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut posterior_lines: Vec<String> = Vec::new();
     // EM-abundance prior for the posterior (else uniform).
-    let prior_abundance =
-        std::env::var("RUSTLE_POSTERIOR_PRIOR").ok().as_deref() == Some("abundance");
     // Cross-family reconciliation mode (see `XfamMode`). Parsed HERE, before any read is touched, so an
     // unrecognized value fails in the first second rather than silently running as `off`.
     let xfam_mode = XfamMode::from_env()?;
@@ -7962,8 +7884,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     let mut all_discovered: Vec<rustle::copy_graph::copy_discovery::DiscoveredCopy> = Vec::new();
     // `--union-certificate`: every region's union rows + counts, drained in region order (side file + summary).
     let mut union_all = rustle::denovo_pipeline::UnionSummary::default();
-    // `RUSTLE_READTHROUGH_JUNCTIONS`: every region's flagged junctions + removals, drained in region order.
-    let mut readthrough_all = rustle::denovo_assemble::ReadthroughFlags::default();
     // `--polish-tss`: every region's 5'-end evidence, per chromosome (empty unless the option is on).
     let mut tss_all = rustle::denovo_assemble::TssEvidence::default();
     // `--bridge-regroup`: every region's read evidence, per chromosome (empty unless the option is on).
@@ -8027,13 +7947,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     if args.skip_poa_diagnostic {
         std::env::set_var("RUSTLE_SKIP_POA_DIAGNOSTIC", "1");
     }
-    // `--poa-cap` is read by `discover_intron_psvs` (copy_assign_pipeline.rs) via this env var, the same
-    // "flag -> env var -> deep read" idiom as `--skip-poa-diagnostic` above: the const it replaces lives many
-    // call frames below `main` (through `assign_family`/`assign_family_detailed`/`find_weak_copies`), so a
-    // signature thread-through would touch dozens of call sites for an opt-in (`RUSTLE_INTRON_PSV=1`) code
-    // path. Always set (not gated on non-default) so the resolved value is unambiguous; the default 20000
-    // reproduces the prior hard-coded constant exactly.
-    std::env::set_var("RUSTLE_POA_CAP", args.poa_cap.to_string());
     if args.psv_genomic {
         std::env::set_var("RUSTLE_PSV_GENOMIC", "1");
     }
@@ -8071,10 +7984,9 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     if args.tied_prefilter {
         anyhow::ensure!(
             !(args.no_as_tied_only || args.recover_copies || args.tied_seed || args.gtf || args.flag_missing_copies
-                || args.admit_aligner_disagreement || args.assemble_only)
-                && std::env::var_os("RUSTLE_READTHROUGH_JUNCTIONS").is_none(),
+                || args.admit_aligner_disagreement || args.assemble_only),
             "--tied-prefilter loads full records for AS-tied molecules only, which --no-as-tied-only / --recover-copies / --tied-seed / \
-             --gtf / --flag-missing-copies / --admit-aligner-disagreement / --assemble-only / RUSTLE_READTHROUGH_JUNCTIONS need: drop one"
+             --gtf / --flag-missing-copies / --admit-aligner-disagreement / --assemble-only need: drop one"
         );
         anyhow::ensure!(bam_cache.is_some(), "--tied-prefilter needs an indexed BAM (.bai)");
     }
@@ -8178,19 +8090,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     // lives here). Pure w.r.t. the read-only genome/bam_cache. The heavy read SEQUENCES are dropped here —
     // only the read NAMES + computed `fams` are returned — so collecting every region's result is lightweight.
     static READ_BUDGET: std::sync::OnceLock<rustle::family::Permits> = std::sync::OnceLock::new();
-    // r1548: set by the dispatch loop under RUSTLE_DISPATCH_DEFER=1; `compute` then returns Ok(None) instead of blocking
-    // when the region's budget cannot be taken now (gw12: chr13 starved on the pool for ~2,000 s, then ran alone).
-    thread_local! { static MAY_DEFER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-    // r1548 head gate: the thread running dispatch position 0 opens it the moment its budget is held; the other
-    // dispatch threads wait on it before their first acquire (gw14: they raced position 0 for the pool).
-    thread_local! { static IS_HEAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-    thread_local! { static RETRY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; } // retries log nothing
-    let head_held = (std::sync::Mutex::new(false), std::sync::Condvar::new());
-    let open_gate = || {
-        *head_held.0.lock().unwrap() = true;
-        head_held.1.notify_all();
-    };
-    let compute = |contig: &String, lo: u64, hi: u64| -> Result<Option<RegionWork>> {
+    let compute = |contig: &String, lo: u64, hi: u64| -> Result<RegionWork> {
         // §6dh: on the --families path, gather from the supplied copies' own neighbourhoods rather than
         // the whole bound region — a dispersed family's hull can be tens of Mb while its copies occupy a
         // few hundred kb, and a read overlapping no copy can never be assigned to one. Cross-chromosome
@@ -8217,27 +8117,12 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                 if timing {
                     eprintln!("[timing] budget estimate {contig}:{lo}-{hi}: {est} records");
                 }
-                if MAY_DEFER.with(|d| d.get()) {
-                    match pool.try_acquire(est) {
-                        Some(g) => Some(g),
-                        None => {
-                            if timing && !RETRY.with(|r| r.get()) {
-                                eprintln!("[timing] deferred {contig}:{lo}-{hi}");
-                            }
-                            return Ok(None);
-                        }
-                    }
-                } else {
-                    Some(pool.acquire(est))
-                }
+                Some(pool.acquire(est))
             }
             _ => None,
         };
         if timing && _budget.is_some() {
             eprintln!("[timing] budget held {contig}:{lo}-{hi}");
-        }
-        if IS_HEAD.with(|h| h.get()) {
-            open_gate();
         }
         // The genome this region's assignment needs: every chromosome any window actually reads from —
         // for every region before cross-chromosome families existed this is the single-element set
@@ -8252,7 +8137,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         // configuration takes the historical path below unchanged.
         let streaming = args.assemble_only
             && !args.materialize_reads
-            && !rustle::denovo_assemble::footprint_nodes_enabled()
             && !(args.recover_copies || args.tied_seed)
             // GOOD seeding (r1060/r1100) streams too once a genome-wide best-AS table is loaded: the
             // streaming reader applies `AS >= ratio x table best` itself (`stream_pass1_region`); without a
@@ -8262,32 +8146,19 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         // audit 2026-12-03: only the streaming reader counts duplicates (`push_dup`); the buffered path drops them while it
         // pools overlapping windows, where a repeat can be one record fetched twice, so it cannot count them. Say so.
         if !streaming && rustle::denovo_assemble::dup_count_enabled() {
-            eprintln!("[copy_assign] WARNING: RUSTLE_DUP_COUNT=1 has no effect on this run (buffered reading: --tied-seed, --recover-copies, --materialize-reads, RUSTLE_FOOTPRINT_NODES, or a seeding ratio without a score table); `reads` are de-duplicated counts");
-        }
-        if !streaming && rustle::denovo_assemble::seed_spliced_support() {
-            anyhow::bail!("RUSTLE_SEED_SPLICED=support needs the streaming --assemble-only path (no read-level extras)");
-        }
-        // audit 2026-11-19: the support-only mode checks chains against the primaries' RAW chains; junction snapping re-keys the
-        // groups first (a snapped primary chain was dropped), extension and the direct modes build chains past that check
-        if rustle::denovo_assemble::seed_spliced_support()
-            && (args.read_junction_snap > 0 || args.extend_transfrags || args.direct_transfrags || args.direct_transfrags_union)
-        {
-            anyhow::bail!("RUSTLE_SEED_SPLICED=support cannot be combined with --read-junction-snap, --extend-transfrags or the direct transfrag modes");
+            eprintln!("[copy_assign] WARNING: RUSTLE_DUP_COUNT=1 has no effect on this run (buffered reading: --tied-seed, --recover-copies, --materialize-reads, or a seeding ratio without a score table); `reads` are de-duplicated counts");
         }
         if !streaming && (args.check_splice || args.terminal_exon_anchor > 0) {
             anyhow::bail!("--check-splice / --terminal-exon-anchor need the streaming --assemble-only path (no read-level extras)");
         }
         let mut streamed: Option<Vec<rustle::denovo_assemble::Skeleton>> = None;
         let mut n_mapped_streamed = 0usize;
-        // RUSTLE_READTHROUGH_JUNCTIONS: the region's flags and removals (default = off, nothing flagged)
-        let mut readthrough = rustle::denovo_assemble::ReadthroughFlags::default();
         // `--polish-tss`: the 5'-end evidence (streaming: fed by the pass-1 reader; buffered: one lazy pass below)
         let mut tss_ev: Option<rustle::denovo_assemble::TssEvidence> = None;
         // `--bridge-regroup`: its read evidence (streaming: fed by the pass-1 reader; buffered: one lazy pass below)
         let mut bridge_ev: Option<rustle::bridge_regroup::BridgeEvidence> = None;
         if streaming {
             let mut acc = rustle::denovo_assemble::Pass1Acc::new(1);
-            acc.readthrough = rt_switch.as_ref().map(|s| s.stats());
             if args.polish_tss != "off" || args.polish_tes != "off" {
                 let mut ev = rustle::denovo_assemble::TssEvidence::default();
                 ev.collect_unspliced = args.polish_tes_extend != "off" || args.mono_model != "off";
@@ -8319,17 +8190,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                     &mut acc,
                 )
                 .with_context(|| format!("streaming {wchrom}:{wlo}-{whi}"))?;
-                if let Some(rt) = acc.readthrough.as_mut() {
-                    rt.window_done(wchrom, *wlo, *whi);
-                }
                 fetched.push((wchrom.clone(), *wlo, *whi));
-            }
-            // flags from the whole region's primaries, then the flagged chains leave BEFORE pass 1 finishes
-            if let Some(rt) = acc.readthrough.take() {
-                readthrough = rt.flag(&genome, rt_dump_all);
-                let (chains, reads) = acc.drop_chains_with(&readthrough);
-                readthrough.chains_removed = chains;
-                readthrough.alignments_removed = reads;
             }
             if acc.read_filter.is_some() {
                 eprintln!(
@@ -8367,12 +8228,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             ev.seal();
             bridge_ev = Some(ev);
         }
-        // the buffered paths' statistics, fed from the materialised records below (never on the streaming path)
-        let mut rt_buf = if streaming {
-            None
-        } else {
-            rt_switch.as_ref().map(|s| s.stats())
-        };
         // --tied-prefilter: every record's span from the light pass (the per-copy read-presence check needs ALL records)
         let mut light_spans: Option<Vec<(String, u64, u64)>> = None;
         // (molecules, records) of the light pass: what the gate's log line calls "all" (the records below are the tied ones only)
@@ -8412,13 +8267,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                     None => reads_in_region(&args.bam, wchrom, wlo, whi, args.threads),
                 }
                 .with_context(|| format!("reading {wchrom}:{wlo}-{whi}"))?;
-                if let Some(rt) = rt_buf.as_mut() {
-                    // every primary spliced record of the window, before the pool's own rules (as streaming)
-                    for x in &b {
-                        rt.push_bam_read(x);
-                    }
-                    rt.window_done(wchrom, wlo, whi);
-                }
                 fetched.push((p, b));
             }
             let (pr, br) = pool_windows(fetched, args.keep_coordinate_duplicates, |i| wins[i].clone());
@@ -8453,17 +8301,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                 (pr, br)
             }
         };
-        // RUSTLE_READTHROUGH_JUNCTIONS on the buffered path: flag from the region's primaries (gathered above, before
-        // the AS-tied gate trims `bam_reads`), then drop the pool reads carrying a flagged junction BEFORE pass 1 and
-        // `--read-isoform-k`'s junction support. Unset, `primary` passes through untouched.
-        let primary = match rt_buf.take() {
-            Some(rt) => {
-                readthrough = rt.flag(&genome, rt_dump_all);
-                readthrough.filter_pool(primary)
-            }
-            None => primary,
-        };
-        readthrough.report(contig, lo, hi);
         if timing && wins.len() > 1 {
             eprintln!(
                 "[timing] {contig}:{lo}-{hi} gathered from {} copy window(s) ({:.1} Mb across {} \
@@ -8896,22 +8733,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             };
             // (The opt-in fuzzy junction merge, RUSTLE_JUNCTION_FUZZ_BP, sat here; measured net-negative on chr20 —
             // register r842 — and removed 2026-09-24, tag `notebook-2026-09-24`.)
-            // §6m6 follow-up: localise where pass-1 skeletons die before the GTF. `RUSTLE_GATE_CENSUS=1`
-            // only PRINTS — the transcripts are the same objects either way.
-            let iso = if rustle::env_set("RUSTLE_GATE_CENSUS")
-            {
-                let use_rs = rustle::env_set("RUSTLE_READ_STRAND");
-                let margin: f64 = rustle::env_opt("RUSTLE_READ_STRAND_MARGIN")
-                    .unwrap_or(0.90);
-                let (iso, c) = assemble_gate_census(&skeletons, &genome, &cfg.gate, use_rs, margin);
-                eprintln!(
-                    "[gate-census] {} skeletons -> kept {} | rejected: reads {} span {} seq(motif/coords) {} len {}",
-                    c.total(), c.kept, c.rej_reads, c.rej_span, c.rej_seq, c.rej_len
-                );
-                iso
-            } else {
-                assemble_gate(&skeletons, &genome, &cfg.gate)
-            };
+            let iso = assemble_gate(&skeletons, &genome, &cfg.gate);
             let groups = collapse_loci_groups(&iso);
             let gene_names = unique_gene_names(&groups, |g| iso[g].tid.as_str());
             iso.iter()
@@ -9289,7 +9111,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             } else {
                 Vec::new()
             };
-        Ok(Some(RegionWork {
+        Ok(RegionWork {
             contig: contig.clone(),
             lo,
             hi,
@@ -9311,10 +9133,9 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             missing_orphan_loci,
             discovered,
             union,
-            readthrough,
             tss: tss_ev,
             bridge: bridge_ev,
-        }))
+        })
     };
     // Compute all regions (out-of-order across contigs when region_threads > 1), collected in the flat order.
     let batch: usize = flat.len().max(1);
@@ -9329,29 +9150,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             let next = std::sync::atomic::AtomicUsize::new(0);
             let slots: Vec<std::sync::Mutex<Option<Result<RegionWork>>>> =
                 chunk.iter().map(|_| std::sync::Mutex::new(None)).collect();
-            let defer = std::env::var("RUSTLE_DISPATCH_DEFER").map(|v| v == "1").unwrap_or(false);
-            // r1548 (opt-in): widest hull first so the heaviest region takes the empty pool at t = 0; a region whose
-            // budget does not fit now is pushed to `deferred` and drained (blocking) once the main list is exhausted.
-            let mut order: Vec<usize> = (0..chunk.len()).collect();
-            if defer {
-                // gw13: hull span put chr3 (200 Mb) ahead of chr13 (105 Mb, 3.3M records) and chr13 starved again; the
-                // BAM-index estimate is in-memory (no decoding) and is the quantity the budget is charged in.
-                let est_of = |i: usize| -> u64 {
-                    let (c, lo, hi) = &chunk[i];
-                    let wins: Vec<(String, u64, u64)> = region_windows
-                        .as_ref()
-                        .and_then(|w| w.get(&(c.clone(), *lo, *hi)))
-                        .cloned()
-                        .unwrap_or_else(|| vec![(c.clone(), *lo, *hi)]);
-                    bam_cache.as_ref().and_then(|b| b.estimate_records(&args.bam, &wins).ok()).unwrap_or(0)
-                };
-                let est: Vec<u64> = (0..chunk.len()).map(est_of).collect();
-                order.sort_by_key(|&i| (std::cmp::Reverse(est[i]), i));
-            }
-            // gw14: the other threads raced position 0 for the pool and the drain blocked largest-first (gw9 again).
-            // Head gate: nobody acquires before position 0 holds; deferred regions cycle a queue with try_acquire only.
-            let deferred: std::sync::Mutex<std::collections::VecDeque<usize>> = std::sync::Mutex::new(Default::default());
-            let in_flight = std::sync::atomic::AtomicUsize::new(0);
             let nthreads = args.region_threads.min(chunk.len());
             // audit 2026-11-19: one failed region stops the sweep; the others stop taking regions instead of running for hours
             let failed = std::sync::atomic::AtomicBool::new(false);
@@ -9363,74 +9161,12 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                                 break;
                             }
                             let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            let Some(&i) = order.get(k) else { break };
-                            let (c, lo, hi) = &chunk[i];
-                            if defer && k > 0 {
-                                drop(head_held.1.wait_while(head_held.0.lock().unwrap(), |h| !*h).unwrap());
-                            }
-                            MAY_DEFER.with(|d| d.set(defer && k > 0));
-                            IS_HEAD.with(|h| h.set(defer && k == 0));
-                            in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                            let Some((c, lo, hi)) = chunk.get(k) else { break };
                             let r = compute(c, *lo, *hi);
-                            in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-                            IS_HEAD.with(|h| h.set(false));
-                            if defer && k == 0 {
-                                open_gate(); // covers the error path, where compute returned before holding
-                            }
                             if r.is_err() {
                                 failed.store(true, std::sync::atomic::Ordering::Relaxed);
                             }
-                            match r {
-                                Ok(None) => deferred.lock().unwrap().push_back(i),
-                                r => *slots[i].lock().unwrap() = Some(r.map(|o| o.expect("not deferred"))),
-                            }
-                        }
-                        if defer {
-                            open_gate(); // chunk shorter than the pool: position 0 may never have been this thread's
-                        }
-                        // rolling retry: pop, try; push back on deferral; done when the queue is empty and nothing
-                        // is still running or still being dispatched
-                        let mut cycled = 0usize;
-                        loop {
-                            if failed.load(std::sync::atomic::Ordering::Relaxed) {
-                                break;
-                            }
-                            let front = deferred.lock().unwrap().pop_front();
-                            let Some(i) = front else {
-                                let busy = in_flight.load(std::sync::atomic::Ordering::SeqCst) > 0
-                                    || next.load(std::sync::atomic::Ordering::Relaxed) < order.len() + nthreads;
-                                if !busy {
-                                    break;
-                                }
-                                std::thread::sleep(std::time::Duration::from_millis(200));
-                                continue;
-                            };
-                            let (c, lo, hi) = &chunk[i];
-                            MAY_DEFER.with(|d| d.set(true));
-                            RETRY.with(|r| r.set(true));
-                            in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                            let r = compute(c, *lo, *hi);
-                            in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-                            RETRY.with(|r| r.set(false));
-                            match r {
-                                Ok(None) => {
-                                    let mut q = deferred.lock().unwrap();
-                                    q.push_back(i);
-                                    cycled += 1;
-                                    if cycled >= q.len() {
-                                        cycled = 0;
-                                        drop(q);
-                                        std::thread::sleep(std::time::Duration::from_millis(200));
-                                    }
-                                }
-                                r => {
-                                    cycled = 0;
-                                    if r.is_err() {
-                                        failed.store(true, std::sync::atomic::Ordering::Relaxed);
-                                    }
-                                    *slots[i].lock().unwrap() = Some(r.map(|o| o.expect("not deferred")));
-                                }
-                            }
+                            *slots[k].lock().unwrap() = Some(r);
                         }
                     });
                 }
@@ -9444,7 +9180,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         } else {
             chunk
                 .iter()
-                .map(|(c, lo, hi)| compute(c, *lo, *hi).map(|o| o.expect("sequential path never defers")))
+                .map(|(c, lo, hi)| compute(c, *lo, *hi))
                 .collect::<Result<Vec<_>>>()?
         };
         works.append(&mut w);
@@ -9542,7 +9278,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                 missing_orphan_loci,
                 discovered,
                 union,
-                readthrough,
                 tss,
                 bridge,
             } = work;
@@ -9554,7 +9289,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             missing_all_orphan_loci.extend(missing_orphan_loci);
             all_discovered.extend(discovered);
             union_all.absorb(union);
-            readthrough_all.absorb(readthrough);
             if let Some(ev) = tss {
                 tss_all.absorb(ev);
             }
@@ -9802,18 +9536,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                             continue; // posterior frame must line up with the copy roster (e.g. post-freeze)
                         }
                         // apply the prior (uniform = posterior as-is; else weight by EM abundance), renormalize.
-                        let mut post: Vec<f64> = a.posterior.clone();
-                        if prior_abundance {
-                            for (c, x) in post.iter_mut().enumerate() {
-                                *x *= fa.copy_abundance.get(c).copied().unwrap_or(0.0).max(1e-9);
-                            }
-                            let z: f64 = post.iter().sum();
-                            if z > 0.0 {
-                                for x in &mut post {
-                                    *x /= z;
-                                }
-                            }
-                        }
+                        let post: Vec<f64> = a.posterior.clone();
                         // consistent zone = copies above the floor; its genomic extent + the posterior string.
                         let mut idx: Vec<usize> =
                             (0..post.len()).filter(|&c| post[c] > FLOOR).collect();
@@ -12230,11 +11953,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             "[copy_assign] wrote {}.posterior.tsv ({} reads, prior={})",
             args.out,
             posterior_lines.len(),
-            if prior_abundance {
-                "abundance"
-            } else {
-                "uniform"
-            }
+            "uniform"
         );
     }
 
@@ -12949,23 +12668,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         );
     }
 
-    // ---- <out>.readthrough_junctions.tsv (RUSTLE_READTHROUGH_JUNCTIONS only) ----------------------
-    // A NEW file, written only when the knob is set, so the unset / `off` outputs stay byte-identical.
-    if let Some(rule) = rt_rule {
-        let path = format!("{}.readthrough_junctions.tsv", args.out);
-        readthrough_all.write_tsv(&path)?;
-        if rt_dump_all {
-            readthrough_all
-                .write_all_tsv(&format!("{}.readthrough_junctions.all.tsv", args.out))?;
-        }
-        eprintln!(
-            "[readthrough] RUSTLE_READTHROUGH_JUNCTIONS={}: {} junction(s) with S>=2, {} canonical R-pass, {} flagged; \
-             {} pool chain(s) / {} pool alignment(s) removed before pass 1 -> {path}{}",
-            rule.as_str(), readthrough_all.n_junctions, readthrough_all.n_r_pass, readthrough_all.rows.len(),
-            readthrough_all.chains_removed, readthrough_all.alignments_removed, readthrough_all.tier_summary()
-        );
-    }
-
     // ---- <out>.xfam_conflicts.tsv (report/abstain only) -------------------------------------------
     // The NEW information goes to a NEW file: adding a column to any existing output would break the OFF
     // arm's byte-identity, which is the gate this change is judged on.
@@ -13110,50 +12812,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         ] {
             if on {
                 row(k, "true".to_string())?;
-            }
-        }
-        // RUSTLE_READTHROUGH_JUNCTIONS: rows only when set (the unset / `off` params.tsv stays byte-identical)
-        if let Some(rule) = rt_rule {
-            row("readthrough_junctions", rule.as_str().to_string())?;
-            row(
-                "readthrough_junctions_flagged",
-                format!("{}", readthrough_all.rows.len()),
-            )?;
-            row(
-                "readthrough_junctions_chains_removed",
-                format!("{}", readthrough_all.chains_removed),
-            )?;
-            row(
-                "readthrough_junctions_alignments_removed",
-                format!("{}", readthrough_all.alignments_removed),
-            )?;
-            // arms r2 / r3 only: the flagged junctions by tier (A + B = flagged) and tier A's exempted junctions; r3
-            // adds tier B's guarded junctions (V1 <= N_span, not flagged)
-            if rule.is_tiered() {
-                row(
-                    "readthrough_junctions_tier_a",
-                    format!("{}", readthrough_all.n_tier_a),
-                )?;
-                row(
-                    "readthrough_junctions_tier_b_only",
-                    format!("{}", readthrough_all.n_tier_b),
-                )?;
-                row(
-                    "readthrough_junctions_tier_a_exempt",
-                    format!("{}", readthrough_all.n_ale_exempt),
-                )?;
-            }
-            if rule == rustle::denovo_assemble::ReadthroughRule::R3 {
-                row(
-                    "readthrough_junctions_tier_b_guarded",
-                    format!("{}", readthrough_all.n_tier_b_guarded),
-                )?;
-            }
-            // the list arm only: which list, and how many distinct junctions it holds (flagged = those on the
-            // assembled regions)
-            if let Some(list) = rt_switch.as_ref().and_then(|s| s.list.as_ref()) {
-                row("readthrough_junctions_list", list.path.clone())?;
-                row("readthrough_junctions_listed", format!("{}", list.len()))?;
             }
         }
         // --polish-subchain: rows only when not `off` (the default params.tsv stays byte-identical)
@@ -13476,11 +13134,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         }
         row(
             "posterior_prior",
-            if prior_abundance {
-                "abundance".into()
-            } else {
-                "uniform".to_string()
-            },
+            "uniform".to_string(),
         )?;
         row("margin", format!("{}", args.margin))?;
         row("error_rate", format!("{}", args.error_rate))?;
@@ -13656,13 +13310,10 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             }
         }
         row("dump_psv", format!("{}", args.dump_psv))?;
-        // the copy-vs-copy PSV alignment engine (RUSTLE_PSV_ENGINE; semiglobal by default since 2026-10-12)
-        let (psv_engine, psv_blocks) =
-            rustle::copy_assign::copy_assign_pipeline::psv_engine_from(|k| std::env::var(k).ok());
-        row("psv_engine", format!("{psv_engine:?}").to_lowercase())?;
+        row("psv_engine", "semiglobal".to_string())?;
         row("psv_population", args.psv_population.clone().unwrap_or_else(|| "NONE".into()))?;
         row("psv_fixed_only", format!("{}", args.psv_fixed_only))?;
-        row("psv_blocks", format!("{psv_blocks}"))?;
+        row("psv_blocks", "true".to_string())?;
         row("phase", format!("{}", args.phase))?;
         row("posterior", format!("{}", args.posterior))?;
         row("em", format!("{}", args.em))?;

@@ -5,7 +5,8 @@
     python3 pages/check.py --line     the line the page shows under its tab bar: the tabs not yet rerun (empty when none)
     python3 pages/check.py --stamp TAB [COMMIT]   after a recalculation: TAB is now measured at COMMIT (default HEAD), today
 
-A default = a `${RUSTLE_NAME:-value}` in tools/rustle_pipeline.sh. A tab is stale when a default differs between
+A default = a `${RUSTLE_NAME:-value}`, a `step_on word 0|1` or an option of the POLISH line in tools/rustle_pipeline.sh, each under its
+RUSTLE_ name of before row 2701, so that older commits compare. A tab is stale when a default differs between
 the driver of the commit in measured.tsv and the driver in the working tree (a switch added since counts when it
 is on by default). Switches that cannot change a result
 (binaries, threads, timing, debug) are left out.
@@ -14,6 +15,8 @@ import datetime, os, re, subprocess, sys
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(H); FILES = ['tools/rustle_pipeline.sh']
 SKIP = re.compile(r'(_BIN|_THREADS|_TIMING|_DEBUG|_MEMORY_DIR|_TMP|_KEEP)$|^RUSTLE_(BIN|DEBUG|ASYNC_REPORT)$')
 PAT = re.compile(r'\$\{(RUSTLE_[A-Z0-9_]+):?[-=]([^}$]*)\}')
+STEP = re.compile(r'step_on ([a-z0-9-]+) ([01])\b'); OPT = re.compile(r'--([a-z0-9-]+) ([a-z0-9.]+)'); env = lambda w: 'RUSTLE_' + w.upper().replace('-', '_')
+SAME = {'on': '1', 'drop': '1', 'off': '0'}   # the words of a switch that became a step
 
 LABEL = {'steps': 'pipeline steps', 'rules': 'rule effects', 'lrgasp': 'LRGASP', 'comparison': 'assembler comparison', 'comparison-quant': 'quantification', 'family': 'family-wise assembly', 'paralog-splicing': 'splicing of paralogs', 'soto': 'SD genes', 'usage': 'differential usage', 'yag': 'Y gene families'}
 
@@ -21,7 +24,13 @@ def defaults(text):
     d = {}
     for name, val in PAT.findall(text):
         if not SKIP.search(name): d.setdefault(name, set()).add(val)
-    return {k: '|'.join(sorted(v - {''} or v)) for k, v in d.items()}   # `${X:-}` only asks whether X is set, unless it stands alone
+    for w, val in STEP.findall(text): d.setdefault(env(w), set()).add(val)
+    if d.get('RUSTLE_GRAPH') == {''}: d['RUSTLE_GRAPH'] = {'1'}   # before row 2701: on when its tools are there, as now
+    for l in text.split('\n'):
+        if l.startswith('POLISH='):
+            for o, val in OPT.findall(l): d.setdefault(env(o), set()).add(val)
+    d = {k: {'1'} if v - {''} == {'0', '1'} else v for k, v in d.items()}   # asked with both defaults: the 0 only asks whether the step is forced
+    return {k: '|'.join(sorted({SAME.get(x, x) for x in v - {''} or v})) for k, v in d.items()}   # `${X:-}` only asks whether X is set, unless it stands alone
 
 def at(commit):
     return defaults(''.join(subprocess.run(['git', '-C', ROOT, 'show', f'{commit}:{f}'], capture_output=True, text=True, check=True).stdout for f in FILES).replace('POLISH_MONO_SHADOW', 'POLISH_MONO_OVERLAP'))   # switch renamed 2026-12-24
@@ -54,5 +63,5 @@ def main(a):
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--selftest']:
-        d = defaults('x ${RUSTLE_A:-1} ${RUSTLE_A:-} ${RUSTLE_B-} ${RUSTLE_X_BIN:-$v} ${RUSTLE_C:=0.2}'); assert d == {'RUSTLE_A': '1', 'RUSTLE_B': '', 'RUSTLE_C': '0.2'}, d; print('ok'); sys.exit(0)
+        d = defaults('x ${RUSTLE_A:-1} ${RUSTLE_A:-} ${RUSTLE_B-} ${RUSTLE_X_BIN:-$v} ${RUSTLE_C:=0.2}'); assert d == {'RUSTLE_A': '1', 'RUSTLE_B': '', 'RUSTLE_C': '0.2'}, d; d = defaults('step_on a-b 1\nPOLISH="--polish-x 0.3 $V"'); assert d == {'RUSTLE_A_B': '1', 'RUSTLE_POLISH_X': '0.3'}, d; print('ok'); sys.exit(0)
     sys.exit(main(sys.argv[1:]))

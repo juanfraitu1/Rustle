@@ -110,7 +110,7 @@ share of such genes with a transcript rose by at most 0.021 on the human samples
 0.10); the added single-exon models lie mostly inside other genes (0.06 to 0.10 of them on an annotated single-exon
 gene on the human samples, bar 0.30); and three of the four arms lower whole-sample precision by 0.008 to 0.019 on
 the human samples (bar 0.002). Spliced transcripts and the SIRV spike-ins did not change. The switches stay opt-in:
-`RUSTLE_POLISH_MONO_OVERLAP_RATIO=2`, `RUSTLE_POLISH_MONO_SPARE=1`. An expressed
+`RUSTLE_ASSEMBLE_ARGS="--polish-mono-overlap-ratio 2"` or `--polish-mono-spare`. An expressed
 intronless gene missing from `PREFIX.final.gtf` is therefore not evidence that it is silent.
 
 Since 2026-12-22 (row 2603) a further step, on by default, finds more of them: single-exon models of `PREFIX.final.gtf` also come from

@@ -113,7 +113,6 @@ pub fn locus_sequences(a: &Args) -> Result<()> {
     let fa = IndexedFasta::open(a.fasta).with_context(|| format!("open {}", a.fasta))?;
     let name = |g: u32| tg.loci.names[g as usize].as_str();
     let text = |q: &[u8]| std::str::from_utf8(q).map(str::to_string).context("a read name is not UTF-8");
-    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     let pool = rustle::pool(a.threads)?;
     // the records of one exon window: (locus, read, record, primary) of every primary and every secondary exactly tied on
     // ms with its read's best
@@ -132,7 +131,7 @@ pub fn locus_sequences(a: &Args) -> Result<()> {
             if r.secondary && r.ms.with_context(|| format!("a secondary record of {} has no ms tag", String::from_utf8_lossy(q)))? != *best.unwrap() {
                 return Ok(());
             }
-            let g = locus_of(&tg.loci, c, &r, by_junctions); // the tie table's rule
+            let g = locus_of(&tg.loci, c, &r, true); // the tie table's rule
             if g != OUTSIDE {
                 keep.push((g, q.to_vec(), read_rec(rec, start)?, !r.secondary));
             }

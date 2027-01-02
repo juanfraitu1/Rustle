@@ -31,14 +31,15 @@ fn dispatch_block() -> String {
     lines[start..=start + len].join("\n")
 }
 
-/// A top-level function of the driver: from the line `NAME() {` to the next line that is `}`.
+/// A top-level function of the driver: from the line `NAME() {` to the next line that is `}`; with `step_on` before it when it asks for a step.
 fn function_block(name: &str) -> String {
     let text = std::fs::read_to_string(driver()).expect("read the driver");
     let lines: Vec<&str> = text.lines().collect();
     let head = format!("{name}() {{");
     let start = lines.iter().position(|l| *l == head).unwrap_or_else(|| panic!("the driver has no {name}()"));
     let len = lines[start..].iter().position(|l| *l == "}").expect("function has no closing brace at column 0");
-    lines[start..=start + len].join("\n")
+    let body = lines[start..=start + len].join("\n");
+    if body.contains("step_on ") && name != "step_on" { format!("{}\n{body}", function_block("step_on")) } else { body }
 }
 
 /// `stage_all` with the file-scope `kill_tree` it stops its background jobs with.
@@ -97,8 +98,8 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
         .arg(if legacy_catalog { "1" } else { "0" })
         .arg(if candidates { "1" } else { "0" })
         .env_remove("RUSTLE_SEDEF_BED") // the caller's shell must not switch the SD context stage on
-        .env_remove("RUSTLE_SD_CONTEXT")
-        .env("RUSTLE_GRAPH", "0") // nor the graph stage, which runs when seqwish + vg happen to be on the test machine's PATH
+        .env_remove("RUSTLE_ON")
+        .env("RUSTLE_OFF", "graph") // nor the graph stage, which runs when seqwish + vg happen to be on the test machine's PATH
         .envs(env.iter().copied())
         .output()
         .expect("bash failed to spawn");
@@ -135,7 +136,7 @@ fn split_side(ran: &[String]) -> (Vec<String>, bool) {
 #[test]
 fn all_runs_with_each_skip_list() {
     for var in ["RUSTLE_EXCLUDE_BED", "RUSTLE_ANNOTATED_ONLY", "RUSTLE_EXCLUDE_SOFTMASK", "RUSTLE_EXCLUDE_FASTA"] {
-        let (ran, code, _) = dispatch_env(&format!("skip_{var}"), "all", false, false, &[("RUSTLE_FAMREPS", "0"), (var, "x.bed")]);
+        let (ran, code, _) = dispatch_env(&format!("skip_{var}"), "all", false, false, &[("RUSTLE_OFF", "graph,famreps"), (var, "x.bed")]);
         assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "{var}");
     }
 }
@@ -149,8 +150,8 @@ fn all_runs_assemble_families_copies_flag_and_neither_catalog_nor_candidates() {
     assert_eq!(ran, ["assemble", "families", "copies"]);
 }
 
-/// Row 2480: the SD context label is default when a SEDEF BED is given (empty RUSTLE_SEDEF_BED = none), 1 forces it,
-/// 0 turns it off, a bad value is refused.
+/// Row 2480: the SD context label is default when a SEDEF BED is given (empty RUSTLE_SEDEF_BED = none), RUSTLE_ON forces it,
+/// RUSTLE_OFF turns it off.
 #[test]
 fn all_runs_sdcontext_after_copies_only_when_switched_on() {
     let bed = common::scratch().join("pipeline_driver_dispatch").join("sd.bed");
@@ -163,18 +164,15 @@ fn all_runs_sdcontext_after_copies_only_when_switched_on() {
     let (ran, code, _) = dispatch_env("all_sdcontext_nobed", "all", false, false, &[("RUSTLE_SEDEF_BED", "")]);
     assert_eq!(code, 0);
     assert_eq!(ran, ["assemble", "families", "copies"]);
-    let (ran, code, _) = dispatch_env("all_sdcontext_off", "all", false, false, &[("RUSTLE_SEDEF_BED", &bed), ("RUSTLE_SD_CONTEXT", "0")]);
+    let (ran, code, _) = dispatch_env("all_sdcontext_off", "all", false, false, &[("RUSTLE_SEDEF_BED", &bed), ("RUSTLE_OFF", "graph,sd-context")]);
     assert_eq!(code, 0);
     assert_eq!(ran, ["assemble", "families", "copies"]);
-    let (ran, code, _) = dispatch_env("all_sdcontext", "all", false, false, &[("RUSTLE_SD_CONTEXT", "1")]);
+    let (ran, code, _) = dispatch_env("all_sdcontext", "all", false, false, &[("RUSTLE_ON", "sd-context")]);
     assert_eq!(code, 0);
     assert_eq!(ran, ["assemble", "families", "copies", "sdcontext"]);
-    let (ran, code, _) = dispatch_env("all_sdcontext0", "all", false, false, &[("RUSTLE_SD_CONTEXT", "0")]);
+    let (ran, code, _) = dispatch_env("all_sdcontext0", "all", false, false, &[("RUSTLE_OFF", "graph,sd-context")]);
     assert_eq!(code, 0);
     assert_eq!(ran, ["assemble", "families", "copies"]);
-    let (ran, code, err) = dispatch_env("all_sdcontext_bad", "all", false, false, &[("RUSTLE_SD_CONTEXT", "yes")]);
-    assert_eq!((ran.len(), code), (0, 2));
-    assert!(err.contains("RUSTLE_SD_CONTEXT must be 0 or 1"), "{err}");
 }
 
 /// Row 2480: `sdcontext` refuses without the families output or a SEDEF BED, then passes the report to sd_context.py.
@@ -330,7 +328,7 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
             .arg(&log)
             .env("SETTING", setting)
             .env("FAIL_STAGE", fail)
-            .env("RUSTLE_GRAPH", "0")
+            .env("RUSTLE_OFF", "graph")
             .output()
             .expect("bash failed to spawn");
         let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg" && *l != "multicopy_bg" && *l != "sdcontext_bg").map(String::from).collect();
@@ -434,7 +432,7 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
     );
     let run = || -> (Vec<String>, i32) {
         let _ = std::fs::remove_file(&log);
-        let o = Command::new("bash").arg("-c").arg(&script).arg(&stub_driver).arg(&log).env("RUSTLE_GRAPH", "0").output().expect("bash failed to spawn");
+        let o = Command::new("bash").arg("-c").arg(&script).arg(&stub_driver).arg(&log).env("RUSTLE_OFF", "graph").output().expect("bash failed to spawn");
         let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg" && *l != "multicopy_bg" && *l != "sdcontext_bg").map(String::from).collect();
         (ran, o.status.code().unwrap_or(-1))
     };
@@ -813,13 +811,12 @@ fn chainscore_needs_the_assembly_and_then_writes_the_chainscore_gtf() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, bin, inp) = (dir.join("run"), dir.join("rustle"), dir.join("in"));
-    // stand-in for `utilities chain-score MODEL GTF BAM FASTA OUT THREADS` (the default model is `frozen9`: the Rust command)
+    // stand-in for `rustle chain-score MODEL GTF BAM FASTA OUT THREADS`
     std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" = --help ] && exit 0\necho annotated > \"$6\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ :; }}\n{}\n{}\n{}\nstage_chainscore\n",
+        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ :; }}\n{}\n{}\nstage_chainscore\n",
         rs_helpers(),
-        function_block("chainscore_model"),
         function_block("stage_chainscore"),
         bin = bin.display(),
         dir = dir.display(),
@@ -899,7 +896,7 @@ fn shiftdrop_needs_the_assembly_and_then_writes_the_shiftdrop_gtf() {
     assert_eq!(std::fs::read_to_string(&gtf).unwrap(), "model\n");
 }
 
-/// Register 1761, default since 2026-11-16: the layered assembly is filtered by the chain score; RUSTLE_CHAINSCORE=0 turns it
+/// Register 1761, default since 2026-11-16: the layered assembly is filtered by the chain score; RUSTLE_OFF=chainscore turns it
 /// off, and a failing filter leaves PREFIX.final.gtf as the layered run wrote it.
 #[test]
 fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing() {
@@ -913,9 +910,8 @@ fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing()
     let run = |env: &str| {
         std::fs::write(&fin, "layered\n").unwrap();
         let script = format!(
-            "set -euo pipefail\nchmod +x {bin}\nexport RUSTLE_FRAC_RESCUE=1 {env}\nOUT={out}; BAM=b; FASTA=f; THREADS=2; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ echo \"$*\"; }}\n{}\n{}\n{}\n{}\nfinal_chainscore\n",
+            "set -euo pipefail\nchmod +x {bin}\nexport X=1 {env}\nOUT={out}; BAM=b; FASTA=f; THREADS=2; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ echo \"$*\"; }}\n{}\n{}\n{}\nfinal_chainscore\n",
             rs_helpers(),
-            function_block("chainscore_model"),
             function_block("frac_wanted"),
             function_block("final_chainscore"),
             bin = bin.display(),
@@ -928,21 +924,17 @@ fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing()
     };
     assert_eq!(run("").0, "filtered\n");
     assert_eq!(std::fs::read_to_string(format!("{}.chainscore.gtf", out.display())).unwrap(), "scored\n");
-    // the weight file: r1813 (default since 2026-11-19, register 1816) unless RUSTLE_CHAINSCORE_MODEL names another one (r1677, the earlier default) or gives a path
+    // the weight file: r1813 (register 1816)
     let model = || std::fs::read_to_string(format!("{}.chainscore.gtf.tmp.model", out.display())).unwrap();
     assert_eq!(model(), "tools/data/chainscore_r1813.json\n");
-    run("RUSTLE_CHAINSCORE_MODEL=r1677");
-    assert_eq!(model(), "tools/data/chainscore_r1677.json\n");
-    run("RUSTLE_CHAINSCORE_MODEL=/some/where/m.json");
-    assert_eq!(model(), "/some/where/m.json\n");
-    assert_eq!(run("RUSTLE_CHAINSCORE=0").0, "layered\n");
+    assert_eq!(run("RUSTLE_OFF=chainscore").0, "layered\n");
     let (kept, said) = run("FAIL=1");
     assert_eq!(kept, "layered\n");
     assert!(said.contains("WARNING the chain score filter failed"), "{said}");
 }
 
-/// Opt-in `famwise` (2026-11-18): `bam_tables eq-classes` with its `--famwise` switch, then `bam_tables famwise` on the tables it wrote; refuses
-/// the ratio band; plain `eqclasses` is called exactly as before.
+/// Opt-in `famwise` (2026-11-18): `bam_tables eq-classes` with its `--famwise` switch, then `bam_tables famwise` on the tables it wrote;
+/// plain `eqclasses` is called exactly as before.
 #[test]
 fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("famwise");
@@ -973,19 +965,15 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
     };
     let run_env = |call: &str, var: Option<(&str, &str)>| {
         let mut c = std::process::Command::new("bash");
-        c.arg("-c").arg(script(call)).env_remove("RUSTLE_EQ_RATIO").env_remove("RP_FAMWISE").env_remove("FAIL_LAYER");
+        c.arg("-c").arg(script(call)).env_remove("RP_FAMWISE").env_remove("FAIL_LAYER");
         if let Some((k, v)) = var {
             c.env(k, v);
         }
         c.output().expect("run bash")
     };
-    let run = |call: &str, ratio: Option<&str>| run_env(call, ratio.map(|r| ("RUSTLE_EQ_RATIO", r)));
+    let run = |call: &str| run_env(call, None);
     let calls = || std::fs::read_to_string(dir.join("calls.txt")).unwrap_or_default();
-    let o = run("stage_famwise", Some("0.98"));
-    assert_eq!(o.status.code(), Some(2), "{}", String::from_utf8_lossy(&o.stderr));
-    assert!(String::from_utf8_lossy(&o.stderr).contains("famwise needs the window band"));
-    assert_eq!(calls(), "", "nothing may run before the refusal");
-    let o = run("stage_famwise", None);
+    let o = run("stage_famwise");
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     let c = calls();
     let lines: Vec<&str> = c.lines().collect();
@@ -998,7 +986,7 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
     let left: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.contains(".eq.tmp")).collect();
     assert!(left.is_empty(), "temporary files left: {left:?}");
     std::fs::remove_file(dir.join("calls.txt")).unwrap();
-    let o = run("stage_eqclasses", None);
+    let o = run("stage_eqclasses");
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(!calls().contains("--famwise"), "plain eqclasses must not pass the switch: {}", calls());
     // the layer fails: the tables of the BAM pass stay for inspection, no derived product (stale or partial) is left
@@ -1013,7 +1001,7 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
 }
 
 /// User 2026-12-07 (registers 2195 / 2199): `proteins` without `--gff` is the isoform-only layer. Every transcript gets its
-/// open frame (`--open-all`) and the proteins are aligned exactly (PF_ALIGN=sw). RUSTLE_PROTEINS_OPEN_ALL=0, `--gff` (blastp)
+/// open frame (`--open-all`) and the proteins are aligned exactly (PF_ALIGN=sw). RUSTLE_OFF=proteins-open-all, `--gff` (blastp)
 /// and PF_ALIGN keep the earlier forms. The stage runs the one program only, no Python.
 #[test]
 fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment() {
@@ -1050,7 +1038,7 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
     let sw = || "PF_ALIGN=sw".to_string();
     let blastp = || "PF_ALIGN=blastp".to_string();
     assert_eq!(form(""), (true, false, sw()), "no annotation");
-    assert_eq!(form("RUSTLE_PROTEINS_OPEN_ALL=0"), (false, false, sw()), "switched off: family transcripts only");
+    assert_eq!(form("RUSTLE_OFF=proteins-open-all"), (false, false, sw()), "switched off: family transcripts only");
     assert_eq!(form(&format!("GFF={}.gff", out.display())), (false, true, blastp()), "with an annotation nothing changes");
     assert_eq!(form("PF_ALIGN=blastp"), (true, false, blastp()), "PF_ALIGN forces the alignment");
     // user 2026-12-08 (register 2231): the repeat filter is on when the sidecar BED sits beside the genome
@@ -1063,7 +1051,7 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
     // user 2026-12-09 (registers 2234-2237, 2240): similar positions grouped by MCL are the default; 0 = identity and components
     has("", "PF_CLUSTER=mcl PF_MEASURE=similar PF_SW_SCORE=80");
     has("PF_SW_SCORE=90", "PF_CLUSTER=mcl PF_MEASURE=similar PF_SW_SCORE=90");
-    has("RUSTLE_PROTEINS_SIMILAR=0", "PF_CLUSTER=unset PF_MEASURE=unset PF_SW_SCORE=unset");
+    has("RUSTLE_OFF=proteins-similar", "PF_CLUSTER=unset PF_MEASURE=unset PF_SW_SCORE=unset");
     has("PF_ALIGN=blastp", "PF_CLUSTER=unset PF_MEASURE=unset PF_SW_SCORE=unset"); // no exact alignment: the rule before
 }
 
@@ -1107,15 +1095,15 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     let (rc, l) = run("RUSTLE_HAP_ONECOPY=/x/one.bed", &["gtf", "bam", "fa"]);
     assert!(rc == Some(0) && l.contains(" --one-copy /x/one.bed --extra"), "{rc:?} {l}");
     // register 2577: the sensitive settings are one switch
-    let (rc, l) = run("RUSTLE_HAP_SENSITIVE=1", &["gtf", "bam", "fa"]);
+    let (rc, l) = run("RUSTLE_ON=hap-sensitive", &["gtf", "bam", "fa"]);
     assert!(rc == Some(0) && l.contains(" --one-copy  --min-alt 4 --share-lo 0.15 --keep-clean-third --extra"), "{rc:?} {l}");
     let (rc, l) = run("RUSTLE_HAP_CAP=20000", &["gtf", "bam", "fa"]);
     assert!(rc == Some(0) && l.contains(" --one-copy  --cap 20000 --extra"), "{rc:?} {l}");
     assert_eq!(run("RS_FAIL=1", &["gtf", "bam"]).0, Some(1), "the command failed");
 }
 
-/// Register 2424 (user 2026-12-14): `RUSTLE_HAP_HOM=1` adds `hap-phase hom-rows` after the report, on the family loci and
-/// the genome; off by default, refused without the genome or the family loci (any other value: pipeline_driver_units).
+/// Register 2424 (user 2026-12-14): `RUSTLE_ON=hap-hom` adds `hap-phase hom-rows` after the report, on the family loci and
+/// the genome; off by default, refused without the genome or the family loci.
 #[test]
 fn haplotypes_writes_homozygous_rows_only_when_asked() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("haplotypes_hom");
@@ -1141,12 +1129,12 @@ fn haplotypes_writes_homozygous_rows_only_when_asked() {
     let all = ["final.gtf", "fam.loci.tsv", "bam", "fa"];
     let (rc, l) = run("X=1", &all);
     assert!(rc == Some(0) && l.contains("hap-phase report") && !l.contains("hom-rows"), "off by default: {rc:?} {l}");
-    assert!(!run("RUSTLE_HAP_HOM=0", &all).1.contains("hom-rows"));
-    let (rc, l) = run("RUSTLE_HAP_HOM=1", &all);
+    assert!(!run("RUSTLE_OFF=hap-hom", &all).1.contains("hom-rows"));
+    let (rc, l) = run("RUSTLE_ON=hap-hom", &all);
     let o = out.display();
     assert!(rc == Some(0) && l.lines().last() == Some(format!("rs_run hap-phase hom-rows {o}.final.gtf {o}.fam.loci.tsv {o}.bam {o}.fa {o} 2").as_str()), "{rc:?} {l}");
-    assert_eq!(run("RUSTLE_HAP_HOM=1", &["final.gtf", "fam.loci.tsv", "bam"]).0, Some(2), "no genome");
-    assert_eq!(run("RUSTLE_HAP_HOM=1", &["final.gtf", "bam", "fa"]).0, Some(2), "no family loci");
+    assert_eq!(run("RUSTLE_ON=hap-hom", &["final.gtf", "fam.loci.tsv", "bam"]).0, Some(2), "no genome");
+    assert_eq!(run("RUSTLE_ON=hap-hom", &["final.gtf", "bam", "fa"]).0, Some(2), "no family loci");
 }
 
 /// User 2026-12-08 (registers 2214, 2215): stage `hapcompare`, by name only. Both samples are read on merged gene models with
@@ -1272,7 +1260,7 @@ fn all_warns_when_memory_is_short_for_flag() {
 }
 
 /// Row 2569 (user 2026-12-21): `all` ends with stage `graph` when the families table exists and seqwish + vg are on PATH;
-/// RUSTLE_GRAPH=0 turns it off, =1 makes missing tools an error; an up-to-date PREFIX.graph is not built again.
+/// RUSTLE_OFF=graph turns it off, RUSTLE_ON=graph makes missing tools an error; an up-to-date PREFIX.graph is not built again.
 #[test]
 fn all_ends_with_the_graph_stage_when_its_tools_are_there() {
     let dir = common::scratch().join("pipeline_driver_dispatch");
@@ -1293,26 +1281,26 @@ fn all_ends_with_the_graph_stage_when_its_tools_are_there() {
         std::fs::File::options().write(true).open(&p).unwrap().set_modified(old).unwrap();
     };
     fam("all_graph");
-    let (ran, code, _) = dispatch_env("all_graph", "all", false, false, &[("PATH", &path), ("RUSTLE_GRAPH", "")]);
+    let (ran, code, _) = dispatch_env("all_graph", "all", false, false, &[("PATH", &path), ("RUSTLE_OFF", "")]);
     assert_eq!((ran.last().map(String::as_str), code), (Some("graph"), 0), "{ran:?}");
     // up to date: not built again
     std::fs::create_dir_all(dir.join("all_graph.graph")).unwrap();
     std::fs::write(dir.join("all_graph.graph/aggregate.tsv"), "x\n").unwrap();
-    let (ran, code, _) = dispatch_env("all_graph", "all", false, false, &[("PATH", &path), ("RUSTLE_GRAPH", "")]);
+    let (ran, code, _) = dispatch_env("all_graph", "all", false, false, &[("PATH", &path), ("RUSTLE_OFF", "")]);
     assert_eq!(code, 0);
     assert!(!ran.contains(&"graph".to_string()), "{ran:?}");
     fam("all_graph0");
-    let (ran, code, _) = dispatch_env("all_graph0", "all", false, false, &[("PATH", &path), ("RUSTLE_GRAPH", "0")]);
+    let (ran, code, _) = dispatch_env("all_graph0", "all", false, false, &[("PATH", &path), ("RUSTLE_OFF", "graph")]);
     assert_eq!(code, 0);
     assert!(!ran.contains(&"graph".to_string()), "{ran:?}");
-    // no tools (when the test machine itself has none on PATH): a note, or a stop under RUSTLE_GRAPH=1
+    // no tools (when the test machine itself has none on PATH): a note, or a stop under RUSTLE_ON=graph
     let have = std::process::Command::new("bash").arg("-c").arg("command -v seqwish || command -v vg").output().unwrap().status.success();
     if !have {
         fam("all_graph_none");
-        let (ran, code, _) = dispatch_env("all_graph_none", "all", false, false, &[("RUSTLE_GRAPH", "")]);
+        let (ran, code, _) = dispatch_env("all_graph_none", "all", false, false, &[("RUSTLE_OFF", "")]);
         assert_eq!(code, 0);
         assert!(!ran.contains(&"graph".to_string()), "{ran:?}");
-        let (_, code, _) = dispatch_env("all_graph_none", "all", false, false, &[("RUSTLE_GRAPH", "1")]);
+        let (_, code, _) = dispatch_env("all_graph_none", "all", false, false, &[("RUSTLE_OFF", ""), ("RUSTLE_ON", "graph")]);
         assert_eq!(code, 2);
     }
 }
@@ -1466,9 +1454,7 @@ fn famgtf_needs_the_family_tables_and_writes_only_the_relation_gtf() {
     std::fs::write(format!("{}.gtf", out.display()), gtf).unwrap();
     std::fs::write(format!("{}.fam.mingled.tsv", out.display()), "family\tmember\tkind\tfamilies_stage_id\nF1\tA\tspliced_locus\t.\nF1\tP\tunspliced_member\t.\n").unwrap();
     std::fs::write(format!("{}.fam.unspliced.tsv", out.display()), "unspliced_locus\tchrom\tstart\tend\tspliced_locus\tjunctions\tidentity\tfamily\tstatus\tfrom_family\nP\tc\t20\t30\tA\t3\t0.950\tF1\tjoined\t.\n").unwrap();
-    let o = run("RUSTLE_FAMGTF_MEMBERS_ONLY=2");
-    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("must be 0 or 1"), "{:?}", o);
-    let o = run("RUSTLE_FAMGTF_MEMBERS_ONLY=1");
+    let o = run("RUSTLE_ON=famgtf-members-only");
     assert!(o.status.success(), "{:?}", o);
     let rel = std::fs::read_to_string(format!("{}.relations.gtf", out.display())).unwrap();
     assert!(rel.contains("gene_id \"P\"; transcript_id \"P.1\"; family_id \"F1\"; family_size \"2\"; member_kind \"unspliced_member\"; parent_locus \"A\"") && rel.contains("retrocopies \"P\"") && !rel.contains("S.1"), "{rel}");
@@ -1490,25 +1476,23 @@ fn pseudogenes_needs_the_assembly() {
     assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("pseudogenes needs"), "{:?}", o);
 }
 
-/// Opt-in read places of `pseudogenes` (register 2430): the switch needs --bam and takes only 0 or 1.
+/// Opt-in read places of `pseudogenes` (register 2430): the step needs --bam.
 #[test]
-fn pseudogenes_reads_needs_a_bam_and_a_valid_switch() {
+fn pseudogenes_reads_needs_a_bam() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("pseudogenes_reads");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let out = dir.join("run");
     std::fs::write(format!("{}.gtf", out.display()), "x\n").unwrap();
     std::fs::write(dir.join("g.fa"), ">c\nA\n").unwrap();
-    for (val, want) in [("1", "needs --bam"), ("2", "must be 0 or 1")] {
-        let script = format!(
-            "set -euo pipefail\nOUT={}; FASTA={}; BAM=; RP_DRIVER_DIR=tools; RUSTLE_PSEUDOGENES_READS={val}\nsay() {{ :; }}\nminimap2() {{ :; }}\n{}\nstage_pseudogenes\n",
-            out.display(),
-            dir.join("g.fa").display(),
-            function_block("stage_pseudogenes")
-        );
-        let o = std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
-        assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains(want), "{val}: {:?}", o);
-    }
+    let script = format!(
+        "set -euo pipefail\nOUT={}; FASTA={}; BAM=; RP_DRIVER_DIR=tools; RUSTLE_ON=pseudogenes-reads\nsay() {{ :; }}\nminimap2() {{ :; }}\n{}\nstage_pseudogenes\n",
+        out.display(),
+        dir.join("g.fa").display(),
+        function_block("stage_pseudogenes")
+    );
+    let o = std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("needs --bam"), "{:?}", o);
 }
 
 /// Audit 2026-12-12 (register 2381): settings without a `RUSTLE_` name. `PSV_` settings are in the stage record; the two side
@@ -1532,8 +1516,9 @@ fn settings_without_a_rustle_name_rerun_what_they_change() {
     let h = lines.iter().position(|l| *l == "  all_haplotypes() {").expect("the driver has no all_haplotypes()");
     let end = h + lines[h..].iter().position(|l| *l == "  }").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport LOG={log} OUT={out} PATH={bin}:$PATH RUSTLE_STRICT_FAMILIES=1\n\
-         FASTA={d}/g.fa; BAM={d}/reads.bam; GFF=; args=(); say() {{ :; }}; pf_align() {{ echo sw; }}\n{}\nall_proteins; all_haplotypes\n",
+        "set -euo pipefail\nexport LOG={log} OUT={out} PATH={bin}:$PATH RUSTLE_ON=strict-families\n\
+         FASTA={d}/g.fa; BAM={d}/reads.bam; GFF=; args=(); say() {{ :; }}; pf_align() {{ echo sw; }}\n{}\n{}\nall_proteins; all_haplotypes\n",
+        function_block("step_on"),
         lines[a..=end].join("\n"),
         log = log.display(), out = out.display(), bin = dir.join("bin").display(), d = dir.display()
     );
@@ -1618,34 +1603,36 @@ fn famreps_resolves_sdscan_under_the_real_prefix() {
     assert_eq!(calls, format!("sd {o}\nfamilies {o}.famreps {o}.cache/sd/x/genome.sd.bed\n"));
 }
 
-/// Opt-in RUSTLE_SEDEF_BED=sdscan-sedef (row 2542c): the cached sd-scan BED goes to SEDEF's runner as SEDEF_SEEDS; its table is
+/// Opt-in RUSTLE_SEDEF_BED=sdscan-sedef (row 2542c): the cached sd-scan BED goes to `rustle sd-sedef` as its seeds; its table is
 /// kept beside the scan, reused while newer than the scan, rerun after a new scan; a failed run leaves nothing and stops.
 #[test]
 fn sdscan_sedef_runs_sedef_on_the_scan_once_and_reuses_it() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("sdscan_sedef");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, fa, runner, log) = (dir.join("run"), dir.join("g.fa"), dir.join("runner.sh"), dir.join("calls"));
+    let (out, fa, runner, log) = (dir.join("run"), dir.join("g.fa"), dir.join("rustle"), dir.join("calls"));
     let scan = dir.join("entry").join("genome");
     std::fs::create_dir_all(scan.parent().unwrap()).unwrap();
     std::fs::write(&fa, ">c\nACGT\n").unwrap();
-    // stand-in for run_sedef.sh FASTA OUTDIR JOBS: records its seeds, writes a table, or fails when FAIL exists
+    // stand-in for `rustle sd-sedef --genome G --seeds S --out O --threads N`: records its seeds, writes a table, or fails when FAIL exists
     std::fs::write(
         &runner,
-        format!("#!/bin/bash\necho \"$SEDEF_SEEDS $1 $3\" >> {log}\n[ -e {dir}/FAIL ] && exit 1\nmkdir -p \"$2\"; echo row > \"$2/genome.sedef.bed\"\n",
+        format!("#!/bin/bash\n[ \"$2\" = --help ] && exit 0\necho \"$5 $3 $9\" >> {log}\n[ -e {dir}/FAIL ] && exit 1\necho row > \"$7\"\n",
             log = log.display(), dir = dir.display()),
     )
     .unwrap();
     let script = format!(
-        "set -euo pipefail\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; JOB_THREADS=5\nstage_sd() {{ echo {scan} > {out}.sd.prefix; [ -s {scan}.sd.bed ] || echo r > {scan}.sd.bed; }}\n{}\nsdscan_bed\necho \"BED=$RUSTLE_SEDEF_BED\"\n",
+        "set -euo pipefail\nchmod +x {bin}\nBIN={dir}; OUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; JOB_THREADS=5\nstage_sd() {{ echo {scan} > {out}.sd.prefix; [ -s {scan}.sd.bed ] || echo r > {scan}.sd.bed; }}\n{}\n{}\nsdscan_bed\necho \"BED=$RUSTLE_SEDEF_BED\"\n",
+        rs_helpers(),
         function_block("sdscan_bed"),
+        bin = runner.display(),
+        dir = dir.display(),
         out = out.display(),
         fa = fa.display(),
         scan = scan.display()
     );
     let run = |mode: &str| {
-        Command::new("bash").arg("-c").arg(&script).env("RUSTLE_SEDEF_BED", mode).env("RUSTLE_SEDEF_RUNNER", format!("bash {}", runner.display()))
-            .output().expect("run bash")
+        Command::new("bash").arg("-c").arg(&script).env("RUSTLE_SEDEF_BED", mode).output().expect("run bash")
     };
     let calls = || std::fs::read_to_string(&log).unwrap_or_default().lines().count();
     let table = format!("{}.sedef_seeded/genome.sedef.bed", scan.display());
@@ -1665,13 +1652,13 @@ fn sdscan_sedef_runs_sedef_on_the_scan_once_and_reuses_it() {
     std::fs::write(dir.join("FAIL"), "").unwrap();
     let o = run("sdscan-sedef");
     assert_eq!(o.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&o.stderr).contains("SEDEF failed"));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("sd-sedef failed"));
     assert!(!std::path::Path::new(&table).exists(), "a failed run leaves no table");
     let o = run("sdscan");
     assert!(String::from_utf8_lossy(&o.stdout).contains(&format!("BED={}.sd.bed", scan.display())), "plain sdscan unchanged");
 }
 
-/// Row 2552: with no RUSTLE_SEDEF_RUNNER, sdscan-sedef runs `utilities sd-sedef` on the scan (the Rust port of SEDEF's steps).
+/// Row 2552: sdscan-sedef runs `utilities sd-sedef` on the scan (the Rust port of SEDEF's steps).
 #[test]
 fn sdscan_sedef_runs_the_rust_port_by_default() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("sdscan_sedef_port");
@@ -1693,7 +1680,7 @@ fn sdscan_sedef_runs_the_rust_port_by_default() {
         fa = fa.display(),
         scan = scan.display()
     );
-    let o = Command::new("bash").arg("-c").arg(&script).env("RUSTLE_SEDEF_BED", "sdscan-sedef").env_remove("RUSTLE_SEDEF_RUNNER").output().expect("run bash");
+    let o = Command::new("bash").arg("-c").arg(&script).env("RUSTLE_SEDEF_BED", "sdscan-sedef").output().expect("run bash");
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     let table = format!("{}.sedef_seeded/genome.sedef.bed", scan.display());
     assert!(String::from_utf8_lossy(&o.stdout).contains(&format!("BED={table}")));

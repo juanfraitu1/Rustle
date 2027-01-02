@@ -22,7 +22,7 @@ run() { local n=$1 s=$SECONDS; shift; "$@" > "$n.log" 2>&1; say "$n exit $? in $
 ARMS=" ${COPIES_RUSTLE_ARMS:-primary good mode} "
 [[ $ARMS != *" primary "* ]] || run rustle_primary bash "$DR" assemble --seed-pool primary --bam "$O/x.bam" --fasta "$FA" --out "$O/rp" --bin "$BIN" --threads "$T"
 [[ $ARMS != *" good "* ]] || run rustle_good bash "$DR" assemble --seed-pool good --bam "$O/x.bam" --fasta "$FA" --out "$O/rg" --bin "$BIN" --threads "$T"
-[[ $ARMS != *" mode "* ]] || RUSTLE_MULTICOPY_EQ=0 run rustle_mode bash "$DR" multicopy --seed-pool good --bam "$O/x.bam" --fasta "$FA" --out "$O/rg" --bin "$BIN" --threads "$T"
+[[ $ARMS != *" mode "* ]] || RUSTLE_OFF=multicopy-eq run rustle_mode bash "$DR" multicopy --seed-pool good --bam "$O/x.bam" --fasta "$FA" --out "$O/rg" --bin "$BIN" --threads "$T"
 # the copies extension: the mode's assembly, a locus kept only when the EM leaves it >= 2 reads (register 1905 / 1906)
 EMW=${COPIES_EM_WEIGHT:-1}   # scores inside the EM, as stage copies since 2026-11-23 (register 1921); COPIES_EM_WEIGHT=0 = counts-only
 em_drop() {  # IN.gtf OUT_PREFIX
@@ -33,7 +33,7 @@ if [[ $ARMS == *" primary "* ]] && [ -s "$O/rp.gtf" ]; then run rustle_primary_e
 # opt-in arm `mono` (row 1919): the mode with single-exon models rescued on family evidence, in a copy of the secondaries run
 if [[ $ARMS == *" mono "* ]] && [ -s "$O/rg.gtf" ]; then
   for x in gtf families.gtf molecules.tsv molecules.tsv.asbin; do [ ! -e "$O/rg.$x" ] || cp -p "$O/rg.$x" "$O/rgm.$x"; done
-  RUSTLE_MULTICOPY_MONO=1 RUSTLE_MULTICOPY_EQ=0 run rustle_mode_mono bash "$DR" multicopy --seed-pool good --bam "$O/x.bam" --fasta "$FA" --out "$O/rgm" --bin "$BIN" --threads "$T"
+  RUSTLE_ON=multicopy-mono RUSTLE_OFF=multicopy-eq run rustle_mode_mono bash "$DR" multicopy --seed-pool good --bam "$O/x.bam" --fasta "$FA" --out "$O/rgm" --bin "$BIN" --threads "$T"
   [ ! -s "$O/rgm.multicopy.gtf" ] || run rustle_mode_mono_em em_drop "$O/rgm.multicopy.gtf" "$O/rgm.copies"
 fi
 if command -v stringtie > /dev/null; then run stringtie stringtie -L -p 8 -o "$O/stringtie.gtf" "$O/x.bam"; else say "stringtie not on PATH: arm skipped"; fi

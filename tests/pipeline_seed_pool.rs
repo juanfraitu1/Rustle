@@ -18,7 +18,7 @@ use common::driver;
 
 const COPY_ASSIGN_STUB: &str = r#"#!/bin/bash
 # the driver asks `--help` to see whether the binary has --polish-reasons: this stub has not, and the question is no run
-[ "${1:-}" != --help ] || exit 0
+case " $* " in *" --help "*) exit 0;; esac
 out=""; args=("$@")
 while [ $# -gt 0 ]; do case "$1" in --out) out=$2; shift 2;; *) shift;; esac; done
 case "${STUB_WARN:-}" in
@@ -108,10 +108,9 @@ fn assemble_with(tag: &str, flags: &[&str], env: &[(&str, &str)], fai: Option<&s
         .env("STUB_LOG", &stub_log)
         // the layered PREFIX.final.gtf run is a second, parallel copy_assign that writes the same stub log: these tests
         // read the first run's record, so it is off unless a test asks for it (pipeline_driver_dispatch covers it)
-        .env("RUSTLE_ASSEMBLY_LAYERS", "off")
         // the short-exon repair (row 1878, default of `assemble` named alone) needs `utilities` and a real BAM:
         // off here unless a test asks for it
-        .env("RUSTLE_SHORTEXONS", "0");
+        .env("RUSTLE_OFF", "assembly-layers,shortexons");
     for (k, v) in env {
         cmd.env(k, v);
     }
@@ -147,29 +146,26 @@ const REPAIR_STUB: &str = r#"#!/bin/bash
 
 #[test]
 fn assemble_repairs_short_exons_first_and_assembles_the_rewritten_reads_once() {
-    let env = [("RUSTLE_SHORTEXONS", "1"), ("RUSTLE_PTC", "0")];
+    let env = [("RUSTLE_OFF", "assembly-layers,ptc"), ("RUSTLE_ON", "shortexons")];
     let r = assemble_with("shortexons_on", &[], &env, Some(FAI), &|d| write_exec(&d.join("bin/utilities"), REPAIR_STUB));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(r.argv.contains("--bam <dir>/run.shortexons.d/reads.bam"), "copy_assign reads the rewritten BAM: {}", r.argv);
     assert_eq!(r.log.iter().filter(|l| l.starts_with("argv ")).count(), 1, "one assembly, not two: {:?}", r.log);
     assert!(!case_dir("shortexons_on").join("run.shortexons.d").exists(), "the BAM copy is removed at the end");
     assert!(r.stderr.contains("3 short-exon units"), "{}", r.stderr);
-    let env = [("RUSTLE_SHORTEXONS", "1"), ("RUSTLE_PTC", "0"), ("RUSTLE_SHORTEXONS_KEEP", "1")];
+    let env = [("RUSTLE_OFF", "assembly-layers,ptc"), ("RUSTLE_ON", "shortexons,keep-intermediates")];
     let r = assemble_with("shortexons_on", &[], &env, Some(FAI), &|d| write_exec(&d.join("bin/utilities"), REPAIR_STUB));
     assert_eq!(r.code, 0, "{}", r.stderr);
-    assert!(case_dir("shortexons_on").join("run.shortexons.d/reads.bam").exists(), "RUSTLE_SHORTEXONS_KEEP=1 keeps the BAM copy for the floor-1 runs");
+    assert!(case_dir("shortexons_on").join("run.shortexons.d/reads.bam").exists(), "RUSTLE_ON=keep-intermediates keeps the BAM copy for the floor-1 runs");
 }
 
 #[test]
-fn a_failed_repair_stops_assemble_and_names_the_switch_and_a_bad_value_is_refused() {
-    let env = [("RUSTLE_SHORTEXONS", "1"), ("RUSTLE_PTC", "0"), ("STUB_REPAIR_FAILS", "1")];
+fn a_failed_repair_stops_assemble_and_names_the_switch() {
+    let env = [("RUSTLE_OFF", "assembly-layers,ptc"), ("RUSTLE_ON", "shortexons"), ("STUB_REPAIR_FAILS", "1")];
     let r = assemble_with("shortexons_fail", &[], &env, Some(FAI), &|d| write_exec(&d.join("bin/utilities"), REPAIR_STUB));
     assert_eq!(r.code, 1, "{}", r.stderr);
-    assert!(r.stderr.contains("RUSTLE_SHORTEXONS=0 assembles without it"), "{}", r.stderr);
+    assert!(r.stderr.contains("RUSTLE_OFF=shortexons assembles without it"), "{}", r.stderr);
     assert!(r.argv.is_empty(), "nothing is assembled after a failed repair: {}", r.argv);
-    let r = assemble("shortexons_bad", &[], &[("RUSTLE_SHORTEXONS", "2")]);
-    assert_eq!(r.code, 2, "{}", r.stderr);
-    assert!(r.stderr.contains("RUSTLE_SHORTEXONS must be 0 or 1"), "{}", r.stderr);
 }
 
 // ---- the default and the legacy flags keep their meaning (these passed before the switch existed) ----
@@ -311,7 +307,7 @@ fn the_pool_is_named_in_the_log() {
 
 #[test]
 fn a_bad_pool_or_ratio_is_refused_with_status_2_and_nothing_runs() {
-    let cases: [(&str, Vec<&str>, Vec<(&str, &str)>, &str); 17] = [
+    let cases: [(&str, Vec<&str>, Vec<(&str, &str)>, &str); 14] = [
         ("bad_pool", vec!["--seed-pool", "secondary"], vec![], "must be primary, good, own or all"),
         ("bad_env_pool", vec![], vec![("RUSTLE_SEED_POOL", "Good")], "must be primary, good, own or all"),
         ("ratio_zero", vec!["--seed-as-ratio", "0"], vec![], "number in (0, 1]"),
@@ -321,14 +317,11 @@ fn a_bad_pool_or_ratio_is_refused_with_status_2_and_nothing_runs() {
         ("ratio_with_primary", vec!["--seed-pool", "primary", "--seed-as-ratio", "0.9"], vec![], "only the good pool"),
         ("ratio_with_all", vec!["--seed-as-ratio", "0.9", "--seed-pool", "all"], vec![], "only the good pool"),
         ("ratio_with_own", vec!["--seed-pool", "own", "--seed-as-ratio", "0.9"], vec![], "only the good pool"),
-        ("own_bad_mapq", vec!["--seed-pool", "own"], vec![("RUSTLE_SEED_OWN_MAPQ", "x")], "RUSTLE_SEED_OWN_MAPQ must be a whole number"),
         ("bad_metric", vec!["--seed-metric", "xs"], vec![], "must be as or ms"),
         ("bad_metric_env", vec![], vec![("RUSTLE_SEED_METRIC", "AS")], "must be as or ms"),
         ("bad_ties", vec!["--seed-ties", "every"], vec![], "must be strict, all or gated"),
-        ("bad_min_mapq", vec![], vec![("RUSTLE_SEED_MIN_MAPQ", "x")], "RUSTLE_SEED_MIN_MAPQ must be a whole number"),
         ("bad_tie_gap", vec![], vec![("RUSTLE_SEED_TIE_GAP", "-1")], "RUSTLE_SEED_TIE_GAP must be a whole number"),
-        ("bad_repick", vec![], vec![("RUSTLE_SEED_REPICK", "yes")], "RUSTLE_SEED_REPICK must be 0 or 1"),
-        ("repick_without_strict", vec!["--seed-ties", "all"], vec![("RUSTLE_SEED_REPICK", "1")], "RUSTLE_SEED_REPICK=1 needs --seed-ties strict"),
+        ("repick_without_strict", vec!["--seed-ties", "all"], vec![("RUSTLE_ON", "seed-repick")], "RUSTLE_ON=seed-repick needs --seed-ties strict"),
     ];
     for (tag, flags, env, want) in cases {
         let r = assemble(tag, &flags, &env);
@@ -667,14 +660,14 @@ fn the_single_exon_defaults_are_exported_into_the_resume_record() {
 }
 
 /// The layered PREFIX.final.gtf run (2026-11-02): its argv adds the end layers to the first run's; a layer the environment
-/// already set is not passed twice (clap rejects a repeated flag), and RUSTLE_POLISH_TSS=off keeps only the sub-chain layer.
+/// already set is not passed twice, and --polish-tss off keeps only the sub-chain layer.
 #[test]
 fn the_layered_run_adds_each_end_layer_once_and_needs_polish_tss() {
     let final_argv = |r: &Run| -> Vec<String> {
         r.log.iter().filter(|l| l.starts_with("argv ") && l.contains("final_run")).cloned().collect()
     };
     // row 2603 (2026-12-22): the default layered run has the sub-chain layer and the single-exon end clusters; the other two are opt-in
-    let r = assemble("layers_default", &[], &[("RUSTLE_ASSEMBLY_LAYERS", "on")]);
+    let r = assemble("layers_default", &[], &[("RUSTLE_OFF", "shortexons")]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     let f = final_argv(&r);
     assert_eq!(f.len(), 1, "{:?}", r.log);
@@ -683,17 +676,17 @@ fn the_layered_run_adds_each_end_layer_once_and_needs_polish_tss() {
     for flag in ["--polish-tss-end", "--polish-tes-extend"] {
         assert!(!f[0].contains(flag), "{flag} is opt-in: {}", f[0]);
     }
-    let r = assemble("layers_off", &[], &[("RUSTLE_ASSEMBLY_LAYERS", "on"), ("RUSTLE_FINAL_END_LAYERS", "none")]);
+    let r = assemble("layers_off", &[], &[("RUSTLE_OFF", "shortexons"), ("RUSTLE_FINAL_END_LAYERS", "none")]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     let f = final_argv(&r);
     assert!(f[0].contains("--polish-subchain drop") && !f[0].contains("--mono-model"), "{}", f[0]);
-    let r = assemble("layers_one", &[], &[("RUSTLE_ASSEMBLY_LAYERS", "on"), ("RUSTLE_FINAL_END_LAYERS", "tesext")]);
+    let r = assemble("layers_one", &[], &[("RUSTLE_OFF", "shortexons"), ("RUSTLE_FINAL_END_LAYERS", "tesext")]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     let f = final_argv(&r);
     assert!(f[0].contains("--polish-tes-extend on") && !f[0].contains("--mono-model") && !f[0].contains("--polish-tss-end"), "{}", f[0]);
-    let r = assemble("layers_bad", &[], &[("RUSTLE_ASSEMBLY_LAYERS", "on"), ("RUSTLE_FINAL_END_LAYERS", "tss")]);
+    let r = assemble("layers_bad", &[], &[("RUSTLE_OFF", "shortexons"), ("RUSTLE_FINAL_END_LAYERS", "tss")]);
     assert_eq!(r.code, 2, "{}", r.stderr);
-    let r = assemble("layers_on", &[], &[("RUSTLE_ASSEMBLY_LAYERS", "on"), ("RUSTLE_FINAL_END_LAYERS", "all")]);
+    let r = assemble("layers_on", &[], &[("RUSTLE_OFF", "shortexons"), ("RUSTLE_FINAL_END_LAYERS", "all")]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     let f = final_argv(&r);
     assert_eq!(f.len(), 1, "{:?}", r.log);
@@ -703,18 +696,18 @@ fn the_layered_run_adds_each_end_layer_once_and_needs_polish_tss() {
     let r = assemble(
         "layers_env",
         &[],
-        &[("RUSTLE_ASSEMBLY_LAYERS", "on"), ("RUSTLE_FINAL_END_LAYERS", "all"), ("RUSTLE_POLISH_TSS_END", "off")],
+        &[("RUSTLE_OFF", "shortexons"), ("RUSTLE_FINAL_END_LAYERS", "all"), ("RUSTLE_ASSEMBLE_ARGS", "--polish-tss-end off")],
     );
     assert_eq!(r.code, 0, "{}", r.stderr);
     let f = final_argv(&r);
     assert_eq!(f.len(), 1, "{:?}", r.log);
     assert_eq!(f[0].matches("--polish-tss-end").count(), 1, "{}", f[0]);
     assert!(f[0].contains("--polish-tss-end off"), "the user's value wins: {}", f[0]);
-    // RUSTLE_POLISH_TSS=off: the end layers need its evidence pass, the sub-chain layer does not (round-23 audit)
+    // --polish-tss off: the end layers need its evidence pass, the sub-chain layer does not (round-23 audit)
     let r = assemble(
         "layers_no_tss",
         &[],
-        &[("RUSTLE_ASSEMBLY_LAYERS", "on"), ("RUSTLE_FINAL_END_LAYERS", "all"), ("RUSTLE_POLISH_TSS", "off")],
+        &[("RUSTLE_OFF", "shortexons"), ("RUSTLE_FINAL_END_LAYERS", "all"), ("RUSTLE_ASSEMBLE_ARGS", "--polish-tss off")],
     );
     assert_eq!(r.code, 0, "{}", r.stderr);
     let f = final_argv(&r);
@@ -727,10 +720,9 @@ fn the_layered_run_adds_each_end_layer_once_and_needs_polish_tss() {
         "layers_none",
         &[],
         &[
-            ("RUSTLE_ASSEMBLY_LAYERS", "on"),
+            ("RUSTLE_OFF", "shortexons,final-subchain"),
             ("RUSTLE_FINAL_END_LAYERS", "all"),
-            ("RUSTLE_POLISH_TSS", "off"),
-            ("RUSTLE_FINAL_SUBCHAIN", "off"),
+            ("RUSTLE_ASSEMBLE_ARGS", "--polish-tss off"),
         ],
     );
     assert_eq!(r.code, 0, "{}", r.stderr);
@@ -742,7 +734,7 @@ fn the_layered_run_adds_each_end_layer_once_and_needs_polish_tss() {
 #[test]
 fn a_failed_base_assembly_stops_the_layered_run() {
     let t0 = std::time::Instant::now();
-    let r = assemble("layers_base_fails", &[], &[("RUSTLE_ASSEMBLY_LAYERS", "on"), ("STUB_FAIL_BASE", "1")]);
+    let r = assemble("layers_base_fails", &[], &[("RUSTLE_OFF", "shortexons"), ("STUB_FAIL_BASE", "1")]);
     assert_eq!(r.code, 3, "{}", r.stderr);
     assert!(t0.elapsed().as_secs() < 20, "the driver waited for the layered run: {:?}", t0.elapsed());
     assert!(!case_dir("layers_base_fails").join("run.final.gtf").exists());
@@ -779,7 +771,7 @@ fn all_passes_its_pool_to_the_child_assemble() {
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("TMPDIR", &dir)
         .env("STUB_LOG", &stub_log)
-        .env("RUSTLE_ASSEMBLY_LAYERS", "off")
+        .env("RUSTLE_OFF", "assembly-layers")
         .output()
         .expect("bash failed to spawn");
     let log = std::fs::read_to_string(&stub_log).unwrap_or_default();

@@ -148,7 +148,6 @@ struct Scan<'a> {
     floor: Band, // records under it are not read
     wide: Band,
     nodes: Option<&'a [HashMap<Vec<Iv>, String>]>,
-    by_junctions: bool,
 }
 
 fn scan<'a>(s: &Scan<'a>, (contig, lo, hi): (&str, u64, u64)) -> Result<Part<'a>> {
@@ -166,7 +165,7 @@ fn scan<'a>(s: &Scan<'a>, (contig, lo, hi): (&str, u64, u64)) -> Result<Part<'a>
             Some(b) if r.secondary && (ms()? as f64) < s.floor.floor(b) => return Ok(()),
             _ => {}
         }
-        let g = locus_of(s.loci, contig, &r, s.by_junctions);
+        let g = locus_of(s.loci, contig, &r, true);
         let m = s.nodes.map(|n| member_of(g, &r.junctions, n));
         let Some(b) = best else {
             *placed.entry(g).or_default() += 1;
@@ -274,7 +273,7 @@ pub(super) fn summarise(placed: &HashMap<String, i64>, classes: &[(Vec<&str>, u6
         groups.push((c.len(), chroms.len(), pl));
     }
     let weighted: Vec<(Vec<(&str, f64)>, f64)> = classes.iter().map(|(c, n)| (c.iter().map(|l| (*l, 1.0)).collect(), *n as f64)).collect();
-    let (theta, _, _) = em_weighted(&weighted, placed, rustle::env_parse("RUSTLE_EM_ROUNDS", 5000usize), 1e-6);
+    let (theta, _, _) = em_weighted(&weighted, placed, super::EM_ROUNDS, 1e-6);
     let mut extra: HashMap<&str, i64> = HashMap::new();
     for (c, n) in classes {
         c.iter().for_each(|l| *extra.entry(*l).or_default() += *n as i64);
@@ -323,7 +322,7 @@ pub fn eq_classes(gtf: &str, bam: &str, tab: &str, out: &str, band: Band, thread
     if let Some(c) = contigs {
         all = c.split(',').map(|w| all.iter().find(|x| x.0 == w).cloned().with_context(|| format!("{bam} has no contig {w}"))).collect::<Result<_>>()?;
     }
-    let s = Scan { bam, loci: &loci, ties: &ties, floor, wide: band, nodes: nodes.as_deref(), by_junctions: std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0") };
+    let s = Scan { bam, loci: &loci, ties: &ties, floor, wide: band, nodes: nodes.as_deref() };
     let pool = rustle::pool(threads)?;
     let parts: Vec<Part> = pool.install(|| windows(bam, &all, 20_000_000).par_iter().map(|w| scan(&s, *w)).collect::<Result<_>>())?;
     let mut base: HashMap<u32, u64> = HashMap::new();

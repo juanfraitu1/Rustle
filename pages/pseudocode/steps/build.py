@@ -203,7 +203,7 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
      card(f6i, 'PSV (paralog-specific variant):', 'a position in an exon where the copies have different bases when their loci are compared with each other. It is a difference in the genome, not a variant called from reads.'),
      card(f6e, 'Compare the copies under a read:', 'a near-tied read (minimap2 ms within 10 of the read’s best) is read at its alignments to every one of its copies (from step 1, no new alignment), so each read base points to one base in each copy. Where the read matches some copies and mismatches others, the copies differ. It counts as a PSV only in an exon of one of these copies or more.'),
      card(f6g, 'Use the PSVs:', 'the read carries the copy with the fewest mismatches at its PSVs. If several copies share the fewest, it fits them all and carries none.'),
-     card(f6h, 'On request:', 'PSVs of each copy to its closest copy, from their aligned transcripts (RUSTLE_COPY_PARTNER_PSV=1), or known human alleles of each copy, which can move a primary (RUSTLE_PANEL_PSV=1).'),
+     card(f6h, 'On request:', 'PSVs of each copy to its closest copy, from their aligned transcripts (RUSTLE_ON=copy-partner-psv), or known human alleles of each copy, which can move a primary (RUSTLE_PANEL_PSV=1).'),
      card(f6b, 'Per read:', 'shared when the other place differs in no base, contested when it differs.'),
      card(f6c, 'Per copy:', 'supported, identical, not carried or unconfirmed.'))
    + tile(('multi_reads', 'reads at two or more loci'), ('shared', 'shared'), ('contested', 'contested'), ('supported', 'copies supported'), ('identical', 'identical'), ('notcarried', 'not carried'), ('unconfirmed', 'unconfirmed'))

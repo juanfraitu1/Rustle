@@ -65,7 +65,7 @@ fn sd_with(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> Output {
         .env_remove("RUSTLE_SD_CACHE_DIR")
         .env_remove("STUB_KEY")
         .env_remove("STUB_FAIL")
-        .env_remove("RUSTLE_SD_ALLOW_UNMASKED")
+        .env_remove("RUSTLE_ON")
         .env_remove("RP_DEBUG")
         .env("RUSTLE_DEBUG", "1") // debug mode, as a development checkout; the clone-mode test sets 0
         .env("TMPDIR", dir);
@@ -304,7 +304,7 @@ fn no_cache_scans_a_warm_entry_again_and_marks_it_again() {
 }
 
 /// A genome over 200 MB with < 1 MB lowercase in its first 100 MB is refused before a scan (row 2523: an unmasked CHM13
-/// was killed for memory); a soft-masked one scans, and RUSTLE_SD_ALLOW_UNMASKED=1 scans an unmasked one. Sparse files.
+/// was killed for memory); a soft-masked one scans, and RUSTLE_ON=sd-allow-unmasked scans an unmasked one. Sparse files.
 #[test]
 fn an_unmasked_large_genome_is_refused_unless_allowed() {
     let big = |d: &Path, body: &str| {
@@ -319,7 +319,7 @@ fn an_unmasked_large_genome_is_refused_unless_allowed() {
     assert_eq!(o.status.code(), Some(2), "{}", err(&o));
     assert!(err(&o).contains("not soft-masked"), "{}", err(&o));
     assert!(calls(&d).is_empty(), "no scan");
-    let o = sd(&d, &[("RUSTLE_SD_ALLOW_UNMASKED", "1")]);
+    let o = sd(&d, &[("RUSTLE_ON", "sd-allow-unmasked")]);
     assert!(o.status.success(), "{}", err(&o));
     assert_eq!(calls(&d).len(), 1, "the switch scans it anyway");
 

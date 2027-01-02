@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
 #[derive(Parser, Debug)]
-#[command(about = "Multi-copy gene families by MCL over annotation sequence, corroborated by RNA")]
+#[command(about = "Multi-copy gene families by MCL over annotation sequence, corroborated by RNA", args_override_self = true)] // the driver's options, then RUSTLE_FAMILIES_ARGS: the last value wins
 struct Args {
     /// All-vs-all PAF of the locus sequences (`minimap2 -x asm20 -c -X`). Not needed with `--from-gtf`.
     #[arg(long, default_value = "")]

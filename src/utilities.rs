@@ -273,7 +273,7 @@ pub enum Cmd {
     /// stderr (register 1973).; stage `map` runs it for ccs and ont-cdna.
     OrientReads,
     /// The frozen chain score as a filter: OUT = GTF without the multi-exon transcripts whose intron chain scores below
-    /// the model's cut (register 1761 / 1813); reads RUSTLE_CHAINSCORE_TAU and RUSTLE_TRUNC5_RATIO. GTF2 is filtered by the same chain list.
+    /// the model's cut (register 1761 / 1813); reads RUSTLE_TRUNC5_RATIO. GTF2 is filtered by the same chain list.
     ChainScore {
         model: String,
         gtf: String,
@@ -1887,8 +1887,7 @@ mod chain_score {
     }
 
     pub fn apply(model_p: &str, gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, second: Option<(&str, &str)>, mut frac: Option<Frac>) -> Result<()> {
-        let mut m = model(model_p)?;
-        m.tau = env("RUSTLE_CHAINSCORE_TAU")?.filter(|x| *x != 0.0).unwrap_or(m.tau);
+        let m = model(model_p)?;
         let d = load(gtf)?;
         let per = per_contig(&d);
         let mut want = want_of(&per);
@@ -2163,7 +2162,7 @@ mod seed_pool {
         prep: impl Fn(&str, usize) -> Result<S> + Sync,
         job: impl Fn(&S, &str, usize, (i64, i64), Put) -> Result<C> + Sync,
     ) -> Result<Vec<C>> {
-        per_piece_edit(bam, out, threads, "RUSTLE_SEEDPOOL_KEEP", windows, prep, |s, c, id, win, w| {
+        per_piece_edit(bam, out, threads, windows, prep, |s, c, id, win, w| {
             job(s, c, id, win, &mut |r, primary| {
                 if !primary {
                     return w(r, None);
@@ -2190,7 +2189,6 @@ mod seed_pool {
         bam: &str,
         out: &str,
         threads: usize,
-        keep: &str,
         cut: impl Fn(&str, &str, usize) -> Vec<(i64, i64)>,
         prep: impl Fn(&str, usize) -> Result<S> + Sync,
         job: impl Fn(&S, &str, usize, (i64, i64), PutEdit) -> Result<C> + Sync,
@@ -2217,8 +2215,8 @@ mod seed_pool {
                 room -= if alone { WIN } else { len as i64 };
             }
         }
-        // OUT is a throw-away copy unless `keep` is set (RUSTLE_SEEDPOOL_KEEP for the pools): compressed fast, the records are the same
-        let level = if std::env::var(keep).is_ok_and(|v| !v.is_empty() && v != "0") { noodles_bgzf::writer::CompressionLevel::default() } else { noodles_bgzf::writer::CompressionLevel::FAST };
+        // OUT is a throw-away copy: compressed fast, the records are the same
+        let level = noodles_bgzf::writer::CompressionLevel::FAST;
         let bgzf = |path: &str| -> Result<noodles_bgzf::Writer<std::fs::File>> {
             Ok(noodles_bgzf::writer::Builder::default().set_compression_level(level).build_from_writer(std::fs::File::create(path).with_context(|| format!("write {path}"))?))
         };

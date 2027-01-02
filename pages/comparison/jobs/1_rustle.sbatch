@@ -5,7 +5,7 @@
 #   def = today's default seeding, --seed-pool own (every primary + alignments within 10 ms of the tie; one-read models on in both arms since round 4)
 set -uo pipefail
 source ${SLURM_SUBMIT_DIR:-.}/env.sh; A=$PAGES_RUNS
-export PATH=$PAGES_PATH:$PATH RUSTLE_PTC=0 RUSTLE_ONEREAD_TIER=0
+export PATH=$PAGES_PATH:$PATH RUSTLE_OFF=ptc,oneread-tier
 set +u; [ -z "$RUSTLE_ENV" ] || source $RUSTLE_ENV; set -u
 n=$SLURM_JOB_NAME; IFS=$'\t' read _ t b f r g < <(row samples.tsv $n); D=$A/runs/$n; mkdir -p $D/pri $D/def
 P="bash $RUSTLE_REPO/tools/rustle_pipeline.sh assemble --threads 36 --bin $RUSTLE_BIN --bam $b --fasta $f"

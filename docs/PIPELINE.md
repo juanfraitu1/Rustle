@@ -33,12 +33,12 @@ Why it exists: a request to report chains with little support too, in a form tha
 (decided in a project meeting). The strict set does not change.
 
 ### 1. The file
-`PREFIX.ranked.gtf` is written by the `oneread` step (a last step of `all`; `RUSTLE_RANKED_LIST=0` = no file). It is a
+`PREFIX.ranked.gtf` is written by the `oneread` step (a last step of `all`; `RUSTLE_OFF=ranked-list` = no file). It is a
 reading order over transcripts that other products already hold or that the assembler dropped. No other stage reads it.
 
 | tier | what it holds | order | made from |
 |---|---|---|---|
-| 1 | every transcript of `PREFIX.final.gtf` (the strict set; since 2026-12-09 it includes the fraction-dropped chains with chain score >= 0.2, tagged `rescued "frac"`, row 2244, `RUSTLE_FRAC_RESCUE=0` off) | most `reads` first | the default assembly and its layers |
+| 1 | every transcript of `PREFIX.final.gtf` (the strict set; since 2026-12-09 it includes the fraction-dropped chains with chain score >= 0.2, tagged `rescued "frac"`, row 2244, `RUSTLE_OFF=frac-rescue`) | most `reads` first | the default assembly and its layers |
 | 2 | chains seen in ONE read that tier 1 lacks | best `oneread_score` first | `PREFIX.oneread.ranked.gtf` (the floor-1 assembly) |
 | 3 | multi-exon chains a rule removed, in neither earlier tier | most `reads` first | the tables of dropped transcripts (below) |
 
@@ -68,8 +68,8 @@ Exon lines carry no `list_tier`; filter them through the transcript ids. For cou
 | `RUSTLE_RANKED_TAIL` unset or `tables` | tier 3 from the tables (default since 2026-12-04) |
 | `RUSTLE_RANKED_TAIL=0` | two tiers, the file as it was from 2026-11-22 to 2026-12-04 |
 | `RUSTLE_RANKED_TAIL=1` | tier 3 from one more assembly with a one-read floor and four rules off (rows 1884 / 1891); ids end in `.tail`, no `dropped_by` |
-| `RUSTLE_RANKED_LIST=0` | no `PREFIX.ranked.gtf` |
-| `RUSTLE_POLISH_REASONS=0` | no tables, so the default tier 3 is skipped with a warning (two tiers) |
+| `RUSTLE_OFF=ranked-list` | no `PREFIX.ranked.gtf` |
+| `RUSTLE_ASSEMBLE_ARGS="--assembly-polish none"` | no polish and no tables, so the default tier 3 is skipped with a warning (two tiers) |
 
 A binary built before `rustle copy-assign --polish-reasons` existed (2026-11-24) writes no tables: same warning, two tiers.
 
@@ -82,10 +82,10 @@ chain (the default run's row wins; inside a table the row with most reads), and 
 
 | `dropped_by` | rule | switch |
 |---|---|---|
-| `frac` | isoform fraction: reads below 0.01 x the best chain of the locus (0.02 before 2026-12-19) | `RUSTLE_POLISH_ISOFORM_FRACTION` |
-| `ism` | sub-chain collapse: an intron chain contained in a longer one, below 0.3 x its reads | `RUSTLE_POLISH_ISM_RATIO` |
-| `ret` | retained intron against the spliced form, ratio 10 | `RUSTLE_POLISH_RETAINED_RATIO` |
-| `spliced_share` | junction used by under 0.05 of the reads that cross it | `RUSTLE_POLISH_SPLICED_SHARE` |
+| `frac` | isoform fraction: reads below 0.01 x the best chain of the locus (0.02 before 2026-12-19) | `--polish-isoform-fraction` |
+| `ism` | sub-chain collapse: an intron chain contained in a longer one, below 0.3 x its reads | `--polish-ism-ratio` |
+| `ret` | retained intron against the spliced form, ratio 10 | `--polish-retained-ratio` |
+| `spliced_share` | junction used by under 0.05 of the reads that cross it | `--polish-spliced-share` |
 | `collapsed_or_other` | removed between the unpolished and the polished GTF with no rule mark: junction snap or replacement, merged duplicates | – |
 | `floor`, `overlap` (`shadow` in files made before 2026-12-24), `ism_mono`, `mono_primed` | single-exon rules; they do not appear in tier 3 (multi-exon only) | – |
 
@@ -241,7 +241,7 @@ tier 3, no assembly started); whole `cargo test --release` before and after the 
   0.35 and 0.1 node-hours).
 - The cause of most `=1`-only chains, and of A119b's many multi-gene loci, is not traced.
 - The driver's refusal of a bad `RUSTLE_RANKED_TAIL` value was not exercised through a run.
-- Tier 3 from the tables needs both runs of the pipeline as they are today; with `RUSTLE_ONEREAD_TIER=0` there is no
+- Tier 3 from the tables needs both runs of the pipeline as they are today; with `RUSTLE_OFF=oneread-tier` there is no
   ranked list at all.
 - `PREFIX.ranked.gtf` files made before 2026-12-04 have two tiers.
 
@@ -332,9 +332,9 @@ Planted copies found and isoform recall are the same in all six arms; every arm 
 | main assembly (`all`): own pool | `ms` (default) or AS | ratio 0.99 + a placed primary + its introns | `--seed-metric as\|ms`, `--seed-ties gated\|all` |
 | family stages: `good` pool | AS | AS >= 0.98 x best | `--seed-as-ratio` |
 | tie table, EM labels, support tier | `ms` | rival within 10 `ms` | - |
-| read classes | CIGAR | `shared` = identical alignment at the other place, `contested` = differs | `RUSTLE_COPIES_READ_CLASS` |
-| merged counts | read classes | only `shared` reads merge genes (user 2026-12-06: within 10 is not reliable ambiguity) | `RUSTLE_COPIES_MERGED_COUNTS` |
-| PSV label per locus | =/X votes | supported at >= 2 reads, one-sided | `RUSTLE_COPIES_PSV` (default ON since 2026-12-07, row 2206; rule 3 = carry / fit / lack reads) |
+| read classes | CIGAR | `shared` = identical alignment at the other place, `contested` = differs | `copies-read-class` |
+| merged counts | read classes | only `shared` reads merge genes (user 2026-12-06: within 10 is not reliable ambiguity) | `copies-merged-counts` |
+| PSV label per locus | =/X votes | supported at >= 2 reads, one-sided | `copies-psv` (default ON since 2026-12-07, row 2206; rule 3 = carry / fit / lack reads) |
 
 ### 5. The switches of row 2204
 
@@ -417,7 +417,7 @@ samples are scored on RefSeq chains, which cannot see a correct transcript of an
 
 The main assembly reads only (a) primaries with mapping quality >= 20 and (b) every alignment of a read whose second
 place is within 3 `ms` of its best, when the alignment is within 3 of that best. No other secondary; a primary under 20
-without such a tie is left out. `--seed-ties strict` (`RUSTLE_SEED_MIN_MAPQ` 20, `RUSTLE_SEED_TIE_GAP` 3; 0 = exact
+without such a tie is left out. `--seed-ties strict` (the quality cut of that day 20, now gone; `RUSTLE_SEED_TIE_GAP` 3; 0 = exact
 ties only). `--seed-ties all` is the default of sections 1-7 (arm W).
 
 Against W: real reads keep 0.997-0.999 of the exact chains at +0.001 precision (OR6737, KB3781, WTC11 r1); planted
@@ -426,7 +426,7 @@ the default knowing the planted cost of row 2143.
 
 ### 9. Default of 2026-12-09, second change: no mapping-quality cut (rows 2242, 2243)
 
-Seeding = every primary + every alignment within 3 ms of the read's best ms (`RUSTLE_SEED_MIN_MAPQ` unset = 0). The cut at 20 of section 8 dropped primaries of low quality that lead their second place by 4+ ms, the reads that reach a differing base; copies were then assembled from their tied shorter reads as parts of a model. Without the cut, on nine planted sets beyond the development one and five real samples: copies found and isoform recall equal to `--seed-ties all`, isoform precision 0.64 v 0.68, real exact chains 0.9992-0.9999 of `--seed-ties all` at 0.0005-0.001 higher precision. See `PREREG_false_copy_causes_2026-12-09.md` and `PREREG_seed_no_cut_confirm_2026-12-09.md`.
+Seeding = every primary + every alignment within 3 ms of the read's best ms. The cut at 20 of section 8 dropped primaries of low quality that lead their second place by 4+ ms, the reads that reach a differing base; copies were then assembled from their tied shorter reads as parts of a model. Without the cut, on nine planted sets beyond the development one and five real samples: copies found and isoform recall equal to `--seed-ties all`, isoform precision 0.64 v 0.68, real exact chains 0.9992-0.9999 of `--seed-ties all` at 0.0005-0.001 higher precision. See `PREREG_false_copy_causes_2026-12-09.md` and `PREREG_seed_no_cut_confirm_2026-12-09.md`.
 
 ### 10. Default of 2026-12-09, third change: window 10 ms (user decision)
 
@@ -438,7 +438,7 @@ see the driver check of row 2268 (`docs/PREREG_one_read_cut025_2026-12-09.md`).
 ### 11. Default of 2026-12-10: window back to 3 ms (user decision)
 
 User 2026-12-10: "10 is not useful". `RUSTLE_SEED_TIE_GAP` unset = 3 again. Every primary still seeds, whatever its
-mapping quality or `ms` (`RUSTLE_SEED_MIN_MAPQ` unset = 0, row 2243); the window only decides which other alignments
+mapping quality or `ms` (row 2243); the window only decides which other alignments
 of the same read seed too. Evidence against 10: row 2267 (no gain, more false copies) and the 12-sample comparison
 page, where the 10 ms window gave from 53 fewer to 153 more correct transcripts than primary only (3 ms: 5 to 86
 more on every sample), because the within-sample one-read score drops for the same chains (row 2276).
@@ -492,8 +492,8 @@ through the reads, because a near-tied read is aligned to each of its copies.
 
 | | how the copies are compared | a PSV shows as | used for | code |
 |---|---|---|---|---|
-| **default** (`RUSTLE_COPIES_PSV`, unset = 1) | each near-tied read (within 10 `ms` of its best) with every locus it is tied at, through its own `=` / `X` alignments | a read position that is aligned (`=` or `X`) at every one of these loci, matches at least one and mismatches at least one, and lies in an assembled exon of at least one | `PREFIX.copies.psv.tsv`, report columns `psv_label`, `psv_supported` | `carried`, `base_label` in `src/bam_tables.rs` |
-| opt-in `RUSTLE_COPY_PARTNER_PSV=1` | the transcripts of a family's members with each other (minimap2 `-x asm20 -c -X --eqx`; >= 0.8 of the shorter, identity >= 0.995) | an `X` base; an indel counts apart, as one difference whatever its length | columns `psv_partner`, `psv`, `psv_indel` of `PREFIX.fam.copy_label.tsv` | `src/copy_align.rs`, `partner_psvs` in `src/annot_utils.rs` |
+| **default** (`copies-psv`, unset = 1) | each near-tied read (within 10 `ms` of its best) with every locus it is tied at, through its own `=` / `X` alignments | a read position that is aligned (`=` or `X`) at every one of these loci, matches at least one and mismatches at least one, and lies in an assembled exon of at least one | `PREFIX.copies.psv.tsv`, report columns `psv_label`, `psv_supported` | `carried`, `base_label` in `src/bam_tables.rs` |
+| opt-in `RUSTLE_ON=copy-partner-psv` | the transcripts of a family's members with each other (minimap2 `-x asm20 -c -X --eqx`; >= 0.8 of the shorter, identity >= 0.995) | an `X` base; an indel counts apart, as one difference whatever its length | columns `psv_partner`, `psv`, `psv_indel` of `PREFIX.fam.copy_label.tsv` | `src/copy_align.rs`, `partner_psvs` in `src/annot_utils.rs` |
 | opt-in `RUSTLE_PANEL_PSV=1` | the read with the alleles of each candidate copy, seen at that copy's own position in a panel of haplotypes | a substitution or missing stretch of an allele against the reference exons | moves a primary at >= 99 : 1 (section 11c) | `src/bam_tables/panel_psv.rs` |
 
 The default, step by step:
@@ -761,7 +761,7 @@ views needed. Answer: both are needed, each where it already sits. No part gains
 |---|---|---|---|
 | Assembly; scoring against an annotation or another assembler | exact intron chain | `assemble`; `gffcompare` `=` / SQANTI classes | already introns |
 | Locus (gene) formation | transcripts joined when they share an identical intron (chrom, donor, acceptor) | `collapse_loci_groups`, `src/family.rs`; then bridge regrouping | already introns (row 2127) |
-| `copies`: read to locus | among overlapping loci, the one whose transcripts hold every intron of the read; then most exon bases | `pick_locus`, `tools/eq_classes.py`; `RUSTLE_LOCUS_BY_JUNCTIONS=0` = bases alone | already introns first (audit 2026-12-03) |
+| `copies`: read to locus | among overlapping loci, the one whose transcripts hold every intron of the read; then most exon bases | `pick_locus`, `tools/eq_classes.py` | already introns first (audit 2026-12-03) |
 | `families`: edge between two loci | half of the exons of the locus with fewer exons match an exon of the other on one alignment record | `rustle mcl-families --min-exon-share 0.5` (row 1593) | closed, four tests (below) |
 | Single-exon transcripts, unspliced paralogs, single-exon overlap rule | exon overlap | `--polish-mono-overlap-ratio`; copies report with unspliced paralogs | no introns exist |
 | Family scorer: copy to truth gene | most exon bases on the copy's strand, protein-coding first | `rustle pair-score`, `Index::gene` in `src/annot_utils/pair_score.rs` | tested in row 2567, bar not met (below) |
@@ -806,7 +806,7 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
 
 ## The family graph (stage `graph`)
 
-- **DEFAULT, last step of `all` (register row 2569, user 2026-12-21; `RUSTLE_GRAPH=0` = off, `=1` = required).** Needs
+- **DEFAULT, last step of `all` (register row 2569, user 2026-12-21; `RUSTLE_OFF=graph` / `RUSTLE_ON=graph` = required).** Needs
   seqwish and vg on PATH (pixi environment `graph`); without them `all` notes the skip and ends normally. One variation
   graph per family with copies, assembled transcripts, both haplotypes (from `PREFIX.hap.vcf`) and, after the opt-in stage
   `placed`, the placed sequences as paths; every stage's result joined onto it in `PREFIX.graph/FAMILY/` (`paths.tsv`,
@@ -822,24 +822,24 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
   fired), `psv_clusters` (opt-in `--psv-clusters`, status counts), `candidates` (opt-in stage `candidates`, flagged/total
   by `nearest_locus`), `editing` (editing sites), `pseudogene` (places by expressed/silent), `relatives` (links),
   `sibling` (sibling transcripts), `repeat` (1), `eq_group` / `eq_em` (stage `eqclasses`), `isoform_use_p` /
-  `isoform_use_call` and `hap_junction_calls` (stage `haplotypes`), `hom` (opt-in `RUSTLE_HAP_HOM`, filter counts),
+  `isoform_use_call` and `hap_junction_calls` (stage `haplotypes`), `hom` (opt-in `hap-hom`, filter counts),
   `psi_differs` (stage `psi` after `exonmap`) and `exonmap` (core/accessory/private column counts). Transcript rows carry
   `guided` (`dropped` when the `--guide` pass left them out). Read rows add `class` (stage `copies` read classes) and
-  `em_share` (opt-in `RUSTLE_COPIES_SHARES=1`, the EM share at the primary copy). `aggregate.tsv` carries the family's
+  `em_share` (from a table of `rustle em-label --shares`, the EM share at the primary copy). `aggregate.tsv` carries the family's
   `sd_context` (stage `sdcontext`). The support tier's `copies.layers.tsv` is a run-level summary and joins nothing per path.
 
 ## Haplotypes per gene, and comparing samples on them
 
 ### Current state (2026-12-10, register rows 2212-2215 and 2330-2332)
 
-- **Stage `haplotypes`** is a default side product of `all` (user 2026-12-08; `RUSTLE_HAPLOTYPES=0` = off). It splits the
+- **Stage `haplotypes`** is a default side product of `all` (user 2026-12-08; `RUSTLE_OFF=haplotypes`). It splits the
   reads of every gene outside the families into the gene's two haplotypes, without an annotation and without a
   variant caller, and tests isoform use and junction use between them.
 - **Linkage rule since 2026-12-08 (user, row 2215):** a site joins a gene's haplotypes only when at least 0.8 of the
   reads linking it agree (`HAP_LINK_SHARE` unset = 0.8; `=0` = the rule before). Rows 2213 and 2214 were measured
   with the rule before; the numbers under "Evidence" say which rule each one comes from.
 - **Phased variants and transcripts per haplotype (rows 2330-2332; DEFAULT with `--fasta`, user 2026-12-10;
-  `RUSTLE_HAP_PHASED=0` = off; section 4):** the stage also writes a phased VCF, the callable regions and a transcript
+  `RUSTLE_OFF=hap-phased`; section 4):** the stage also writes a phased VCF, the callable regions and a transcript
   per haplotype (GTF + sequences). `PASS` sites are real heterozygous substitutions of the individual in 0.98-0.99 of
   the cases (six individuals of six species, judged on their own two assemblies), on the wrong haplotype in 0-16 of
   31,000-51,000, and hold 0.68-0.83 of the heterozygous substitutions in the callable regions. Substitutions only.
@@ -855,7 +855,7 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
 - **Unlinked sites as a second tier (row 2574, no switch):** FILTER `lone` = heterozygous, not phased. Real in 0.85-0.93 of
   cases on five held-out samples (HG002 0.854, gorilla 0.923, orangutans 0.884 / 0.910, bonobo 0.929) and 0.901 on HG03050,
   where counting them lifts recall from 0.693 to 0.795 at 0.971 pooled precision. Name the one-copy regions first on a male.
-- **Sensitive settings (row 2577; OPT-IN `RUSTLE_HAP_SENSITIVE=1`):** a site needs its changed base on >= 4 reads (default 5)
+- **Sensitive settings (row 2577; OPT-IN `RUSTLE_ON=hap-sensitive`):** a site needs its changed base on >= 4 reads (default 5)
   and on 0.15-0.85 of the covering reads (0.2-0.8), and a `third` block that is clean (no PASS site of the gene inside its span,
   every site pure, changed base on 0.3-0.7 of its reads, not all A>G) is `PASS`. Phased recall / precision, default -> sensitive:
   HG03050 0.694 / 0.981 -> 0.762 / 0.975, HG002 0.725 / 0.985 -> 0.782 / 0.976, gorilla 0.824 / 0.992 -> 0.863 / 0.986,
@@ -870,7 +870,7 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
   hold. The report takes 49 s instead of 46 s on HG03050. With the sensitive settings as well: recall 0.76-0.87, precision 0.974-0.991.
   Judged inside the default run's callable regions only: the 4,000-28,000 extra rows a run writes outside them are not judged.
   Not helped by this: reads that overlap another gene (a rule that keeps reads whose intron spans the other gene lost recall, closed).
-- **Homozygous rows (row 2424; OPT-IN `RUSTLE_HAP_HOM=1`, user 2026-12-14; needs `--fasta` and the family loci):**
+- **Homozygous rows (row 2424; OPT-IN `RUSTLE_ON=hap-hom`, user 2026-12-14; needs `--fasta` and the family loci):**
   `rustle hap-phase hom-rows` writes `PREFIX.hom.tsv` (substitutions on >= 0.9 of >= 10 primary bases in genes outside the families;
   FILTER `diverged` when the carrying reads' median `de` is >= 0.015, else `PASS`) and `PREFIX.hom.callable.bed`. Reads
   of another individual on this genome: `PASS` 0.995-0.996 real, recall 0.96-0.97; on the library's own genome the 9-19
@@ -1036,7 +1036,7 @@ bash tools/rustle_pipeline.sh haplotypes --bam reads.bam --fasta genome.fa --out
 ```
 
 Default since 2026-12-10 (user) whenever `--fasta` is given, in the stage by name and inside `all` (`all` reruns the
-stage on an older run that has no `PREFIX.hap.vcf`). `RUSTLE_HAP_PHASED=0` = none of the files below. The driver passes
+stage on an older run that has no `PREFIX.hap.vcf`). `RUSTLE_OFF=hap-phased` = none of the files below. The driver passes
 the genome to `hap-phase report` as `--fasta`; the five products of section 1 are byte-identical either way.
 
 | file | content |
@@ -1189,6 +1189,23 @@ threads, and the region's families ran one after another (`~/asg_prof/`, perf: 6
 
 ### Switches
 
+Since 2027-01-02 (row 2701) the driver has one switch for the steps and one per command for its options. The header of
+`tools/rustle_pipeline.sh` explains every word.
+
+| switch | what it does |
+|---|---|
+| `RUSTLE_OFF=word,word` | these steps are off, e.g. `RUSTLE_OFF=misaligned,chainscore` |
+| `RUSTLE_ON=word,word` | these opt-in steps are on, e.g. `RUSTLE_ON=nmd,hap-hom` (off wins when a word is in both) |
+| `RUSTLE_ASSEMBLE_ARGS="--option value"` | options of `rustle copy-assign` for the assembly; they win over the defaults |
+| `RUSTLE_FAMILIES_ARGS="--option value"` | the same for `rustle mcl-families` in stage `families` |
+| `RUSTLE_ASSIGN_ARGS="--option value"` | the same for the legacy stage `assign` |
+
+Older names in the register, the ledgers and old run records translate by one rule: `RUSTLE_SOME_STEP=0` is
+`RUSTLE_OFF=some-step`, `RUSTLE_SOME_STEP=1` is `RUSTLE_ON=some-step`, `RUSTLE_POLISH_X=V` is `RUSTLE_ASSEMBLE_ARGS="--polish-x V"`.
+A run that still sets such a name stops and prints the new spelling; a name that is gone without a successor is named in a warning.
+
+Speed and memory:
+
 | variable / flag | effect | measured | products |
 |---|---|---|---|
 | `RUSTLE_TIMING=1` | per-region and read-star timing lines in the copy_assign log | — | identical |
@@ -1198,7 +1215,7 @@ threads, and the region's families ran one after another (`~/asg_prof/`, perf: 6
 | `RUSTLE_REGION_READ_BUDGET=N` (binary default 2,500,000, pipeline default 4,000,000; active only with region threads > 1) | a region holds its BAM-index record estimate out of N permits from before its fetch until done; a region above N takes the pool alone | estimate within 0.6-0.85x of real counts; chr13 (3.34M est, 1.42M real) exceeds 2.5M so it runs alone at the tail: 935 regions done at 39 min / 48 GB, then chr13 4,576 s alone rising to 222 GB (its 94 families on 9 family threads are the memory, not the fetch); at 4M with family 4 x star 16 chr13 overlaps the rest: 3,957 s, node peak 199 GB, wall 6,589 s (gw7) | identical |
 | `RUSTLE_EXCLUDE_SOFTMASK=0.9` (opt-in, register 1690) | assign skips families whose copies are mostly soft-masked (>= that share of exon bases lowercase in `--fasta`; `tools/softmask_families.py`). The BED-free route for genomes without a censat annotation: it takes satellite and transposon-class families, keeps the transition-zone families the censat BED removes, and does not take rRNA (for that: `tools/sequence_families.py PREFIX.fam.base.copies.fa RDNA.fa`, register 1691; since wired as `RUSTLE_EXCLUDE_FASTA`, next row) | A119b assign alone: 601 s against 346 s with the censat BED; 323 families skipped against 628; 5,788 assigned rows against 5,399; rows on families both keep 5,227 against 5,251 |
 | `RUSTLE_EXCLUDE_FASTA=REF.fa` (opt-in, register 1691) | assign skips families whose copies are mostly covered (>= 50% of the copy) by minimap2 asm20 alignments to REF.fa (`tools/sequence_families.py`). For rRNA / rDNA families, which the soft mask does not reach: `tools/data/rdna_human.fa` (human 45S unit + spacer + 5S; also finds gorilla rDNA families) or `tools/data/rdna_human.masked.fa`. Joined with the BED and soft-mask lists; needs python3 and minimap2. | HG002 on its paternal assembly (row 1741, 2026-11-15, one run per arm at the driver's thread defaults on a 250 GB node): with the switch `assign` finished in 1,631 s at 31.5 GB (20 of 537 families skipped); without it the run was OOM-killed at 1,128 s with a 239.8 GB process. An older default run (2026-10-31, other binaries / settings) did complete, so this is one kill, not a limit; whether the memory comes from the rDNA families or from large families in parallel is not known. On that older run the listed families hold 18% of assignment rows and 0 assigned rows. Still opt-in. |
-| `RUSTLE_SOLE_CANDIDATE=1` (opt-in, the default before 2026-11-13) | assign reports a contested molecule with exactly one candidate copy as `assigned` (`sole_candidate = 1`). Default now: `tied` (user ruling; registers 787 / 1656 / 1695). A119b: 5,784 assigned rows with the switch, 3,555 without; no other row changes. | |
+| `RUSTLE_ASSIGN_ARGS=--sole-candidate` (opt-in, the default before 2026-11-13) | assign reports a contested molecule with exactly one candidate copy as `assigned` (`sole_candidate = 1`). Default now: `tied` (user ruling; registers 787 / 1656 / 1695). A119b: 5,784 assigned rows with the switch, 3,555 without; no other row changes. | |
 | stage `repeatloci` (opt-in, rows 1698 / 1702) | `rustle_pipeline.sh ... repeatloci` writes `PREFIX.repeat_loci.tsv`: loci whose exons are >= 0.9 soft-masked or >= 50% covered by the rDNA unit (`RUSTLE_REPEAT_FASTA`). Marks only; no other product changes. | KB3781: 46 of 14,860 loci marked |
 | assign defaults by machine (audit round 54) | `rustle_pipeline.sh` picks 24 regions and a 16M-record budget when the node has >= 48 cores and >= 128 GB and `RUSTLE_EXCLUDE_BED` or `RUSTLE_EXCLUDE_SOFTMASK` is set; otherwise 8 / 4M. Both variables still override. The rule tests only that an exclusion BED is set, not what is in it: it was measured with the T2T censat BED, and a BED that leaves the satellite families in should come with `RUSTLE_REGION_THREADS=8` | A119b assign alone, tables identical in every arm: 8 / 4M 484 s (34 GB peak), 16 / 8M 349 s (40 GB), 24 / 16M 286 s (40 GB), 36 / 32M 281 s (43 GB). Raising regions without the budget does little (16 / 4M 444 s, 24 / 4M 435 s) |
 | assemble defaults by machine (audit rounds 50, 58) | 24 contigs swept at once under an 80M-record budget on a node with >= 48 cores and >= 128 GB, else 8 / 20M; inflate workers per reader scale with the cores (`RUSTLE_BAM_THREADS`, a quarter of the cores, 4 to 16) | A119b assemble alone, GTFs identical: workers 4 / 8 / 16 = 397 / 309 / 275 s; then contigs 8 / 16 / 25 = 291 / 237 / 212 s (9 / 11 / 13 GB per process) |
@@ -1206,7 +1223,6 @@ threads, and the region's families ran one after another (`~/asg_prof/`, perf: 6
 | `RUSTLE_MMSEQS=PATH` (default `mmseqs` on PATH) | the mmseqs2 program of the families protein tier | — | identical |
 | `RUSTLE_ABSENT_MMI=FILE.mmi` (default: the `--fasta` itself) | a pre-built minimap2 splice index for the absent-copy search of `rustle copy-assign --absent-copies`, instead of indexing the genome per call | — | identical |
 | `RUSTLE_ABSENT_MIN_CLUSTERS=N` (set by `rustle copy-assign --absent-min-clusters N`) | the cluster floor of the absent-copy admission gate; the option is the way to set it | — | changes absent copies |
-| `RUSTLE_AS_TABLE_SIDECAR=0` | `as_table` writes no binary `.asbin` beside the score table (copy_assign then parses the text) | slower load | identical |
 | `MALLOC_ARENA_MAX=2` | glibc arena cap | RSS flat at 88 GB but ~8x slower (110 regions in 92 min vs 935). **Not a lever.** | — |
 | slim BAM (`slimbam`, ratio 0.8) | drops secondaries no step reads | chr20: 12% fewer records; assemble 46 -> 36-44 s | assemble **identical**; assign **changes** (6 of 36 rows lost) |
 | mm2-fast (`RUSTLE_MINIMAP2`, `~/tools_home/mm2fast/src/minimap2`, v2.24 + AVX-512) | accelerated chaining | MCL1 at 64 threads: read-star 299 s vs **256 s for our minimap2 2.30 default**; 2.30 with the `--max-chain-skip=1000000` mm2-fast requires takes 3,031 s, so mm2-fast only accelerates a setting we do not use. **Not a lever.** | **changes** (15,946 of ~31,800 assignment lines differ vs 2.30; statuses nearly equal) |
@@ -1230,7 +1246,7 @@ seeding-pool pass (25 s), the main assembly (18 s), the one-read tiers (35 s). O
 
 | change | wall | products |
 |---|---|---|
-| the two families runs side by side at half the threads each (`RUSTLE_FAMREPS_PARALLEL=0` or `--low-mem` = serial). minimap2 here: 54 s at 64 threads, 63 s at 32, 81 s at 21; PAF the same at any `-t` | families 124 -> 85 s | **identical** (70 files; four gzip tables by content) |
+| the two families runs side by side at half the threads each (`--low-mem` = serial). minimap2 here: 54 s at 64 threads, 63 s at 32, 81 s at 21; PAF the same at any `-t` | families 124 -> 85 s | **identical** (70 files; four gzip tables by content) |
 | earlyends, capstarts and the one-read tiers start once assemble is done, beside families and copies (not under `--low-mem`; the one-read tiers wait for the layered assembly's report first) | about -52 s after the last stage | **identical** |
 | supported-ends scan on 5 Mb windows instead of whole contigs | 7.6 -> 6.4 s | **identical** |
 | `all` end to end | about 480 -> 381 s; 363 s with the windowed one-read scans and the ORF search below; **333 s** with the early floor-1 assembly | **identical** (70 files, each time) |
@@ -1269,7 +1285,7 @@ outputs were identical, but the steps did not get faster than with the windowed 
 chain tuples costs what the scan saved), so the cache buys nothing and leaves a file beside every BAM.
 
 The floor-1 assembly of the one-read step starts beside the main assembly (`oneloci_f1_early`; default path of `all`
-only, `RUSTLE_F1_EARLY=0` = off): assemble 135 -> **101 s**, `all` on mouse testis **333 s**, 70 products **identical**;
+only): assemble 135 -> **101 s**, `all` on mouse testis **333 s**, 70 products **identical**;
 copies and the one-read tiers still take that floor-1 assembly as theirs.
 Human WTC11 r2 with it: `all` 864 -> **570 s** (assemble 269 -> 177 s, families 261 -> 175 s), 71 products **identical**,
 node memory peak 47 GB.
@@ -1305,7 +1321,7 @@ What moved off the critical path (all default, none under `--low-mem`):
 | the floor-1 assembly starts before the seeding-pool pass, not after it | assemble | lets the three below pay in full |
 | the one-read loci side file (`PREFIX.oneloci.gtf`) is written by the side job (`all_oneloci`) | assemble | 10 / 17 s |
 | the read pre-flight runs beside the assembly and once, not again in the floor-1 run | assemble | 9 / 10 s |
-| the supported ends are moved beside the one-read chains step (`RUSTLE_ENDS_PARALLEL=0` = one after the other) | assemble | about 7 s |
+| the supported ends are moved beside the one-read chains step | assemble | about 7 s |
 | the seeding pool is written at compression level 1 and indexed on all threads (it is removed after the assembly) | assemble | 5-6 s |
 | `clean` looks up the lone read of its few hundred chains at each chain's first donor, not by a pass over every contig | assemble | 3-4 s |
 | the unspliced paralogs' own alignment starts beside the families all-vs-all; their join runs beside the copy labels | families | 4-8 s |
@@ -1319,7 +1335,7 @@ Files no longer left: the loci FASTA and gate table of all three families runs (
 the working files of the two side runs (`PREFIX.famreps.*`, `PREFIX.multicopy.d/u.*`, `cand.gtf`), the floor-1 run's
 families input and small tables, `*.fam.unspliced.d`, the four header-only assign tables an `--assemble-only` run wrote,
 two GTFs `support_tier.py` wrote for the driver to delete. The cached PAFs keep their names (hard links).
-`RUSTLE_KEEP_INTERMEDIATES=1` keeps the loci FASTA, the gate table and `PREFIX.fam.unspliced.d` for the bench tools that read them.
+`RUSTLE_ON=keep-intermediates` keeps the loci FASTA, the gate table and `PREFIX.fam.unspliced.d` for the bench tools that read them.
 
 Rust: the families PAF cache key no longer holds `-t` (a rerun on another thread count, or `famreps` by name, aligned
 everything again; old entries miss once); the `.bai` is parsed once per process (`bam::shared_bai`; it was parsed per
@@ -1339,7 +1355,7 @@ final numbers, the second pass stood at 257 / 466 s):
 | the provenance pass works on 20 Mb windows, cut where no primary alignment covers | copies | mouse 8.0 -> 3.6 s (beside the read classes, so little wall) | identical |
 | legacy `catalog`: projection alignments against the driver's splice index when a current one is on disk (`RUSTLE_PROJECT_MMI`; not under `--low-mem`) | catalog | 104 -> 28 s per call of 400 queries; the stage 63 -> 43 s on mouse | identical (PAF and the four tables) |
 | a stopped `all` (signal to the process group) removes its time records, half-written alignments and `PREFIX.fam.unspliced.d` | driver | stop at 10, 25, 60, 150 s: no process, no temp file | — |
-| `PREFIX.cache/paf` entries of earlier settings are pruned at the end of a whole `all` (`RUSTLE_CACHE_PRUNE=0` off) | driver | stale entry removed, live ones replayed; nothing pruned when every stage is skipped | identical |
+| `PREFIX.cache/paf` entries of earlier settings are pruned at the end of a whole `all` | driver | stale entry removed, live ones replayed; nothing pruned when every stage is skipped | identical |
 
 Measured and not built (row 2203, 2026-12-07): a read table per BAM, primaries first and multimappers appended, read by
 the pool, tie-table and read-class steps. Ceiling on mouse 12.3 s (pool pass 7.8, tie scan 4.2, read-class fetch 3.6,
@@ -1611,12 +1627,12 @@ Closed studies: `docs/archive/2026-09/`, `docs/archive/2026-10/` (`merged/` remo
 `PREFIX.gtf` is the assembly the later stages read (families, assign); `PREFIX.families.gtf` is it without bridge transcripts (the
 families input). `PREFIX.final.gtf` is the assembly to look at and compare with other tools: the same run plus the end layers
 (single-exon models from end clusters, on by default since row 2603; median 5' ends and 3' UTR extension, opt-in; registers 1487-1489), produced by a parallel second run so the
-families input is unchanged (registers 1490 / 1491; `docs/archive/2026-11/PREREG_assembly_ends_2026-11-01.md`). `RUSTLE_ASSEMBLY_LAYERS=off` skips it.
+families input is unchanged (registers 1490 / 1491; `docs/archive/2026-11/PREREG_assembly_ends_2026-11-01.md`). `RUSTLE_OFF=assembly-layers` skips it.
 A fourth layer drops models whose intron chain is a strict sub-chain of another model (`--polish-subchain drop`, register 1498:
-contained share 10.1% -> 5.4% vs RefSeq, complete matches -0.44%); `RUSTLE_FINAL_SUBCHAIN=off` keeps them.
+contained share 10.1% -> 5.4% vs RefSeq, complete matches -0.44%); `RUSTLE_OFF=final-subchain` keeps them.
 Side files of `all` since 2026-11-14, read by no stage: `PREFIX.earlyends.gtf` (`PREFIX.gtf` plus nested early polyA ends, rows 1721 / 1722,
-`RUSTLE_EARLYENDS=0` off) and `PREFIX.capstarts.gtf` (`PREFIX.gtf` plus nested starts with a capped read cluster, rows 1717 / 1720,
-`RUSTLE_CAPSTARTS=0` off; not written for a library without cap G). `assemble` also runs `rustle check-reads`, a warnings-only check
+`RUSTLE_OFF=earlyends`) and `PREFIX.capstarts.gtf` (`PREFIX.gtf` plus nested starts with a capped read cluster, rows 1717 / 1720,
+`RUSTLE_OFF=capstarts`; not written for a library without cap G). `assemble` also runs `rustle check-reads`, a warnings-only check
 for untrimmed polyA tails and unoriented reads. Summary: `ASSEMBLY_ENDS_2026-11-14.md`.
 A step of `PREFIX.final.gtf` that fails gives a WARNING and the run goes on without it; `all` repeats these warnings as its last lines (row 2700).
 Ambiguity report (2026-11-15, descriptive): `tools/family_ambiguity.py BAM.as_table.tsv PREFIX.fam.copies.tsv OUT [SKIP.txt]` writes
@@ -1628,7 +1644,7 @@ list and is stale). `tools/gtf_exclude_bed.py IN.gtf BED OUT.gtf` drops genes wi
 families stage calls it when `RUSTLE_FAMILIES_EXCLUDE_BED` is set (opt-in, row 1749).
 
 SD label on family pairs (default side table since 2026-11-15, rows 1755 / 1756): `families` writes `PREFIX.fam.sdcore.tsv` when a
-SEDEF BED with CIGARs is set (`RUSTLE_SDCORE=0` = off): one row per pair of copies of one family that share a SEDEF pair, `sd_core = 1`
+SEDEF BED with CIGARs is set (`RUSTLE_OFF=sdcore`): one row per pair of copies of one family that share a SEDEF pair, `sd_core = 1`
 when that pair holds both and aligns exon onto exon. Enriched for true pairs, not confirmed (HG002 0.795 true vs 0.627 for other family pairs).
 
 Opt-in family graph view (2026-11-14): `tools/rustle_pipeline.sh exonmap --out PREFIX` after `families` writes
@@ -1726,7 +1742,7 @@ pair coordinates in 1-6, identity (`fracMatch`) in 21, CIGAR in 33, and a traili
 `SdPairs::from_bed_str` skips.
 
 **Families default (user decision 2026-11-09):** SD down-weighting is on whenever a genome's SEDEF BED is given:
-`tools/rustle_pipeline.sh` with `RUSTLE_SEDEF_BED=<file below>` (factor `RUSTLE_SD_DOWN_WEIGHT`, default 0.25; 1 = off), or with
+`tools/rustle_pipeline.sh` with `RUSTLE_SEDEF_BED=<file below>` (factor `--sd-down-weight`, default 0.25; 1 = off), or with
 the file linked as the sidecar `<FASTA>.sedef.bed`, used when the variable is unset (`RUSTLE_SEDEF_BED=` turns it off;
 CHM13's is linked at `~/data/chm13/chm13v2.0.fa.sedef.bed`), or
 `rustle mcl-families --sd-down-weight-bed <file>` directly (`--sd-down-weight` defaults to 0.25 with a BED). `RUSTLE_SEDEF_BED=sdscan` (opt-in, 2026-12-16) uses the genome's own `rustle sd-scan` BED instead, for genomes with no SEDEF build (section below). Human CHM13 runs use
@@ -1735,7 +1751,7 @@ CHM13's is linked at `~/data/chm13/chm13v2.0.fa.sedef.bed`), or
 **SD context label (row 2480, default 2026-12-18, user):** with the same BED, `all` runs stage `sdcontext` after `copies`
 (`tools/sd_context.py`): each family gets `sd_borne` / `own_diagonal` / `tandem_array` / `no_unique_match` / `mixed` / `NA`
 in `PREFIX.fam.sd_context.tsv` and as the last column `sd_context` of `PREFIX.copies.families.tsv`. A label only; no family
-changes. No BED = the stage is skipped. `RUSTLE_SD_CONTEXT=0` turns it off, `=1` makes a missing BED an error.
+changes. No BED = the stage is skipped. `RUSTLE_OFF=sd-context` turns it off, `RUSTLE_ON=sd-context` makes a missing BED an error.
 Long-unit arrays (rDNA, the chrY TSPY array) are read as `tandem_array` by a second, 100 kb tandem window (row 2489, adopted
 by the user 2026-12-18 although it failed one bar: bonobo TSPY, spread over ~13 Mb, reads `mixed`).
 
@@ -1913,7 +1929,7 @@ writes `count`, `cov` and `TPM = count / Σ count * 1e6`. `reads` stays the numb
 `RUSTLE_GTF_COUNTS=2` (the default since 2026-12-25, user, row 2623; `1` = the counting of 2026-12-22) also counts a read that has a transcript's introns and only runs past that
 transcript's own end, and writes `PREFIX.final.genes.tsv` (gene_id, count, TPM), where a read that fits no transcript but
 shares at least half of its introns with one, or lies more than 80 % inside one exon, counts for the gene.
-Since 2026-12-28 (user, row 2668; `RUSTLE_GTF_SHARE_TIES=0` = as before) a read that fits several places equally well (its primary has the same `ms` as other alignments of
+Since 2026-12-28 (user, row 2668; `RUSTLE_OFF=gtf-share-ties` = as before) a read that fits several places equally well (its primary has the same `ms` as other alignments of
 it) is shared equally over those of the places where it fits a transcript, for `count`, `cov`, `TPM` and the gene amounts. Which of them is the primary is the aligner's
 arbitrary choice. On planted reads of near-identical copies 1,824 -> 1,649 of 12,430 copies get less than half of their reads, and replicates agree better; the summed error does
 not change (0.289 -> 0.290), because an equal split does not know which copy is expressed more. For near-identical copies report the amount of the group
@@ -1922,7 +1938,7 @@ not change (0.289 -> 0.290), because an equal split does not know which copy is 
 paralog the error of the isoform usage falls from 0.124 to 0.113; on real libraries the calls stay the same. Where very many genes switch (40 % there), the empirical FDR leaves
 no call more often: read `regular_FDR` too when the warning appears.
 `PREFIX.counts.shared.tsv` (row 2672) lists the genes whose reads fit another gene equally well: `gene_id`, `other_gene` (`*` = any), `shared_reads`, `gene_reads`, all samples
-together. `usage` reads it for the label `shares_reads_with`; not written with `RUSTLE_GTF_SHARE_TIES=0`.
+together. `usage` reads it for the label `shares_reads_with`; not written with `RUSTLE_OFF=gtf-share-ties`.
 
 `TPM_i = reads_i / Σ reads * 1e6` — **not** length-normalised, because a long read is one molecule.
 Measured against StringTie's TPM on chr20: count-based ρ 0.879, length-normalised 0.714. On chr20 our
@@ -1964,7 +1980,7 @@ shallow library, and making it depth-aware is the top open item.
 # DEFAULT edge rule since 2026-11-09 (row 1593, what tools/rustle_pipeline.sh runs): exon sharing at inflation 2.0,
 # plus --sd-down-weight-bed GENOME.sedef.bed when the genome has a SEDEF build (row 1580)
 target/release/mcl_families --from-gtf run.gtf --fasta GENOME.fa --min-exonic-bp 1 --min-shared-exon-frac 0.0 --min-exon-share 0.5 --inflation 2.0 --out run.fam
-# the coverage rule before 2026-11-09 (RUSTLE_FAMILY_EDGE_RULE=coverage), behind every family figure dated earlier:
+# the coverage rule before 2026-11-09 (RUSTLE_FAMILIES_ARGS="--min-exon-share 0 --min-shared-exon-frac 0.60 --inflation 2.8"), behind every family figure dated earlier:
 target/release/mcl_families --from-gtf run.gtf --fasta GENOME.fa --min-exonic-bp 1 --min-shared-exon-frac 0.60 --out run.fam
 #   (writes run.fam.loci.gff3 / .loci.fa / .loci.paf, then run.fam.clusters.tsv; the older two-step form:)
 target/release/mcl_families --paf all_vs_all.paf --gff loci.gff3 --min-exonic-bp 1 --min-shared-exon-frac 0.60 ...
@@ -1984,7 +2000,7 @@ components of L3 at `w_98 >= 0.985`, with L4 (0.995) applied selectively; see
 register 1006/1014, `docs/archive/2026-09/PREREG_cov_shorter_adoption_2026-09-22.md`): a pair whose coverage of the LONGER locus fails
 also passes at coverage ≥ 0.70 of the SHORTER locus's exonic length, with that coverage as its edge weight. Every
 `mcl_families` number quoted in this file that does not name the flag was measured at 0 — **`--min-cov-shorter 0`
-(driver `RUSTLE_MIN_COV_SHORTER=0`) reproduces it byte for byte** (proven on human_testis against a 3007c3d4 build).
+(driver `RUSTLE_FAMILIES_ARGS="--min-cov-shorter 0"`) reproduces it byte for byte** (proven on human_testis against a 3007c3d4 build).
 Known regressions of the new default: NPIP in GUIDED mode, Soto F .833 → .800; semi-guided SD-region nodes, precision
 .973 → .833 (register 1007/1009) — never use it with region nodes.
 
@@ -2217,13 +2233,13 @@ RUSTLE_BRIDGE_REGROUP=f1 tools/rustle_pipeline.sh all --bam READS.bam --fasta GE
 # THE PRE-FLIP PIPELINE, byte for byte (every driver number in this file dated before 2026-09-29 was measured this way; its
 # assign ran on the legacy catalog, hence --legacy-catalog since 2026-10-02; assign on a catalog with cross-chromosome
 # families differs since then, see `rustle copy-assign --help`, --families):
-RUSTLE_BRIDGE_REGROUP=off RUSTLE_MIN_COV_SHORTER=0 tools/rustle_pipeline.sh all --legacy-catalog --bam READS.bam --fasta GENOME.fa --out run ...
+RUSTLE_BRIDGE_REGROUP=off RUSTLE_FAMILIES_ARGS="--min-cov-shorter 0" tools/rustle_pipeline.sh all --legacy-catalog --bam READS.bam --fasta GENOME.fa --out run ...
 # OPT-IN (bench/ASSEMBLY_POLISH.md 2026-09-30 addendum 4): F1's bridges kept as UNITS of the families input instead of left
 RUSTLE_BRIDGE_REGROUP=f1units RUSTLE_FAMILY_RELATIONS=1 tools/rustle_pipeline.sh all --bam READS.bam --fasta GENOME.fa --out run ...
 # the GUIDED detector (annotation overlap; two assemblies: the list needs the ids of an assembled GTF, which are reproduced; .gz inputs are read;
 RUSTLE_BRIDGE_REGROUP=off tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out pass1
 rustle units-from-annotation ANNOT.gff pass1.gtf --report run.units.uncuttable.tsv --out run.units.list.tsv
-RUSTLE_BRIDGE_REGROUP=f1units RUSTLE_BRIDGE_UNITS_LIST=run.units.list.tsv RUSTLE_FAMILY_RELATIONS=1 tools/rustle_pipeline.sh all --bam READS.bam --fasta GENOME.fa --out run ...
+RUSTLE_BRIDGE_REGROUP=f1units RUSTLE_ASSEMBLE_ARGS="--bridge-units-list run.units.list.tsv" RUSTLE_FAMILY_RELATIONS=1 tools/rustle_pipeline.sh all --bam READS.bam --fasta GENOME.fa --out run ...
 ```
 
 #### Driver stages added in November 2026
@@ -2241,15 +2257,15 @@ tools/rustle_pipeline.sh altends $A                      # run.altends.gtf: alt_
 tools/rustle_pipeline.sh trunc5 $A --threads 72          # run.trunc5.gtf (r1677, r1692)
 tools/rustle_pipeline.sh shiftdrop $A --threads 72       # run.shiftdrop.gtf (r1728-1739)
 tools/rustle_pipeline.sh shortexons $A --threads 72      # run.shortexons.gtf + .side.units.tsv + .side.reads.tsv (r1753 / r1754 / r1757; table names since 2026-12-07)
-tools/rustle_pipeline.sh earlyends $A --threads 72       # run.earlyends.gtf alone (r1721 / r1722); RUSTLE_EARLYENDS=0 off in `all`
-tools/rustle_pipeline.sh capstarts $A --threads 72       # run.capstarts.gtf alone (r1717 / r1720); RUSTLE_CAPSTARTS=0 off in `all`
+tools/rustle_pipeline.sh earlyends $A --threads 72       # run.earlyends.gtf alone (r1721 / r1722); RUSTLE_OFF=earlyends in `all`
+tools/rustle_pipeline.sh capstarts $A --threads 72       # run.capstarts.gtf alone (r1717 / r1720); RUSTLE_OFF=capstarts in `all`
 tools/rustle_pipeline.sh repeatloci $A                   # run.repeat_loci.tsv (r1698 / r1702); marks loci, drops nothing
 tools/rustle_pipeline.sh exonmap $A --threads 72         # run.fam.exonmap.columns.tsv + run.fam.exonmap.gfa/ (r1595)
 RUSTLE_SEDEF_BED=GENOME.sedef.bed RUSTLE_EXCLUDE_BED=SATELLITES.bed tools/rustle_pipeline.sh relatives $A   # run.fam.relatives.tsv (r1676 / r1737)
 # assign skip lists: FASTA.exclude.bed is applied by default when present (RUSTLE_EXCLUDE_BED= off); opt-in: soft-masked families (r1690) and families covered by an rDNA unit (r1691)
 RUSTLE_EXCLUDE_SOFTMASK=0.9 RUSTLE_EXCLUDE_FASTA=tools/data/rdna_human.fa tools/rustle_pipeline.sh assign $A
 # back to the pre-November defaults: no extra locus representatives, sole-candidate promotion on
-RUSTLE_FAMREPS=0 RUSTLE_SOLE_CANDIDATE=1 tools/rustle_pipeline.sh all $A
+RUSTLE_OFF=famreps RUSTLE_ASSIGN_ARGS=--sole-candidate tools/rustle_pipeline.sh all $A
 ```
 
 No stage runs Python.
@@ -2300,7 +2316,7 @@ RUSTLE_GTF_SECONDARY=1 RUSTLE_GTF_SECONDARY_AS_RATIO=0.98 RUSTLE_GTF_SECONDARY_A
 # (844 -> 0) and every wrong row, and ties the reads whose tied partner is an identical genomic twin (row 1103)
 rustle copy-assign --families cat.copies.tsv --copies-fa cat.copies.fa --union-certificate --bam reads.bam --fasta ref.fa --out copies
 # deep human libraries whose node set is dominated by unspliced Alu stubs (chr16: 85% single-exon copies, all-pair
-# precision 0.27): RUSTLE_ER_COVERAGE_LONGER_FLOOR=0.30 doubles precision (0.53) for 8/103 pairs, but costs 24% of
+# precision 0.27): a floor of 0.30 on the longer side (RUSTLE_ER_COVERAGE_LONGER_FLOOR, code removed in row 2701) doubles precision (0.53) for 8/103 pairs, but costs 24% of
 # referee pairs on gorilla — opt-in, never the default (§6zj, row 1099)
 ```
 
@@ -2397,13 +2413,13 @@ is opt-in (`--candidates`), because its no-deletion control failed. `bench/` kee
 #### Stages added in November 2026
 
 `all` now also writes two side files after its last stage, each a copy of `PREFIX.gtf` with extra models and nothing
-removed: `PREFIX.earlyends.gtf` (`RUSTLE_EARLYENDS=0` turns it off) and `PREFIX.capstarts.gtf` (`RUSTLE_CAPSTARTS=0`;
+removed: `PREFIX.earlyends.gtf` (`RUSTLE_OFF=earlyends` turns it off) and `PREFIX.capstarts.gtf` (`RUSTLE_OFF=capstarts`;
 refused, and reported, on a library without a usable cap G). `families` and `assign` use extra locus representatives
-(`famreps`, `RUSTLE_FAMREPS=0` off). `families` also writes `PREFIX.fam.unspliced.tsv` and
+(`famreps`, `RUSTLE_OFF=famreps`). `families` also writes `PREFIX.fam.unspliced.tsv` and
 `PREFIX.fam.mingled.tsv`: unspliced loci that are intronless copies of a spliced gene, placed in that gene's family
-(`RUSTLE_UNSPLICED_MEMBERS=0` off; the other family tables are unchanged; `docs/FAMILIES.md`). Two sidecars next to the FASTA change the defaults when present:
+(`RUSTLE_OFF=unspliced-members`; the other family tables are unchanged; `docs/FAMILIES.md`). Two sidecars next to the FASTA change the defaults when present:
 `FASTA.sedef.bed` turns on SD down-weighting in `families` and the `PREFIX.fam.sdcore.tsv` side table (`RUSTLE_SEDEF_BED=` off,
-`RUSTLE_SDCORE=0` off), and `FASTA.exclude.bed` makes `assign` skip the families inside it (`RUSTLE_EXCLUDE_BED=` off).
+`RUSTLE_OFF=sdcore`), and `FASTA.exclude.bed` makes `assign` skip the families inside it (`RUSTLE_EXCLUDE_BED=` off).
 Everything else below is opt-in, runs only when named, and leaves
 the default products untouched:
 
@@ -2415,9 +2431,9 @@ the default products untouched:
 | `altends` | `PREFIX.altends.gtf` | 1660 |
 | `trunc5` | `PREFIX.trunc5.gtf` | 1677, 1692 |
 | `shiftdrop` | `PREFIX.shiftdrop.gtf` | 1728-1739 |
-| `chainscore` | `PREFIX.chainscore.gtf` (`PREFIX.gtf` without multi-exon chains below the fixed cut of the frozen chain score; default since 2026-11-16: the same chains are also removed from `PREFIX.final.gtf`, `RUSTLE_CHAINSCORE=0` = off) | 1677, 1760, 1761, 1769. Default weight file since 2026-11-18: `chainscore_r1769.json` (fitted on 11 samples of six species, cut 0.055); `RUSTLE_CHAINSCORE_MODEL=r1677` = the earlier one. |
+| `chainscore` | `PREFIX.chainscore.gtf` (`PREFIX.gtf` without multi-exon chains below the fixed cut of the frozen chain score; default since 2026-11-16: the same chains are also removed from `PREFIX.final.gtf`, `RUSTLE_OFF=chainscore`) | 1677, 1760, 1761, 1769. Weight file since 2026-11-19: `chainscore_r1813.json` (register 1816); the earlier ones left with row 2701. |
 | `shortexons` | `PREFIX.shortexons.gtf` (its tables are `PREFIX.shortexons.side.*` since 2026-12-07: `PREFIX.shortexons.reads.tsv` means the MAIN assembly was repaired; default reassembly after reads that skip an exon of <= 15 bp are rewritten through it; needs room for a second copy of the BAM while it runs). `RUSTLE_END_EXONS` (rows 2420 / 2431, here and in the repair of `assemble`; DEFAULT 2 since 2026-12-15, user; 0 = off): an END exon of 6-34 bp that minimap2 soft-clips or runs into the intron is placed at the one splice-flanked site within 20 kb that the read's end bases spell exactly (>= 2 reads per intron); the read gets the intron and the exon; table `PREFIX.shortexons.ends.tsv`. `RUSTLE_END_EXONS=2` (row 2431, the default) = the same with >= 3 reads for introns >= 5 kb; `=1` = row 2420 without that floor | 1746, 1753, 1754, 1757, 2420, 2431 |
-| `oneread` (since 2026-11-20 also a last step of `all`; `RUSTLE_ONEREAD_TIER=0` = off) | side files, read by no other stage: `PREFIX.oneread.gtf` (one-read chains with every junction in another read and a clean reading frame) and `PREFIX.oneread.ranked.gtf` (every one-read chain the default lacks, scored; a ranking, not a filter), and `PREFIX.ranked.gtf` = one ranked list in three tiers (`list_tier`): the transcripts of `PREFIX.final.gtf`, the one-read chains, and since 2026-12-04 the multi-exon chains a rule removed, each with `dropped_by "RULE"`, read from the assembler's tables at no extra assembly (`RUSTLE_RANKED_TAIL=0` = two tiers; `docs/PIPELINE.md`). With `--partners A.bam,B.bam` (other libraries of the species): `PREFIX.oneread.promoted.gtf`, appended to `PREFIX.final.gtf` with `oneread_promoted "1"`. `RUSTLE_ONEREAD=1` also appends the strict tier; `RUSTLE_ONEREAD=0` keeps `final.gtf` free of one-read models. Costs a second assembly at a floor of one read (A119b: 27 min at 36 threads) | 1766, 1806, 1808 |
+| `oneread` (since 2026-11-20 also a last step of `all`; `RUSTLE_OFF=oneread-tier`) | side files, read by no other stage: `PREFIX.oneread.gtf` (one-read chains with every junction in another read and a clean reading frame) and `PREFIX.oneread.ranked.gtf` (every one-read chain the default lacks, scored; a ranking, not a filter), and `PREFIX.ranked.gtf` = one ranked list in three tiers (`list_tier`): the transcripts of `PREFIX.final.gtf`, the one-read chains, and since 2026-12-04 the multi-exon chains a rule removed, each with `dropped_by "RULE"`, read from the assembler's tables at no extra assembly (`RUSTLE_RANKED_TAIL=0` = two tiers; `docs/PIPELINE.md`). With `--partners A.bam,B.bam` (other libraries of the species): `PREFIX.oneread.promoted.gtf`, appended to `PREFIX.final.gtf` with `oneread_promoted "1"`. `RUSTLE_ON=oneread` also appends the strict tier; `RUSTLE_OFF=oneread` keeps `final.gtf` free of one-read models. Costs a second assembly at a floor of one read (A119b: 27 min at 36 threads) | 1766, 1806, 1808 |
 | `assemble --names ANNOT` / `names` | `PREFIX.named.gtf`, `PREFIX.final.named.gtf` (the same models with the annotation's gene and transcript names as attributes; independent of `--guide`) | none |
 | `eqclasses` | `PREFIX.eq.classes.tsv`, `PREFIX.eq.loci.tsv` (sets of loci the alignment score does not separate; per locus the reads placed only there, the maximum with every tied read, an EM count between the two) | none |
 | `famwise` | `PREFIX.famwise.families.tsv`, `.tx.tsv`, `.classes.tsv`, `.reads.tsv`, `.gtf` (transcripts joined across loci by tied molecules, each molecule counted once; per transcript a count range and a status; reporting only) | none |
@@ -2433,16 +2449,16 @@ Since 2026-12-09 two defaults of `assemble` differ from every earlier run (rows 
 the main assembly is seeded on every primary alignment plus every alignment within 3 `ms` of the read's best
 (3 until the evening of 2026-12-09; the user widened it knowing row 2267)
 (`--seed-ties strict`, `RUSTLE_SEED_TIE_GAP`; `--seed-ties all` = the rule before; `docs/PIPELINE.md`
-sections 8-9; opt-in `RUSTLE_SEED_REPICK=1` re-places a tied read where the clear reads are, section 12, no measured gain), and `PREFIX.final.gtf` also holds the chains the isoform-fraction rule dropped whose chain score is at least
-0.2, tagged `rescued "frac"` (`RUSTLE_FRAC_RESCUE=0` off; +0.2% to +1.4% exact annotated chains at 0.000 to 0.022 lower
-precision on five samples, SIRV set unchanged; `docs/PREREG_frac_rescue_2026-12-09.md`). A third default of the same day (row 2255, `RUSTLE_END_RESCUE=0` off): chains the
+sections 8-9; opt-in `RUSTLE_ON=seed-repick` re-places a tied read where the clear reads are, section 12, no measured gain), and `PREFIX.final.gtf` also holds the chains the isoform-fraction rule dropped whose chain score is at least
+0.2, tagged `rescued "frac"` (`RUSTLE_OFF=frac-rescue`; +0.2% to +1.4% exact annotated chains at 0.000 to 0.022 lower
+precision on five samples, SIRV set unchanged; `docs/PREREG_frac_rescue_2026-12-09.md`). A third default of the same day (row 2255, `RUSTLE_OFF=end-rescue`): chains the
 sub-chain or retained-intron rule dropped are kept when their own reads end like an isoform of their own (an end at
 least 20 bp inside any intron of the containing chain with 5 or more reads ending together, or 8 or more reads that
 start and end together); tags `rescued "ends_ism"` / `"ends_ret"`; 3 to 5 more SIRV isoforms per library with none
 wrong, at most 0.003 lower precision (`docs/PREREG_end_rules_sirv_2026-12-09.md`); a 3' end inside the intron
 followed by 12 or more A in the next 20 genome nt is taken as internal priming and not kept (row 2262,
-`docs/PREREG_end_rescue_internal_priming_2026-12-09.md`; `RUSTLE_END_RESCUE_PRIMED=1` keeps them). A fourth default
-(row 2268, `RUSTLE_ONEREAD=0` off): one read is enough for a model that passes rule S3b with a one-read score of 0.25 or
+`docs/PREREG_end_rescue_internal_priming_2026-12-09.md`). A fourth default
+(row 2268, `RUSTLE_OFF=oneread`): one read is enough for a model that passes rule S3b with a one-read score of 0.25 or
 more (`docs/PREREG_one_read_cut025_2026-12-09.md`; +0.1% to +1.7% exact chains, precision +0.002 to -0.002). `grep -v 'rescued "'` gives the
 final GTF of before both.
 
@@ -2452,7 +2468,7 @@ placeholder `+`) strand. On A119b / HG002 Kinnex: annotated single-exon coding g
 single-exon precision 0.033 -> 0.049 / 0.227 -> 0.260, fewer single-exon models, multi-exon transcripts identical.
 The single-exon overlap rule (called the shadow rule until 2026-12-24) is ON by default: a single-exon model is dropped when it overlaps an exon of a spliced transcript on either
 strand, or lies anywhere over a spliced transcript of its own strand, introns included;
-`RUSTLE_POLISH_MONO_OVERLAP=0` turns it off. It was off by default for a few hours on 2026-12-23 (eedd54a7) and went back on
+`RUSTLE_OFF=polish-mono-overlap` turns it off. It was off by default for a few hours on 2026-12-23 (eedd54a7) and went back on
 (user, row 2610): on A119b, off gave 31,000 more single-exon models in `final.gtf` for 43 more annotated ones (815 -> 858),
 transcript precision 19.6 -> 16.9 %, 814 -> 1,276 families at no better agreement with Compara, and 5.9 -> 3.2 M reads for
 the haplotype stage, which skips a read that overlaps a second gene. Four more libraries: 1.25 to 3.0 times the models.
@@ -2468,45 +2484,45 @@ half of the reads at that place use the intron and 5 or more reads carry the who
 alone in `PREFIX.dominant.gtf`). An intron the aligner put 2 or 3 bases off is refused. Twelve human, ape and mouse libraries: 5 to 17 annotated
 transcripts each, half of the added ones annotated. `u12` and `track` are the older forms (rows 2449, 2452).
 Opt-in with a second library of the species (row 2635, 2026-12-25): `--partners OTHER.bam` appends one-read chains the other library
-also has, and `RUSTLE_PARTNER_DROP=1` drops the transcripts of at most two reads the other library should show (100 reads on one of
+also has, and `RUSTLE_ON=partner-drop` drops the transcripts of at most two reads the other library should show (100 reads on one of
 their introns) and does not. Testis with a cell line, five apes, human and mouse, both directions: correct transcripts +0.1 to +5.6 %,
 precision -0.0006 to +0.0185, by two annotations. Not for any pair: human stem-cell lines lost up to 0.034 precision.
 
-A tenth default (2026-12-29, user, row 2683; `RUSTLE_SEPARATE_LOCI=0` off) keeps neighbouring loci apart. A spliced transcript that crosses from one locus into
+A tenth default (2026-12-29, user, row 2683; `RUSTLE_OFF=separate-loci`) keeps neighbouring loci apart. A spliced transcript that crosses from one locus into
 the next is dropped when the transcripts lying wholly on each side have at least 10 times the reads that cross, and a `gene_id` whose
 transcripts then share no exon base becomes one id per piece (`.rg<k>`). In 18 libraries not used to find the rule, gene ids holding two
 annotated loci fall from 439 to 323; 32 loci gain a second id; at most 0.18 % of the annotated transcripts are lost, and 8 % of those with
 an annotated readthrough intron. Switch it off when rare readthrough transcripts are the subject.
 
-An eleventh default (2026-12-29, user, row 2684; `RUSTLE_PRIMED_PIECES=0` off): in a library where the primer often bound inside the RNA, the pieces of longer transcripts that this and
+An eleventh default (2026-12-29, user, row 2684; `RUSTLE_OFF=primed-pieces`): in a library where the primer often bound inside the RNA, the pieces of longer transcripts that this and
 broken molecules leave are dropped: they end before genomic A's, or start inside an exon of the longer transcript, with few reads against it. Whether a library is
 primed is measured on its own transcripts; any other library stays as it is. In 22 such human, ape and mouse libraries it removes 24 unannotated transcripts for each
 annotated one, precision rises by 0.004 to 0.031, and at most 0.72 % of the annotated transcripts are lost (up to 3.2 % by the CAT annotation).
 
-Opt-in (2026-12-29, row 2688; `RUSTLE_UNALIGNED_ENDS=1`): a spliced transcript is dropped when three quarters of the reads with exactly its introns have 30 or more
+Opt-in (2026-12-29, row 2688; `RUSTLE_ON=unaligned-ends`): a spliced transcript is dropped when three quarters of the reads with exactly its introns have 30 or more
 unaligned bases at an end, a poly-A tail not counted: the molecule goes on somewhere the alignment does not follow. A library where a fifth of the reads have such
 an end was not trimmed and stays as it is. On ten ENCODE tissue libraries not used to find the rule it removes 15 unannotated transcripts for each annotated one and
 precision rises by 0.003 to 0.008; on the LRGASP cell lines it is 1 to 5 for each annotated one.
 
-A twelfth default (2026-12-29, user, row 2686; `RUSTLE_UNSPANNED=0` off): an unspliced transcript of 3 kb or more goes when no read covers half of it; it was put together
+A twelfth default (2026-12-29, user, row 2686; `RUSTLE_OFF=unspanned`): an unspliced transcript of 3 kb or more goes when no read covers half of it; it was put together
 from scattered shorter reads. In 57 libraries this removes 11,682 unannotated transcripts for 29 annotated ones, mostly in deep Kinnex and
 ape libraries (precision +0.0075 on human testis A119b); elsewhere it changes almost nothing.
 
-A ninth default (2026-12-29, user, row 2682; `RUSTLE_CONTAINED=0` off) drops a transcript of fewer than 5 reads that lies wholly inside a
+A ninth default (2026-12-29, user, row 2682; `RUSTLE_OFF=contained`) drops a transcript of fewer than 5 reads that lies wholly inside a
 longer one: its introns are a run of the longer one's, and where it is cut short it ends inside an exon of it. Such reads come from broken
 molecules. In 18 libraries not used to find the rule it removes 12 unannotated transcripts for each annotated one, and at most 0.09 % of
 the annotated ones; precision rises by up to 0.007.
 
-An eighth default (2026-12-29, user, row 2678; `RUSTLE_MISALIGNED=0` off) drops a transcript of one intron when every read that carries it
+An eighth default (2026-12-29, user, row 2678; `RUSTLE_OFF=misaligned`) drops a transcript of one intron when every read that carries it
 has a mismatch, insertion or deletion within 3 bases of that intron. In 33 real libraries it loses at most 0.075 % of the annotated
 transcripts; precision rises by 0.02 on HG002, 0.01 on human testis A119b and bonobo fibroblasts, and by 0.0004 to 0.005 on the others.
 The alignments must write mismatches as X (minimap2 `--eqx`); with M only insertions and deletions count.
 
-A seventh default (2026-12-25, user, row 2631; `RUSTLE_TEMPLATE_SWITCH=0` off) drops the transcripts of one intron whose two edges carry
+A seventh default (2026-12-25, user, row 2631; `RUSTLE_OFF=template-switch`) drops the transcripts of one intron whose two edges carry
 a direct repeat of 10 bases or more, the sign of a reverse transcriptase that jumped. Seven libraries not used to find the rule:
 precision +0.0002 to +0.0013, at most 0.1 % of the correct transcripts lost.
 
-A sixth default (2026-12-19, user, row 2511; `RUSTLE_LONG_INTRON_RIVAL=0` off): a BAM mapped with `-G 400k` reaches many real
+A sixth default (2026-12-19, user, row 2511; `RUSTLE_OFF=long-intron-rival`): a BAM mapped with `-G 400k` reaches many real
 introns over 200 kb (row 2415: +82 to +219 exact annotated chains) but, where a gene family sits in a cluster, also lets a read
 jump from one copy's exon to a neighbouring copy's. Such an intron is dropped (with the transcripts that carry it) when half or
 more of its primary reads have another alignment within AS 10 that has no intron over 200 kb (unspliced or a shorter splice);
@@ -2516,13 +2532,13 @@ Off by default since 2026-12-28 (user; it was the default from 2026-12-22): `RUS
 one read, about 1 in 8 of them equals RefSeq, and no test separates the good ones (rows 2665, 2667). With it `PREFIX.final.gtf` also holds candidate members of gene families: a model for each place that has reads but no transcript, when its reading frame aligns to that of another transcribed locus (tags
 `rescued "family"`, `family_like`; the same models alone in `PREFIX.family_members.gtf`). Detectable paralogs found on five ape samples 0.916 -> 0.972;
 transcript-level precision 0.6 to 1.4 points lower, which failed the bar set beforehand; 1 to 5 minutes. Since 2026-12-28 it leaves out models that keep an intron of an
-assembled transcript or are a consecutive part of one (rows 2657, 2659; `RUSTLE_FAMILY_FRAGMENTS=1` = keep them), adds only transcripts of three or more
+assembled transcript or are a consecutive part of one (rows 2657, 2659; `RUSTLE_ON=family-fragments` = keep them), adds only transcripts of three or more
 exons (row 2663; `RUSTLE_FAMILY_MIN_EXONS=1` = all) and gives their identity to the relative (`family_dna_identity`, `family_protein_identity`). `all_reads_tied "1"` = every read there fits another place as well (row 2664; a label). With `RUSTLE_FAMILY_MEMBERS=dna`, `shares_family_locus "1"` = two or more
 exons overlap another locus of the same family (row 2666; a label). Rule, tables, limits and rejected ideas:
 `docs/FAMILIES.md`, "Paralogs that have reads but no transcript".
 
 Since 2026-11-16 the transcript lines of `PREFIX.final.gtf` also carry `orf_len` and `ptc` (`ptc "1"` = the longest ORF
-stops more than 50 nt before the last junction; a tag, nothing is dropped; `RUSTLE_PTC=0` off; register 1766).
+stops more than 50 nt before the last junction; a tag, nothing is dropped; `RUSTLE_OFF=ptc`; register 1766).
 
 The `ptc` tag assumes a whole transcript. For partial ones (2026-12-19, helper, not a pipeline step):
 `rustle gtf-nmd IN.gtf GENOME.fa > OUT.tsv` gives a three-state call (`nmd` / `no` / `unknown`, plus `no_orf`). It

@@ -495,7 +495,7 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
         units.lock().unwrap().extend(rows);
         Ok((cands, end_reads))
     };
-    let logs = per_piece_edit(bam, out, threads, "RUSTLE_SHORTEXONS_KEEP", fixed_windows, prep, |(cands, end_reads), c, _, win, put| {
+    let logs = per_piece_edit(bam, out, threads, fixed_windows, prep, |(cands, end_reads), c, _, win, put| {
         let fetch = |s: i64, e: i64| upper(c, s, e).unwrap_or_else(|e| panic!("{e:#}"));
         let mut log = Vec::new();
         // a left end exon moves a read's start back: records wait in start order until the reads pass them (row 2420)

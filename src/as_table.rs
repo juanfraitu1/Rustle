@@ -29,7 +29,7 @@
 //!
 //! It also writes `<out>.asbin`, the binary sidecar `copy_assign` loads instead of the text when it still
 //! describes the TSV (size, mtime, inode, header, sampled content; `load_as_table`): a human table loads in
-//! about 0.3 s instead of 6-10 s. The TSV stays the source of truth. `RUSTLE_AS_TABLE_SIDECAR=0` skips it.
+//! about 0.3 s instead of 6-10 s. The TSV stays the source of truth.
 //!
 //! `--ties PATH` (opt-in) writes the near-tie report of each molecule with a second placement or not:
 //! `name n_records d_as d_ms primary_idy rival_idy d_idy idy_src class`. `d_as`/`d_ms` = best - second (NA for a single
@@ -329,32 +329,30 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     );
     // the binary sidecar `copy_assign` reads instead of the text (`denovo_assemble::load_as_table`), built from the
     // file just written by the loader's own parse, so it holds exactly what the TSV path would load
-    if std::env::var("RUSTLE_AS_TABLE_SIDECAR").map_or(true, |v| v != "0") {
-        let t1 = std::time::Instant::now();
-        // from the rows in memory, in file order (speed audit 2026-12-07); the text is read back only if that did not write
-        let direct = rustle::denovo_assemble::write_as_sidecar_from_rows(&args.out, names.iter().map(|n| (n.as_str(), mols[*n].best)));
-        drop(names);
-        drop(mols);
-        if let Some(n) = direct {
-            eprintln!(
-                "[as-table] sidecar {}: {n} molecules (from memory) in {:.1} s",
-                rustle::denovo_assemble::as_sidecar_path(&args.out),
-                t1.elapsed().as_secs_f64()
-            );
-        } else {
-            match rustle::denovo_assemble::load_as_table(&args.out, true) {
-            Some((t, src)) => eprintln!(
-                "[as-table] sidecar {}: {} molecules ({src}) in {:.1} s",
-                rustle::denovo_assemble::as_sidecar_path(&args.out),
-                t.len(),
-                t1.elapsed().as_secs_f64()
-            ),
-            None => eprintln!(
-                "[as-table] WARNING: could not re-read {} to build its sidecar",
-                args.out
-            ),
-        }
-        }
+    let t1 = std::time::Instant::now();
+    // from the rows in memory, in file order (speed audit 2026-12-07); the text is read back only if that did not write
+    let direct = rustle::denovo_assemble::write_as_sidecar_from_rows(&args.out, names.iter().map(|n| (n.as_str(), mols[*n].best)));
+    drop(names);
+    drop(mols);
+    if let Some(n) = direct {
+        eprintln!(
+            "[as-table] sidecar {}: {n} molecules (from memory) in {:.1} s",
+            rustle::denovo_assemble::as_sidecar_path(&args.out),
+            t1.elapsed().as_secs_f64()
+        );
+    } else {
+        match rustle::denovo_assemble::load_as_table(&args.out) {
+        Some((t, src)) => eprintln!(
+            "[as-table] sidecar {}: {} molecules ({src}) in {:.1} s",
+            rustle::denovo_assemble::as_sidecar_path(&args.out),
+            t.len(),
+            t1.elapsed().as_secs_f64()
+        ),
+        None => eprintln!(
+            "[as-table] WARNING: could not re-read {} to build its sidecar",
+            args.out
+        ),
+    }
     }
     Ok(())
 }

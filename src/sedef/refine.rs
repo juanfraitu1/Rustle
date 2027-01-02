@@ -1100,16 +1100,11 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
         .collect()
 }
 
-static BLOCK_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
 pub fn refine_blocks(
     blocks: &[Block],
     seqs: &HashMap<String, Vec<u8>>,
     p: &RefineParams,
 ) -> Vec<(Refined, BlockAnchors)> {
-    // diagnostics only: RUSTLE_SDSCAN_SLOW_BLOCK=SECONDS logs each block whose refine takes longer
-    let slow: Option<f64> = std::env::var("RUSTLE_SDSCAN_SLOW_BLOCK").ok().and_then(|v| v.parse().ok());
-    let t_all = std::time::Instant::now();
     // largest blocks first, one per task (a tail of big blocks left 1-2 of 8 threads busy on CHM13); output in block order
     let mut order: Vec<usize> = (0..blocks.len()).collect();
     order.sort_by_key(|&i| std::cmp::Reverse((blocks[i].a1 - blocks[i].a0).max(blocks[i].b1 - blocks[i].b0)));
@@ -1117,17 +1112,7 @@ pub fn refine_blocks(
         .into_par_iter()
         .with_max_len(1)
         .map(|i| {
-            let b = &blocks[i];
-            let t = std::time::Instant::now();
-            let r = refine_block(b, seqs, p);
-            if let Some(s) = slow {
-                let dt = t.elapsed().as_secs_f64();
-                BLOCK_US.fetch_add((dt * 1e6) as u64, std::sync::atomic::Ordering::Relaxed);
-                if dt >= s {
-                    eprintln!("[sd-scan] slow block {:.1} s: {}:{}-{} {}:{}-{} -> {} records", dt, b.chr_a, b.a0, b.a1, b.chr_b, b.b0, b.b1, r.len());
-                }
-            }
-            (i, r)
+            (i, refine_block(&blocks[i], seqs, p))
         })
         .collect();
     done.sort_unstable_by_key(|(i, _)| *i);
@@ -1136,15 +1121,7 @@ pub fn refine_blocks(
     let mut seen = rustc_hash::FxHashSet::default();
     out.retain(|(r, _)| !r.ok || seen.insert((r.chr_a.clone(), r.ra0, r.ra1, r.chr_b.clone(), r.rb0, r.rb1, r.strand)));
     if p.genome_groups && p.min_uppercase > 0 {
-        if slow.is_some() {
-            eprintln!("[sd-scan] blocks refined in {:.1} s wall", t_all.elapsed().as_secs_f64());
-            eprintln!("[sd-scan] refine_block total {:.1} s (summed over threads)", BLOCK_US.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e6);
-        }
-        let t = std::time::Instant::now();
         genome_filter(&mut out, seqs, p);
-        if slow.is_some() {
-            eprintln!("[sd-scan] genome_filter {:.1} s over {} records", t.elapsed().as_secs_f64(), out.len());
-        }
     }
     out
 }
@@ -1210,17 +1187,8 @@ fn genome_filter(recs: &mut [(Refined, BlockAnchors)], seqs: &HashMap<String, Ve
     }
     // a group never spans two (chromosomes, strand) keys: the keys are grouped in parallel
     let keys: Vec<Vec<usize>> = by.into_values().collect();
-    let diag = std::env::var("RUSTLE_SDSCAN_SLOW_BLOCK").is_ok();
-    let t = std::time::Instant::now();
-    if diag {
-        eprintln!("[sd-scan] genome_filter: {} keys, largest {} pieces", keys.len(), keys.iter().map(|k| k.len()).max().unwrap_or(0));
-    }
     let view: &[(Refined, BlockAnchors)] = recs;
     let groups: Vec<Vec<usize>> = keys.into_par_iter().flat_map_iter(|ids| link_pieces(view, ids, seqs, p)).collect();
-    if diag {
-        eprintln!("[sd-scan] genome_filter: linking {:.1} s, {} groups, largest {}", t.elapsed().as_secs_f64(), groups.len(), groups.iter().map(|g| g.len()).max().unwrap_or(0));
-    }
-    let t = std::time::Instant::now();
     let mut merge: Vec<Vec<usize>> = Vec::new();
     for g in groups {
         let (m, a, b) = g.iter().fold((0, 0, 0), |s, &i| {
@@ -1244,9 +1212,6 @@ fn genome_filter(recs: &mut [(Refined, BlockAnchors)], seqs: &HashMap<String, Ve
     }
     let merged: Vec<Vec<(Vec<usize>, (u64, u64, u64, u64, String))>> =
         { let view: &[(Refined, BlockAnchors)] = recs; merge.par_iter().map(|ids| merge_rows(view, ids, seqs, p)).collect() };
-    if diag {
-        eprintln!("[sd-scan] genome_filter: merging {:.1} s over {} groups", t.elapsed().as_secs_f64(), merge.len());
-    }
     for (members, row) in merged.into_iter().flatten() {
         for &i in &members {
             recs[i].0.bed = None;

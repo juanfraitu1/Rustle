@@ -262,6 +262,9 @@ struct Args {
     piece: Option<String>,
 }
 
+/// The lowest edge density of a family block (a gamma-quasi-clique); the genome, piecewise and whole-run paths share it.
+const CATALOG_GAMMA: f64 = 0.20;
+
 /// `--seed`: project each seed onto the EMITTED catalog and report the block containing it.
 ///
 /// The view built here must match `emit_catalog`'s rows exactly — families in emitted order (so the
@@ -566,20 +569,6 @@ fn emit_catalog(
     Ok(fams)
 }
 
-/// A `RUSTLE_*` number: `default` when unset; an error when set but not a number (`0,4` used to give the default silently,
-/// while the driver's settings record still named the string).
-fn env_num<T: std::str::FromStr>(name: &str, default: T) -> Result<T> {
-    match std::env::var(name) {
-        Ok(v) => v.trim().parse().map_err(|_| anyhow::anyhow!("{name}={v:?} is not a number")),
-        Err(_) => Ok(default),
-    }
-}
-
-/// Is the genome-anchored repeat-hub veto requested? Mirrors `denovo_pipeline::repeat_gate_threshold`.
-fn repeat_gate_on() -> Result<bool> {
-    Ok(env_num::<u32>("RUSTLE_ER_REPEAT_GATE", 0)? > 0)
-}
-
 /// Should the second, exon-sum `refine_families_exon_sum` stage run?
 ///
 /// ⚠ **This is the D1 fix: the shipped catalog used to be TWO definitions.** `refine` ran
@@ -660,13 +649,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     if args.joint_dna_rna && args.single_copy_baseline {
         anyhow::bail!("--joint-dna-rna requires a family catalog and is incompatible with --single-copy-baseline");
     }
-    if args.joint_dna_rna
-        && matches!(std::env::var("RUSTLE_SHARED_EXON"), Ok(v) if v != "0" && !v.is_empty())
-    {
-        anyhow::bail!(
-            "--joint-dna-rna currently requires the standard nucleotide E_r tiers; RUSTLE_SHARED_EXON is a different edge definition"
-        );
-    }
     if (args.max_pieces > 0
         || args.budget_s > 0.0
         || args.piece_records > 0
@@ -704,14 +686,12 @@ pub fn main(argv: Vec<String>) -> Result<()> {
              --win window on one chromosome. Superseded by the default homology mode."
         );
     }
-    let project_all = (args.project_all_families
-        || std::env::var("RUSTLE_PROJECT_ALL_FAMILIES").ok().as_deref() == Some("1"))
-        && families_homology;
+    let project_all = args.project_all_families && families_homology;
     let mut cfg = DenovoConfig::from_env();
     cfg.complete_poa_core = args.complete_core;
-    cfg.collapse_enumerate = args.collapse_enumerate || cfg.collapse_enumerate;
-    cfg.collapse_expressed = args.collapse_expressed || cfg.collapse_expressed;
-    cfg.dna_family_fallback = args.dna_family_fallback || cfg.dna_family_fallback;
+    cfg.collapse_enumerate = args.collapse_enumerate;
+    cfg.collapse_expressed = args.collapse_expressed;
+    cfg.dna_family_fallback = args.dna_family_fallback;
     if let Some(x) = args.dna_family_min_identity {
         cfg.dna_family_min_identity = x;
     }
@@ -753,15 +733,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         refine_params.substrate = Substrate::ReferenceOriented;
         refine_params.require_forward_alignment = false;
         refine_params.protein_tail = args.protein_tail;
-        // DNA-mode GROUPING knobs (anti over/under-merge levers). Env-only and applied ONLY on this branch,
-        // so the RNA path stays byte-identical.
-        //   RUSTLE_GENOME_MIN_COVERAGE — homology-edge coverage floor (fraction of the SHORTER locus the
-        //     alignment must cover). Default 0.50. This is the documented repeat/duplicon-bridge defense:
-        //     raising it rejects "two families share one duplicated block" edges that fuse distinct families.
-        //   RUSTLE_GENOME_GAMMA — γ-quasi-clique density for family blocks. Default 0.20. Raising it demands
-        //     denser within-family connectivity, splitting blocks held together by a few bridge edges.
-        refine_params.min_coverage = env_num("RUSTLE_GENOME_MIN_COVERAGE", refine_params.min_coverage)?;
-        let gamma: f64 = env_num("RUSTLE_GENOME_GAMMA", 0.20)?;
+        let gamma = CATALOG_GAMMA;
         eprintln!(
             "[gw-catalog-genome] grouping: min_identity={:.2} min_coverage={:.2} gamma={:.2}",
             refine_params.min_identity, refine_params.min_coverage, gamma
@@ -837,12 +809,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     // cross-chrom path emits same-chromosome families (incl. inverted duplications and distant paralogs)
     // and cross-chromosome families together; the default path is the tight same-strand tandem-array view.
     let mut refine_params = homology_refine_params(args.min_identity, args.threads);
-    // Same knob as the --from-genome path, honoured here too: the E_r coverage floor (fraction of the
-    // SHORTER exon-sum the alignment must cover, default 0.50) is the duplicon-bridge defence, and it is the
-    // criterion that decides borderline members. Exposed so a member's exclusion can be attributed to
-    // coverage rather than inferred -- e.g. NPIPB12, whose 13 homology edges all reach >= 0.89 identity but
-    // top out at 0.25 coverage (bench/soto/merge_quality_analysis.md §24).
-    refine_params.min_coverage = env_num("RUSTLE_GENOME_MIN_COVERAGE", refine_params.min_coverage)?;
     // `--protein-tail` also promotes protein homology to a genome-wide E_r DEFINITION edge in the
     // homology-primary catalog (in addition to feeding the `--refine` block below): it recovers coding
     // paralogs that have diverged past the nucleotide seeds' ~0.65 identity floor.
@@ -862,31 +828,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             eprintln!("[gw-catalog] note: --homology-genomic-span affects the E_r edge, which drives family membership only in the (default) homology catalog — it is inert for the legacy conflict catalogs");
         }
     }
-    // The genome-anchored repeat-hub veto (`RUSTLE_ER_REPEAT_GATE=<M>`) needs the reference in order to
-    // count how many distinct places each representative occurs in. It reads the same field the
-    // genomic-span route uses. Set ONLY when the gate is on, so the OFF path stays byte-identical --
-    // verified 2026-08-26: with the flag unset, copies.tsv and families.tsv md5s are unchanged.
-    if repeat_gate_on()? {
-        refine_params.intron_fasta = Some(args.fasta.clone());
-    }
-    // The genomic-span edge union (`RUSTLE_ER_UNION_GENOMIC_SPAN=1`) computes a second E_r edge set on each rep's genomic
-    // span and needs the reference for it. Set ONLY when the flag is on, so the OFF path stays byte-identical.
-    if std::env::var("RUSTLE_ER_UNION_GENOMIC_SPAN")
-        .map(|v| v != "0" && !v.is_empty())
-        .unwrap_or(false)
-    {
-        refine_params.intron_fasta = Some(args.fasta.clone());
-    }
-    // The repeat-justified edge rule (`RUSTLE_ER_REPEAT_MASKED_EDGES=1`) reads the RepeatMasker soft-mask
-    // from the reference, through the case-preserving `genome::IndexedFasta` rather than
-    // `GenomeIndex` (which uppercases at load). It needs the same field. Set ONLY when the flag is on, so
-    // the OFF path stays byte-identical.
-    if std::env::var("RUSTLE_ER_REPEAT_MASKED_EDGES")
-        .map(|v| v != "0" && !v.is_empty())
-        .unwrap_or(false)
-    {
-        refine_params.intron_fasta = Some(args.fasta.clone());
-    }
     let (raw, raw_certs, collapsed, expressed, dna_families): (
         Vec<Vec<DenovoTranscript>>,
         Vec<FamilyCertificate>,
@@ -900,7 +841,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             piece_records: args.piece_records,
             only: args.piece.clone(),
         };
-        let gamma = env_num("RUSTLE_GENOME_GAMMA", 0.20)?;
+        let gamma = CATALOG_GAMMA;
         match detect_homology_catalog_piecewise(
             bam,
             &args.fasta,
@@ -934,10 +875,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             args.min_copies,
             &cfg,
             &refine_params,
-            // γ-quasi-clique density floor. Same knob the --from-genome path reads, so the two E_r
-            // callers cannot drift apart. Default 0.20; 0.40 is the high-precision setting, which splits
-            // low-density blocks instead of admitting them as one family.
-            env_num("RUSTLE_GENOME_GAMMA", 0.20)?,
+            CATALOG_GAMMA,
         )?
     } else if args.cross_chrom {
         // CONFLICT catalogs build no E_r graph, so there is no λ to certify: an EMPTY certificate vector
@@ -999,7 +937,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             nucleotide_sensitive: !args.no_sensitive,
             protein_tail: args.protein_tail,
             // Inherit ALL THREE E_r thresholds from `refine_params` rather than taking struct defaults --
-            // otherwise `--min-identity` and RUSTLE_GENOME_MIN_COVERAGE are silently ignored on this path,
+            // otherwise `--min-identity` is silently ignored on this path,
             // which is the code path `--refine` actually runs.
             //
             // ⚠ `sensitive_identity` was missing here. `homology_refine_params` deliberately sets BOTH

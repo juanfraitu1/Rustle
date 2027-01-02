@@ -135,7 +135,7 @@ export RP_SWITCHES_CHECKED=1   # the call above named the mistyped switches
 GTF=$OUT.final.gtf; [ -s "$GTF" ] && [ ! "$GTF" -ot "$OUT.gtf" ] || GTF=$OUT.gtf
 say "counts: per-sample reads on $GTF"
 # row 2669: tied reads count as in PREFIX.final.gtf; the genes that share them go beside the table, for the label of `rustle usage` (row 2672)
-rm -f "$OUT.counts.shared.tsv"; ties=(--share-ties --shared "$OUT.counts.shared.tsv"); [ "${RUSTLE_GTF_SHARE_TIES:-1}" != 0 ] || ties=()
+rm -f "$OUT.counts.shared.tsv"; ties=(--share-ties --shared "$OUT.counts.shared.tsv"); [[ ",${RUSTLE_OFF:-}," != *",gtf-share-ties,"* ]] || ties=()
 "$BIN/rustle" sample-counts --threads "$THREADS" --gtf "$GTF" --bam "$(IFS=,; echo "${B[*]}")" --samples "$(IFS=,; echo "${S[*]}")" \
   "${ties[@]}" --out "$OUT.counts.tsv" 2>> "$OUT.samples.log" || die "the per-sample counts failed: $(tail -1 "$OUT.samples.log") (log $OUT.samples.log)"
 SD=$OUT.samples; mkdir -p "$SD"

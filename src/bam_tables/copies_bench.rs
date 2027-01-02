@@ -866,7 +866,6 @@ fn tied_share(gtf: &str, bam: &str, tab: &str, truth_path: &str, out: &str, thre
         let q = std::str::from_utf8(q).unwrap_or("");
         truth.get(q).filter(|t| !t.is_empty()).or_else(|| truth.get(q.rsplit_once('|').map_or(q, |x| x.0))).map_or("None", String::as_str)
     };
-    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     let contigs = contigs_of(bam)?;
     let parts: Vec<(Part, HashMap<(String, u32), u64>)> = rustle::pool(threads)?.install(|| {
         windows(bam, &contigs, 20_000_000)
@@ -884,7 +883,7 @@ fn tied_share(gtf: &str, bam: &str, tab: &str, truth_path: &str, out: &str, thre
                     }
                     Ok(())
                 })?;
-                Ok((scan(bam, *w, &loci, &ties, by_junctions)?, alone))
+                Ok((scan(bam, *w, &loci, &ties)?, alone))
             })
             .collect::<Result<_>>()
     })?;
@@ -925,7 +924,7 @@ fn tied_share(gtf: &str, bam: &str, tab: &str, truth_path: &str, out: &str, thre
         *e.or_default() += 1;
     }
     let weighted: Vec<(Vec<(&str, f64)>, f64)> = classes.iter().map(|(c, n)| (c.iter().map(|l| (l.as_str(), 1.0)).collect(), *n as f64)).collect();
-    let (theta, _, _) = em_weighted(&weighted, &placed, rustle::env_parse("RUSTLE_EM_ROUNDS", 5000usize), 1e-6);
+    let (theta, _, _) = em_weighted(&weighted, &placed, super::EM_ROUNDS, 1e-6);
     // the tie groups of `eq-classes`, one `outside` for all
     let mut pooled: IndexMap<Vec<&str>, u64> = IndexMap::new();
     for (c, n) in &classes {

@@ -167,7 +167,6 @@ pub(super) fn count(r: &Reads, u: &Units) -> Counts {
 /// {read: locus of its primary (None = no locus there)} for the reads of `want` in the regions of `bed`, by the tie table's rule
 fn primary_loci(gtf: &str, bam: &str, bed: &str, want: &HashMap<String, (String, i64)>) -> Result<HashMap<String, Option<String>>> {
     let loci = super::load_loci(gtf)?;
-    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     let text = rustle::read_text(bed)?;
     let mut out = HashMap::new();
     for l in text.lines().collect::<BTreeSet<_>>() {
@@ -179,7 +178,7 @@ fn primary_loci(gtf: &str, bam: &str, bed: &str, want: &HashMap<String, (String,
             }
             let q = name(r);
             if want.contains_key(&q) && !out.contains_key(&q) {
-                let g = super::parse(r)?.map_or(super::OUTSIDE, |x| super::locus_of(&loci, f[0], &x, by_junctions));
+                let g = super::parse(r)?.map_or(super::OUTSIDE, |x| super::locus_of(&loci, f[0], &x, true));
                 out.insert(q, (g != super::OUTSIDE).then(|| loci.name(g).to_string()));
             }
             Ok(())

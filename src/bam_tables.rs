@@ -806,6 +806,8 @@ pub mod recurrence;
 mod rescue_group;
 
 type Iv = (i64, i64);
+/// The most rounds of the expectation-maximisation step (EM); it stops earlier when no read moves.
+const EM_ROUNDS: usize = 5000;
 const BAND: i64 = 10;
 const OUTSIDE: u32 = u32::MAX;
 
@@ -915,14 +917,11 @@ fn load_loci(gtf: &str) -> Result<Loci> {
         e.sort_unstable();
         junc[g as usize].extend(rustle::introns_of(&e));
     }
-    let union = std::env::var("RUSTLE_LOCUS_EXON_UNION").map_or(true, |v| v != "0");
     let mut by: HashMap<(String, String), Vec<(i64, i64, u32)>> = HashMap::new();
     for (g, e) in ex.iter().enumerate() {
         let mut e: Vec<Iv> = e.iter().copied().collect();
         e.sort_unstable();
-        if union {
-            e = crate::annot_utils::merge_exons(&e);
-        }
+        e = crate::annot_utils::merge_exons(&e);
         let (c, st) = &loc[g];
         for s in crate::annot_utils::strands(st) {
             by.entry((c.clone(), s.to_string())).or_default().extend(e.iter().map(|&(a, b)| (a, b, g as u32)));
@@ -997,7 +996,7 @@ pub(crate) fn parse(r: &noodles_bam::Record) -> Result<Option<Rec>> {
 }
 
 /// The locus of a record: the most exon bases on the transcript's strand, but for a spliced read a locus whose transcripts
-/// hold EVERY intron of the read comes first (eq_classes.pick_locus; RUSTLE_LOCUS_BY_JUNCTIONS=0 = bases alone).
+/// hold EVERY intron of the read comes first (eq_classes.pick_locus; `by_junctions` off = bases alone).
 fn locus_of(loci: &Loci, contig: &str, r: &Rec, by_junctions: bool) -> u32 {
     let Some((ivs, starts, longest)) = loci.gex.get(contig).and_then(|m| m.get(r.strand)) else { return OUTSIDE };
     let mut ov: Vec<(u32, i64)> = Vec::new();
@@ -1026,7 +1025,7 @@ fn locus_of(loci: &Loci, contig: &str, r: &Rec, by_junctions: bool) -> u32 {
 /// What one contig gives: reads placed alone per locus, the (read, locus, gap, of a primary) rows in file order.
 type Part = (HashMap<u32, u64>, Vec<(Vec<u8>, u32, i64, bool)>);
 
-fn scan(bam: &str, (contig, lo, hi): (&str, u64, u64), loci: &Loci, ties: &HashMap<Vec<u8>, i64>, by_junctions: bool) -> Result<Part> {
+fn scan(bam: &str, (contig, lo, hi): (&str, u64, u64), loci: &Loci, ties: &HashMap<Vec<u8>, i64>) -> Result<Part> {
     let (mut placed, mut pairs): Part = (HashMap::new(), Vec::new());
     each_record(bam, contig, lo, hi, |rec, _| {
         let name: &[u8] = rec.name().map(|n| n.as_ref()).unwrap_or(b"");
@@ -1040,7 +1039,7 @@ fn scan(bam: &str, (contig, lo, hi): (&str, u64, u64), loci: &Loci, ties: &HashM
             Some(b) if r.secondary && r.ms.with_context(|| format!("a secondary record of {} has no ms tag", String::from_utf8_lossy(name)))? < b - BAND => return Ok(()),
             _ => {}
         }
-        let g = locus_of(loci, contig, &r, by_junctions);
+        let g = locus_of(loci, contig, &r, true);
         match best {
             None => *placed.entry(g).or_default() += 1,
             Some(b) => pairs.push((name.to_vec(), g, r.ms.map_or(0, |m| (b - m).max(0)), !r.secondary)),
@@ -1092,9 +1091,7 @@ fn signature(paths: [&str; 3]) -> Result<String> {
         let mtime = md.modified()?.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
         parts.push(format!("[{}, {}, {mtime}]", json_str(&format!("/{}", abs.join("/"))), md.len()));
     }
-    let env = |k: &str| std::env::var(k).unwrap_or_else(|_| "1".to_string());
-    let version = format!("{}{}", if env("RUSTLE_LOCUS_EXON_UNION") == "0" { "v1" } else { "v4" }, if env("RUSTLE_LOCUS_BY_JUNCTIONS") != "0" { "" } else { "-bases" });
-    Ok(format!("[{}, \"ms\", {BAND}, \"{version}\"]", parts.join(", ")))
+    Ok(format!("[{}, \"ms\", {BAND}, \"v4\"]", parts.join(", ")))
 }
 
 /// tie_table.check_table: stop when the score table was made from another BAM (its header records the BAM's size)
@@ -1143,10 +1140,9 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize, quiet_r
     }
     let loci = load_loci(gtf)?;
     let ties = load_ties(tab)?;
-    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     let contigs = contigs_of(bam)?;
     let pool = rustle::pool(threads)?;
-    let parts: Vec<Part> = pool.install(|| windows(bam, &contigs, 20_000_000).par_iter().map(|w| scan(bam, *w, &loci, &ties, by_junctions)).collect::<Result<_>>())?;
+    let parts: Vec<Part> = pool.install(|| windows(bam, &contigs, 20_000_000).par_iter().map(|w| scan(bam, *w, &loci, &ties)).collect::<Result<_>>())?;
     let mut placed: HashMap<u32, u64> = HashMap::new();
     let mut prim: HashSet<(&[u8], u32)> = HashSet::new(); // (read, locus) of the primaries listed: the column `primary`
     for (pl, pairs) in &parts {
@@ -1780,7 +1776,6 @@ fn tied_at(loci: &Loci, ties: &str) -> Result<HashMap<Vec<u8>, Vec<u32>>> {
 /// a table whose rule fails on a record comes back as that error and the other goes on.
 #[allow(clippy::type_complexity)]
 fn scan_tied<'a>(loci: &'a Loci, at: &HashMap<Vec<u8>, Vec<u32>>, bam: &str, threads: usize, want_rc: bool, want_psv: bool) -> Result<(HashMap<u32, (&'a str, i64, i64)>, Result<RcBest>, Result<PsvBest>)> {
-    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     // the scripts read every locus span on their own; a record belongs to one locus, so the joined spans of the loci that
     // hold tied reads are read once, in pieces of 5 Mb
     let mut wanted = vec![false; loci.names.len()];
@@ -1813,7 +1808,7 @@ fn scan_tied<'a>(loci: &'a Loci, at: &HashMap<Vec<u8>, Vec<u32>>, bam: &str, thr
                     let name: &[u8] = rec.name().map(|n| n.as_ref()).unwrap_or(b"");
                     let Some(want) = at.get(name) else { return Ok(()) };
                     let Some(r) = parse(rec)? else { return Ok(()) };
-                    let g = locus_of(loci, c, &r, by_junctions);
+                    let g = locus_of(loci, c, &r, true);
                     if !want.contains(&g) {
                         return Ok(());
                     }
@@ -2859,7 +2854,7 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
         *by_weight.entry(c.iter().map(|(l, g)| (l.as_str(), weight(*g).to_bits())).collect()).or_default() += n;
     }
     let weighted: Vec<(Vec<(&str, f64)>, f64)> = by_weight.into_iter().map(|(c, n)| (c.into_iter().map(|(l, x)| (l, f64::from_bits(x))).collect(), n)).collect();
-    let limit = rustle::env_parse("RUSTLE_EM_ROUNDS", 5000usize);
+    let limit = EM_ROUNDS;
     let (theta, rounds, step) = rustle::pool(threads)?.install(|| em_weighted(&weighted, &placed, limit, 1e-6));
     if let Some(p) = shares {
         let mut w = flate2::write::GzEncoder::new(BufWriter::new(std::fs::File::create(format!("{p}.tmp")).with_context(|| format!("create {p}.tmp"))?), flate2::Compression::new(3));
@@ -2915,7 +2910,7 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
     if step < 1e-6 {
         println!("em_filter: EM converged in {rounds} rounds");
     } else {
-        println!("em_filter: EM NOT converged: stopped at the limit of {limit} rounds, still moving by {} reads a round (loci near the threshold can change label with more rounds; RUSTLE_EM_ROUNDS raises the limit)", two_digits(step));
+        println!("em_filter: EM NOT converged: stopped at the limit of {limit} rounds, still moving by {} reads a round (loci near the threshold can change label with more rounds)", two_digits(step));
     }
     println!("em_filter: {} loci: expressed {}, shared {}, homology_only {} (under {min_em} reads by EM; {}) -> {out}.gtf", meta.len(), n("expressed"), n("shared"), n("homology_only"), if drop_under { format!("{dropped} transcripts dropped") } else { "kept and labelled".into() });
     Ok(())

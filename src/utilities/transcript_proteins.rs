@@ -9,7 +9,7 @@
 //!   sibling      family transcripts left without one: the proteins of the family's `annotated` transcripts are aligned to the
 //!                transcript (miniprot, no splicing); the best hit on the transcript's strand picks the frame, the coding region is the
 //!                first ATG to the stop of the stop-to-stop window that holds most of the hit;
-//!   open_frame   else the longest ATG-to-stop frame, at least RUSTLE_PROTEINS_MIN_AA (100) amino acids (--open-all: of every
+//!   open_frame   else the longest ATG-to-stop frame, at least 100 amino acids (--open-all: of every
 //!                transcript, row 2195, not only of family transcripts);
 //!   none         no such frame.
 //! A transcript is in a family when it overlaps a locus of the clusters table by half of the shorter of the two.
@@ -21,7 +21,7 @@ use anyhow::{ensure, Context, Result};
 use rustle::types::IndexMap;
 use rayon::prelude::*;
 use rustle::genome::IndexedFasta;
-use rustle::{create, env_parse, int, quoted, read_text, seq_utils::revcomp_keep_case};
+use rustle::{create, int, quoted, read_text, seq_utils::revcomp_keep_case};
 use rustle::types::{HashMap, HashSet};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -158,7 +158,7 @@ fn orfanage(a: &Args, ann: &str, out: &str) -> Result<()> {
 }
 
 pub fn run(a: Args) -> Result<()> {
-    let min_aa = env_parse("RUSTLE_PROTEINS_MIN_AA", 100); // row 2232
+    let min_aa = 100; // row 2232
     let carried = format!("{}.orfanage.gtf", a.out);
     if let Some(ann) = &a.annotation {
         orfanage(&a, ann, &carried)?;

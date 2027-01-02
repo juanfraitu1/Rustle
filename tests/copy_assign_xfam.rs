@@ -402,7 +402,7 @@ fn params_certificate_distinguishes_the_arms() {
         assert!(p.starts_with("key\tvalue\n"), "params.tsv header: {p}");
         assert!(
             p.contains("posterior_prior\t"),
-            "RUSTLE_POSTERIOR_PRIOR must be recorded too:\n{p}"
+            "the prior must be recorded too:\n{p}"
         );
         seen.push(v);
     }

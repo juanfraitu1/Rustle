@@ -1,5 +1,5 @@
-//! `tools/rustle_pipeline.sh` with `RUSTLE_BRIDGE_REGROUP=f1units`, `RUSTLE_BRIDGE_UNITS_LIST` and
-//! `RUSTLE_FAMILY_RELATIONS=1` (`docs/archive/2026-09/PREREG_container_units_v2_dev_2026-09-30.md` Part C).
+//! `tools/rustle_pipeline.sh` with `RUSTLE_BRIDGE_REGROUP=f1units` and
+//! `RUSTLE_FAMILIES_ARGS=--emit-relations` (`docs/archive/2026-09/PREREG_container_units_v2_dev_2026-09-30.md` Part C).
 //!
 //! The driver's `families` stage runs against a STUB `mcl_families` (a shell script that records its command line and
 //! writes the products the driver summarises), so nothing here needs minimap2 or a genome: what is tested is what the
@@ -23,7 +23,7 @@ fn scratch(name: &str) -> PathBuf {
     std::fs::write(
         &stub,
         "#!/bin/bash\n\
-         if [ \"$1\" = --help ]; then echo '--emit-units <out>.copies.tsv --min-cov-shorter --emit-container --emit-relations --min-exon-share --sd-down-weight-bed'; exit 0; fi\n\
+         case \" $* \" in *\" --no-such-option \"*) echo \"error: unexpected argument\" >&2; exit 2;; *\" --help \"*) echo '--emit-units <out>.copies.tsv --min-cov-shorter --emit-container --emit-relations --min-exon-share --sd-down-weight-bed --inflation <X>'; exit 0;; esac\n\
          ARGS=\"$*\"; echo \"$ARGS\" > \"$(dirname \"$0\")/args.txt\"\n\
          while [ $# -gt 0 ]; do case \"$1\" in --out) OUT=$2; shift 2;; *) shift;; esac; done\n\
          printf 'cluster_id\\tsize\\nMCL0\\t2\\n' > $OUT.clusters.tsv\n\
@@ -49,13 +49,9 @@ fn families(dir: &Path, env: &[(&str, &str)]) -> Output {
         .arg("--bin")
         .arg(dir.join("bin"))
         .env_remove("RUSTLE_BRIDGE_REGROUP")
-        .env_remove("RUSTLE_BRIDGE_UNITS_LIST")
-        .env_remove("RUSTLE_FAMILY_RELATIONS")
-        .env_remove("RUSTLE_GTF_REGROUP")
-        .env_remove("RUSTLE_FAMILY_EDGE_RULE")
-        .env_remove("RUSTLE_MIN_SHARED_EXON_FRAC")
-        .env_remove("RUSTLE_MIN_EXON_SHARE")
-        .env_remove("RUSTLE_INFLATION")
+        .env_remove("RUSTLE_FAMILIES_ARGS")
+        .env_remove("RUSTLE_OFF")
+        .env_remove("RUSTLE_ON")
         .env_remove("RUSTLE_SEDEF_BED")
         .env("TMPDIR", dir);
     for (k, v) in env {
@@ -147,13 +143,11 @@ fn unset_the_families_command_is_the_one_the_driver_always_ran_and_relations_add
         !dir.join("run.fam.relations.tsv").exists(),
         "no relations unless asked"
     );
-    let o = families(&dir, &[("RUSTLE_FAMILY_RELATIONS", "0")]);
-    assert!(o.status.success() && recorded(&dir) == base, "0 is off");
-    // RUSTLE_FAMILY_RELATIONS=1: exactly one more flag, and the driver reports the tables
+    // --emit-relations: exactly one more flag, and the driver reports the tables
     let o = families(
         &dir,
         &[
-            ("RUSTLE_FAMILY_RELATIONS", "1"),
+            ("RUSTLE_FAMILIES_ARGS", "--emit-relations"),
             ("RUSTLE_BRIDGE_REGROUP", "f1units"),
         ],
     );
@@ -167,13 +161,10 @@ fn unset_the_families_command_is_the_one_the_driver_always_ran_and_relations_add
         "{}",
         err(&o)
     );
-    let o = families(&dir, &[("RUSTLE_FAMILY_RELATIONS", "yes")]);
+    // an option the command does not have stops the run before any work
+    let o = families(&dir, &[("RUSTLE_FAMILIES_ARGS", "--no-such-option")]);
     assert_eq!(o.status.code(), Some(2));
-    assert!(
-        err(&o).contains("RUSTLE_FAMILY_RELATIONS must be 0 or 1"),
-        "{}",
-        err(&o)
-    );
+    assert!(err(&o).contains("RUSTLE_FAMILIES_ARGS=\"--no-such-option\""), "{}", err(&o));
 }
 
 /// audit 2026-12-12 (rows 2381 / 2382): the default-on post-steps and the cluster rule refuse a value they would misread.
@@ -182,119 +173,58 @@ fn the_post_step_switches_and_the_cluster_rule_refuse_other_values() {
     let dir = scratch("post_step_values");
     gtfs(&dir, true);
     for (k, v, msg) in [
-        ("RUSTLE_ONEREAD", "yes", "RUSTLE_ONEREAD must be 0 or 1"),
-        ("RUSTLE_FRAC_RESCUE", "true", "RUSTLE_FRAC_RESCUE must be 0 or 1"),
-        ("RUSTLE_MISALIGNED", "yes", "RUSTLE_MISALIGNED must be 0 or 1"),
-        ("RUSTLE_SEPARATE_LOCI", "yes", "RUSTLE_SEPARATE_LOCI must be 0 or 1"),
-        ("RUSTLE_PRIMED_PIECES", "yes", "RUSTLE_PRIMED_PIECES must be 0 or 1"),
-        ("RUSTLE_UNALIGNED_ENDS", "yes", "RUSTLE_UNALIGNED_ENDS must be 0 or 1"),
-        ("RUSTLE_UNSPANNED", "yes", "RUSTLE_UNSPANNED must be 0 or 1"),
-        ("RUSTLE_CONTAINED", "yes", "RUSTLE_CONTAINED must be 0 or 1"),
         ("RUSTLE_NONCANON", "yes", "RUSTLE_NONCANON must be u12, track, dominant or unset"),
-        ("RUSTLE_END_RESCUE", "on", "RUSTLE_END_RESCUE must be 0 or 1"),
         ("RUSTLE_ONEREAD_MIN_SCORE", "0,25", "RUSTLE_ONEREAD_MIN_SCORE must be a number"),
         ("RUSTLE_MONO_RULE", "fallback, either", "RUSTLE_MONO_RULE is a comma list"),
         ("RUSTLE_MONO_RULE", "fallbak", "unknown word 'fallbak'"),
         ("RUSTLE_MONO_MIN_READS", "three", "RUSTLE_MONO_MIN_READS must be a whole number"),
         ("RUSTLE_FAMILY_MEMBERS", "DNA", "RUSTLE_FAMILY_MEMBERS must be 0, 1 or dna"),
-        ("RUSTLE_RELATIVE_RESCUE", "1", "RUSTLE_RELATIVE_RESCUE=1 needs RUSTLE_FAMILY_MEMBERS=dna"),
-        ("RUSTLE_RELATIVE_RESCUE", "yes", "RUSTLE_RELATIVE_RESCUE must be 0 or 1"),
-        ("RUSTLE_FAMILY_PRIMED_DROP", "1", "RUSTLE_FAMILY_PRIMED_DROP=1 needs RUSTLE_FAMILY_MEMBERS=dna"),
-        ("RUSTLE_FAMILY_PRIMED_DROP", "yes", "RUSTLE_FAMILY_PRIMED_DROP must be 0 or 1"),
+        ("RUSTLE_ON", "relative-rescue", "RUSTLE_ON=relative-rescue needs RUSTLE_FAMILY_MEMBERS=dna"),
+        ("RUSTLE_ON", "family-primed-drop", "RUSTLE_ON=family-primed-drop needs RUSTLE_FAMILY_MEMBERS=dna"),
+        // row 2701: the words of RUSTLE_OFF / RUSTLE_ON, and the names that became a word or an option
+        ("RUSTLE_OFF", "misaligned,no-such-step", "RUSTLE_OFF: unknown word 'no-such-step'"),
+        ("RUSTLE_ON", "all", "RUSTLE_ON: unknown word 'all'"),
+        ("RUSTLE_MISALIGNED", "0", "RUSTLE_MISALIGNED is now the word misaligned: RUSTLE_OFF=misaligned turns it off"),
+        ("RUSTLE_INFLATION", "2.8", "RUSTLE_INFLATION is now an option: RUSTLE_FAMILIES_ARGS=\"--inflation VALUE\""),
         ("RUSTLE_FAMILY_MIN_EXONS", "0", "RUSTLE_FAMILY_MIN_EXONS must be a whole number from 1 to 99"),
-        ("RUSTLE_GTF_SHARE_TIES", "yes", "RUSTLE_GTF_SHARE_TIES must be 0 or 1"),
-        ("RUSTLE_FAMILY_FRAGMENTS", "yes", "RUSTLE_FAMILY_FRAGMENTS must be 0 or 1"),
-        ("RUSTLE_HAP_HOM", "yes", "RUSTLE_HAP_HOM must be 0 or 1"),
     ] {
         let o = families(&dir, &[(k, v)]);
         assert_eq!(o.status.code(), Some(2), "{k}={v}: {}", err(&o));
         assert!(err(&o).contains(msg), "{k}={v}: {}", err(&o));
     }
-    let o = families(&dir, &[("RUSTLE_MONO_RULE", "fallback,either"), ("RUSTLE_ONEREAD", "0"), ("RUSTLE_MONO_MIN_READS", "5")]);
+    let o = families(&dir, &[("RUSTLE_MONO_RULE", "fallback,either"), ("RUSTLE_OFF", "oneread, misaligned"), ("RUSTLE_MONO_MIN_READS", "5")]);
     assert!(o.status.success(), "{}", err(&o));
     // a name nobody reads is said, and only that one
-    let o = families(&dir, &[("RUSTLE_MISALIGND", "0"), ("RUSTLE_MISALIGNED", "0")]);
+    let o = families(&dir, &[("RUSTLE_MISALIGND", "0"), ("RUSTLE_ONEREAD", ""), ("RUSTLE_OFF", "misaligned")]);
     assert!(o.status.success() && err(&o).contains("RUSTLE_MISALIGND is set but is no switch") && err(&o).matches("is no switch").count() == 1, "{}", err(&o));
 }
 
 #[test]
-fn the_units_list_belongs_to_f1units_and_to_a_file() {
-    let dir = scratch("list");
+fn an_unknown_bridge_mode_is_refused() {
+    let dir = scratch("bridge_mode");
     gtfs(&dir, true);
-    let list = dir.join("bridges.tsv");
-    std::fs::write(&list, "tid\tjunctions\nt\t1-2\n").unwrap();
-    let l = list.to_str().unwrap();
-    for arm in ["f1", "f1v2", "off"] {
-        let o = families(
-            &dir,
-            &[
-                ("RUSTLE_BRIDGE_REGROUP", arm),
-                ("RUSTLE_BRIDGE_UNITS_LIST", l),
-            ],
-        );
-        assert_eq!(o.status.code(), Some(2), "{arm}: {}", err(&o));
-        assert!(
-            err(&o).contains(
-                "RUSTLE_BRIDGE_UNITS_LIST names the units of RUSTLE_BRIDGE_REGROUP=f1units"
-            ),
-            "{arm}: {}",
-            err(&o)
-        );
-    }
-    // unset means f1v2: the list is refused there too
-    let o = families(&dir, &[("RUSTLE_BRIDGE_UNITS_LIST", l)]);
-    assert_eq!(o.status.code(), Some(2), "{}", err(&o));
-    let o = families(
-        &dir,
-        &[
-            ("RUSTLE_BRIDGE_REGROUP", "f1units"),
-            ("RUSTLE_BRIDGE_UNITS_LIST", "/nonexistent/l.tsv"),
-        ],
-    );
-    assert_eq!(o.status.code(), Some(2));
-    assert!(err(&o).contains("is missing or empty"), "{}", err(&o));
-    let o = families(
-        &dir,
-        &[
-            ("RUSTLE_BRIDGE_REGROUP", "f1units"),
-            ("RUSTLE_BRIDGE_UNITS_LIST", "a b.tsv"),
-        ],
-    );
-    assert_eq!(o.status.code(), Some(2));
-    assert!(
-        err(&o).contains("must not contain whitespace"),
-        "{}",
-        err(&o)
-    );
-    let o = families(
-        &dir,
-        &[
-            ("RUSTLE_BRIDGE_REGROUP", "f1units"),
-            ("RUSTLE_BRIDGE_UNITS_LIST", l),
-        ],
-    );
-    assert!(o.status.success(), "{}", err(&o));
     let o = families(&dir, &[("RUSTLE_BRIDGE_REGROUP", "f2")]);
     assert_eq!(o.status.code(), Some(2));
-    assert!(
-        err(&o).contains("must be off, f1, f1v2 or f1units"),
-        "{}",
-        err(&o)
-    );
-    // f1units is refused with RUSTLE_GTF_REGROUP, as f1 / f1v2 are
-    let o = families(
-        &dir,
-        &[
-            ("RUSTLE_BRIDGE_REGROUP", "f1units"),
-            ("RUSTLE_GTF_REGROUP", "1"),
-        ],
-    );
-    assert_eq!(o.status.code(), Some(2));
-    assert!(
-        err(&o).contains("already splits every gene_id"),
-        "{}",
-        err(&o)
-    );
+    assert!(err(&o).contains("must be off, f1, f1v2 or f1units"), "{}", err(&o));
+}
+
+/// Row 2701: every word `step_on` asks for is in STEP_WORDS and the other way round, and the header explains each one.
+#[test]
+fn every_step_word_is_listed_used_and_documented() {
+    let text = std::fs::read_to_string(driver()).unwrap();
+    let listed: std::collections::BTreeSet<&str> = text.lines().find_map(|l| l.strip_prefix("STEP_WORDS=\" ")).expect("no STEP_WORDS").trim_end_matches('"').split_whitespace().collect();
+    let code: Vec<&str> = text.lines().filter(|l| !l.trim_start().starts_with('#')).collect();
+    // gtf_filters asks for the words it is given: `step_on "$x"`
+    let used: std::collections::BTreeSet<&str> = code.iter().flat_map(|l| l.split("step_on ").skip(1).filter_map(|r| r.split_whitespace().next()).chain(l.split("gtf_filters ").skip(1).flat_map(|r| r.split([';', '#']).next().unwrap().split_whitespace().skip(1))))
+        .filter(|w| w.starts_with(|c: char| c.is_ascii_lowercase()) && w.chars().all(|c| c.is_ascii_lowercase() || c == '-')).collect();
+    assert_eq!(listed, used);
+    let header: String = text.lines().take_while(|l| !l.starts_with("set -euo")).collect::<Vec<_>>().join("\n");
+    let named = |w: &str| header.match_indices(w).any(|(i, _)| {
+        let edge = |c: Option<char>| c.is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+        edge(header[..i].chars().last()) && edge(header[i + w.len()..].chars().next())
+    });
+    let missing: Vec<&&str> = listed.iter().filter(|w| !named(w)).collect();
+    assert!(missing.is_empty(), "words the header does not name: {missing:?}");
 }
 
 #[test]
@@ -311,7 +241,6 @@ fn a_sedef_sidecar_turns_on_sd_down_weighting_unless_the_variable_is_set() {
             .arg(dir.join("bin"))
             .env_remove("RUSTLE_BRIDGE_REGROUP")
             .env_remove("RUSTLE_SEDEF_BED")
-            .env_remove("RUSTLE_SD_DOWN_WEIGHT")
             .env("TMPDIR", &dir);
         for (k, v) in env {
             c.env(k, v);
@@ -326,8 +255,6 @@ fn a_sedef_sidecar_turns_on_sd_down_weighting_unless_the_variable_is_set() {
     assert!(recorded(&dir).contains("--sd-down-weight-bed g.fa.sedef.bed --sd-down-weight 0.25"), "{}", recorded(&dir));
     let o = run_in(&[("RUSTLE_SEDEF_BED", "")]);
     assert!(o.status.success() && !recorded(&dir).contains("--sd-down-weight-bed"), "an empty variable turns it off");
-    let o = run_in(&[("RUSTLE_SD_DAMP", "0.25")]);
-    assert!(o.status.code() == Some(2) && err(&o).contains("renamed RUSTLE_SD_DOWN_WEIGHT"), "the old name stops: {}", err(&o));
 }
 
 /// `--low-mem` caps families' all-vs-all at 16 threads: minimap2's memory scales with threads (gorilla 38 GB at 72,
@@ -347,8 +274,8 @@ fn low_mem_caps_family_threads_at_16() {
             .env_remove("RUSTLE_BRIDGE_REGROUP")
             .env_remove("RUSTLE_SEDEF_BED")
             // speed 2026-12-18: with a gate10 minimap2 on PATH famreps runs after the first run with all threads; pinned
-            // to the side-by-side order so the split below does not depend on the installed minimap2
-            .env("RUSTLE_FAMREPS_MEMO", "0")
+            // to the side-by-side order (a minimap2 that names no gate) so the split below does not depend on the installed one
+            .env("RUSTLE_MINIMAP2", "true")
             .env("TMPDIR", &dir)
             .output()
             .unwrap();
@@ -362,7 +289,7 @@ fn low_mem_caps_family_threads_at_16() {
 }
 
 /// Row 1662 (2026-11-13): `families` adds extra locus representatives by default. The first run's table stays as
-/// `PREFIX.fam.base.copies.*`; `RUSTLE_FAMREPS=0` writes the one table only. The stub here writes a whole copy table
+/// `PREFIX.fam.base.copies.*`; `RUSTLE_OFF=famreps` writes the one table only. The stub here writes a whole copy table
 /// (the default stub writes no FASTA, which is the old-binary case: famreps is skipped).
 #[test]
 fn families_keeps_the_first_table_as_base_unless_famreps_is_off() {
@@ -386,7 +313,7 @@ fn families_keeps_the_first_table_as_base_unless_famreps_is_off() {
             rows.replace('\t', "\\t").replace('\n', "\\n")
         ));
         std::fs::write(&stub, sh).unwrap();
-        let o = families(&d, if off { &[("RUSTLE_FAMREPS", "0")] } else { &[] });
+        let o = families(&d, if off { &[("RUSTLE_OFF", "famreps")] } else { &[] });
         assert!(o.status.success(), "{name}: {}", err(&o));
         assert!(d.join("run.fam.copies.fa").exists(), "{name}");
         assert_eq!(d.join("run.fam.base.copies.tsv").exists(), !off, "{name}: {}", err(&o));
@@ -404,7 +331,7 @@ fn families_keeps_the_first_table_as_base_unless_famreps_is_off() {
 
 /// The floor-1 assembly is shared between the stages `oneread` and `multicopy` (register 1937, default). `f1_shared` is
 /// the one place that decides whether the other stage's file can stand for this one: same recorded settings, newer than
-/// the assembly, and not switched off. A wrong "yes" here would hand a stage an assembly made with other settings.
+/// and the assembly. A wrong "yes" here would hand a stage an assembly made with other settings.
 #[test]
 fn a_floor_one_assembly_is_shared_only_with_equal_settings_and_a_newer_file() {
     let d = scratch("f1_shared");
@@ -413,7 +340,6 @@ fn a_floor_one_assembly_is_shared_only_with_equal_settings_and_a_newer_file() {
 OUT=run; mkdir -p o; echo x > run.gtf; touch -d '10 seconds ago' run.gtf; echo y > o/f1.gtf; echo 'gate=1 pool=good' > o/f1.settings
 echo "same:[$(f1_shared o 'gate=1 pool=good')]"
 echo "other:[$(f1_shared o 'gate=0 pool=good')]"
-echo "off:[$(RUSTLE_F1_SHARE=0 f1_shared o 'gate=1 pool=good')]"
 echo x2 > run.gtf; touch -d 'now + 10 seconds' run.gtf
 echo "stale:[$(f1_shared o 'gate=1 pool=good')]"
 rm o/f1.settings; touch o/f1.gtf
@@ -423,5 +349,5 @@ echo "unstamped:[$(f1_shared o 'gate=1 pool=good')]""#,
     );
     let o = Command::new("bash").args(["-c", &script]).output().unwrap();
     let out = String::from_utf8_lossy(&o.stdout);
-    assert_eq!(out.trim(), "same:[o/f1.gtf]\nother:[]\noff:[]\nstale:[]\nunstamped:[]", "{out}\n{}", err(&o));
+    assert_eq!(out.trim(), "same:[o/f1.gtf]\nother:[]\nstale:[]\nunstamped:[]", "{out}\n{}", err(&o));
 }

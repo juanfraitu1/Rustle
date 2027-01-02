@@ -58,7 +58,6 @@ pub use family::arms::parcn;
 pub use family::arms::readonly_copy_number;
 pub use family::arms::run_cache;
 pub use family::arms::seq_utils;
-pub use family::arms::shared_definition;
 pub use family::arms::single_copy;
 pub use family::arms::vg_realign;
 

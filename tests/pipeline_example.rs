@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {
-    let o = Command::new("bash").args(["-c", cmd]).current_dir(dir).envs(env.iter().map(|(k, v)| (*k, v.as_str()))).env_remove("RUSTLE_ONEREAD").output().expect("run bash");
+    let o = Command::new("bash").args(["-c", cmd]).current_dir(dir).envs(env.iter().map(|(k, v)| (*k, v.as_str()))).env_remove("RUSTLE_OFF").output().expect("run bash");
     assert!(o.status.success(), "{cmd}\n{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     String::from_utf8_lossy(&o.stdout).into_owned()
 }

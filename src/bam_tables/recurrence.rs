@@ -708,9 +708,8 @@ pub(super) fn tie_groups(gtf: &str, bam: &str, tab: &str, threads: usize, ties: 
         None => {
             check_table(tab, bam)?;
             best = load_ties(tab)?;
-            let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
             let contigs = contigs_of(bam)?;
-            let parts = rustle::pool(threads)?.install(|| windows(bam, &contigs, 20_000_000).par_iter().map(|w| scan(bam, *w, &loci, &best, by_junctions)).collect::<Result<Vec<_>>>())?;
+            let parts = rustle::pool(threads)?.install(|| windows(bam, &contigs, 20_000_000).par_iter().map(|w| scan(bam, *w, &loci, &best)).collect::<Result<Vec<_>>>())?;
             parts.iter().flat_map(|p| &p.1).for_each(|(q, g, gap, _)| tied(q, *g, *gap));
         }
     }

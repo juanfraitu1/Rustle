@@ -182,7 +182,6 @@ fn score(rec: &noodles_bam::Record) -> Result<Option<i64>> {
 pub fn member_discovery(a: &Args) -> Result<()> {
     let loci: Loci = load_loci(a.gtf)?;
     let meta = load_meta(a.gtf)?;
-    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     let excl = a.exclude.map(read_bed).transpose()?.unwrap_or_default();
     // --exclude BED: records that start inside an interval are not read
     let skip = |c: &str, start: i64| excl.get(c).is_some_and(|(st, en)| { let i = st.partition_point(|x| *x <= start); i > 0 && start < en[i - 1] });
@@ -229,7 +228,7 @@ pub fn member_discovery(a: &Args) -> Result<()> {
                 best.insert(q.to_vec(), s);
             }
             if !fl.is_secondary() {
-                let g = parse(rec)?.map_or(OUTSIDE, |r| locus_of(&loci, c, &r, by_junctions));
+                let g = parse(rec)?.map_or(OUTSIDE, |r| locus_of(&loci, c, &r, true));
                 if g != OUTSIDE {
                     src.push((q.to_vec(), g));
                 }
@@ -267,7 +266,7 @@ pub fn member_discovery(a: &Args) -> Result<()> {
                 return Ok(());
             }
             let Some(r) = parse(rec)? else { return Ok(()) };
-            let g = locus_of(&loci, c, &r, by_junctions);
+            let g = locus_of(&loci, c, &r, true);
             let bases: i64 = r.blocks.iter().map(|b| b.1 - b.0 + 1).sum();
             if g == source || bases < a.min_bases {
                 return Ok(());

@@ -229,7 +229,7 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
             .env("TMPDIR", &d)
             .env("STUB_LOG", &log)
             .env("STUB_FAIL", fail)
-            .env("RUSTLE_GTF_SHARE_TIES", ties)
+            .env("RUSTLE_OFF", ties)
             .output()
             .unwrap();
         (o, std::fs::read_to_string(&log).unwrap_or_default())
@@ -238,10 +238,10 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
     assert!(o.status.success(), "{}", err(&o));
     assert_eq!(log.lines().collect::<Vec<_>>(), ["check-bam", "check-bam", "all ok", "sample-counts shared", "assign A", "assign B"]); // the long-read check runs once per sample BAM
     assert!(d.join("ok.copy_counts.tsv").exists());
-    let (o, log) = go("assign A", "0", &d.join("bad"));
+    let (o, log) = go("assign A", "gtf-share-ties", &d.join("bad"));
     assert!(!o.status.success());
     assert_eq!(log.lines().last(), Some("assign A"), "{log}");
-    assert!(log.lines().any(|l| l == "sample-counts"), "{log}"); // RUSTLE_GTF_SHARE_TIES=0
+    assert!(log.lines().any(|l| l == "sample-counts"), "{log}"); // RUSTLE_OFF=gtf-share-ties
     assert!(d.join("bad.counts.tsv").exists() && !d.join("bad.copy_counts.tsv").exists());
 }
 

@@ -1,7 +1,7 @@
 # Rustle container, layer 2: every tool the pipeline calls, from the frozen bundle only (no network).
 # Rebuilt only when pixi.lock or the minimap2-gate patch changes (build.sh decides). Envs (from pixi.toml):
 #   full  = default tools + the Rust / C toolchain (the pipeline, and rebuilding Rustle inside the container)
-#   bench = orfanage, blastp, liftoff, gffcompare ... (opt-in steps: proteins --gff, RUSTLE_STRICT_FAMILIES)
+#   bench = orfanage, blastp, liftoff, gffcompare ... (opt-in steps: proteins --gff, RUSTLE_ON=strict-families)
 #   graph = seqwish, odgi, vg, minigraph ... (opt-in family graph)
 # Comparator envs (flair, sqanti3, isocon) are left out on purpose: they are not the pipeline.
 Bootstrap: localimage
