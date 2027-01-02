@@ -1,5 +1,5 @@
 //! Homozygous non-reference substitutions from RNA reads (register 2424, user 2026-12-14: an opt-in product of the
-//! `haplotypes` stage, `RUSTLE_HAP_HOM=1`). The port of `hom.py call` (r2424_homozygous_second); same files, same line.
+//! `haplotypes` stage, `RUSTLE_ON=hap-hom`). The port of `hom.py call` (r2424_homozygous_second); same files, same line.
 //!   rustle hap-phase hom-rows GTF FAM_LOCI BAM FASTA OUT_PREFIX [THREADS]
 //! Genes = gene_id groups of the GTF's exons, left out when their span overlaps a `chrom:start-end` locus of FAM_LOCI.
 //! Exonic positions with >= 10 A/C/G/T bases of primaries (MAPQ >= 20, no duplicates) are callable; one non-reference

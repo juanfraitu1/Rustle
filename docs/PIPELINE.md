@@ -1704,7 +1704,7 @@ default, unspliced SIRVs found 20 and 19 of 23 (default 15 and 15). Single-exon 
 - FLAIR finds more of these genes in every library, at 5 to 23 times lower P.
 - It misses on bonobo PR00251 fibroblast. There 56 % of the genes called expressed have reads that do not outline the gene (ragged ends, another extent, the other
   strand; 20 % in the chimpanzee LCL), so 10 reads is a weak sign of expression in that library. The rule was not changed to pass it.
-- Untested: together with `RUSTLE_UNSPLICED_BY_STRAND=1` (row 2517) or `RUSTLE_FAMILY_MEMBERS=1` (row 2605, family members only), and nanopore reads.
+- Untested: together with `RUSTLE_ON=unspliced-by-strand` (row 2517) or `RUSTLE_FAMILY_MEMBERS=1` (row 2605, family members only), and nanopore reads.
 
 **Why earlier rows said no.** Rows 2378, 2379, 2382, 2386 compared such arms with Rustle's own default, not with other tools, and
 row 2379's arm made 426 wrong spike-in models on mouse ES. All of those were pieces inside a longer cluster, which `nested`
@@ -2462,7 +2462,7 @@ followed by 12 or more A in the next 20 genome nt is taken as internal priming a
 more (`docs/PREREG_one_read_cut025_2026-12-09.md`; +0.1% to +1.7% exact chains, precision +0.002 to -0.002). `grep -v 'rescued "'` gives the
 final GTF of before both.
 
-Opt-in, off by default (row 2517, 2026-12-19): `RUSTLE_UNSPLICED_BY_STRAND=1` clusters unspliced reads separately per
+Opt-in, off by default (row 2517, 2026-12-19): `RUSTLE_ON=unspliced-by-strand` clusters unspliced reads separately per
 read strand, so that overlapping single-exon genes on opposite strands are not pooled into one model on the majority (or
 placeholder `+`) strand. On A119b / HG002 Kinnex: annotated single-exon coding genes modelled 68 -> 90 / 39 -> 48,
 single-exon precision 0.033 -> 0.049 / 0.227 -> 0.260, fewer single-exon models, multi-exon transcripts identical.

@@ -6,7 +6,7 @@
 //!     byte-identical; junctions.tsv keeps every call, its node ids move where a haplotype base splits a node.
 //!   RUSTLE_GRAPHCMP_PLACED=PREFIX.placed   each sequence of stage `placed` is a path PLACED#PLACED_i, tied by a minimap2 --eqx
 //!     alignment to the copy holding >= half of the locus it was cut from.
-//!   RUSTLE_GRAPH_SITES=1 (with the VCF)   FAMILY/sites.tsv: every site PSV / ALLELE / MIXED; with RUSTLE_GRAPHCMP_PANEL=DIR
+//!   RUSTLE_ON=graph-sites (with the VCF)   FAMILY/sites.tsv: every site PSV / ALLELE / MIXED; with RUSTLE_GRAPHCMP_PANEL=DIR
 //!     (products of `graph panel sites` on this genome) FAMILY/family.panel_sites.tsv: per haplotype site the panel sequences on the
 //!     copy's own base, on the sample's base and on a control base. The graph is not touched.
 //!   RUSTLE_GRAPH_JOBS, RUSTLE_GRAPH_TIMEOUT   families side by side; the time limit of one tool call.
@@ -84,7 +84,7 @@ pub fn run(a: Args) -> Result<()> {
     let vcf = env("RUSTLE_GRAPHCMP_VCF").map(|p| read_phased(&p)).transpose()?;
     let placed = env("RUSTLE_GRAPHCMP_PLACED").map(|p| placed_by_copy(&p, &fams)).transpose()?.unwrap_or_default();
     let panel = env("RUSTLE_GRAPHCMP_PANEL").map(|d| Panel::load(&d)).transpose()?;
-    let classes = vcf.is_some() && rustle::env_on("RUSTLE_GRAPH_SITES");
+    let classes = vcf.is_some() && rustle::step_on("graph-sites", false);
 
     let one = |f: &String| -> Result<Vec<String>> {
         let d = format!("{}/{f}", a.out_dir);

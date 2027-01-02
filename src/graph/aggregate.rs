@@ -1,6 +1,6 @@
 //! `graph aggregate PREFIX GRAPH_DIR` (register 2569): every stage's result written on the family graphs of `graph stage`:
 //! per family GRAPH_DIR/FAMILY/{paths.tsv, reads.tsv.gz, family.gfa, family.sites.tsv, graph.sites.tsv} + GRAPH_DIR/aggregate.tsv.
-//! Every join is optional: a table that is missing leaves its column `.`. Site classes: RUSTLE_GRAPH_SITES=1,
+//! Every join is optional: a table that is missing leaves its column `.`. Site classes: RUSTLE_ON=graph-sites,
 //! RUSTLE_GRAPH_PSV=near | anchor | bubble (the driver's header says what they mean).
 
 use super::{flip, get, gfa, jobs, read_table, sites, Gfa, Place, Row, SiteKind, Step};
@@ -827,7 +827,7 @@ fn write_family(
             }
             w.write_all((f.join("\t") + "\n").as_bytes())?;
         }
-        for k in if rustle::env_on("RUSTLE_GRAPH_SITES") { write_sites(d, copies)? } else { vec![] } {
+        for k in if rustle::step_on("graph-sites", false) { write_sites(d, copies)? } else { vec![] } {
             *sites_cnt.entry(k.name().to_string()).or_insert(0) += 1;
         }
     }

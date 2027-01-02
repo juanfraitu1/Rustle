@@ -13,7 +13,7 @@ tables/step.json   from the runs of the Assembly tab (comparison/jobs/1_rustle.s
   transcripts and pair scores, page2.sbatch for the rest, loci.sbatch). As before, the default step's table is without the later template-switch filter.
 tables/after.json  FAMILY-WISE ASSEMBLY after MCL (RUSTLE_FAMILY_MEMBERS=dna, row 2642; four libraries): 4_after.py SCORE_DIR ../tables/after.json
   SCORE_DIR and the runs behind it: workspace r2643_family_wise_switch (one.sbatch = stage families with the switch, score.sbatch = the scores).
-  Since 27 Dec 2026, evening (user): after.json and loci.json from runs with RUSTLE_FAMILY_PRIMED_DROP=1 too (row 2649), workspace family_primed_page_2026-12-27
+  Since 27 Dec 2026, evening (user): after.json and loci.json from runs with RUSTLE_ON=family-primed-drop too (row 2649), workspace family_primed_page_2026-12-27
   (one.sbatch = runs, scores and loci). The default step is unchanged and has no such filter.
   Label primed "1" (row 2652): default.final.gtf of 3_loci.py and effect.py = off.gtf + the labelled default step (workspace family_label_page_2026-12-27, run.sbatch).
   The two loci "Default step, labelled as primed" are picked by rule in 3_loci.py.

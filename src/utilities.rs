@@ -401,7 +401,7 @@ pub enum Cmd {
     OneReadPromote { ranked: String, strict: String, out: String, bams: Vec<String> },
     /// FINAL.gtf without the weak spliced transcripts partner libraries of the same species should show and do not: at most --reads
     /// primary reads here with exactly the chain, none in any partner, though one of its introns is in >= --near spliced partner
-    /// reads (register 2635, RUSTLE_PARTNER_DROP)
+    /// reads (register 2635, step word partner-drop)
     PartnerDrop { gtf: String, bam: String, out: String, #[arg(required = true)] partners: Vec<String>, #[arg(long, default_value_t = 2)] reads: u64, #[arg(long, default_value_t = 100)] near: u64 },
     /// `echo-filter --fragments` (register 2243), the form the driver calls.
     TiedFragments {
@@ -494,7 +494,7 @@ pub enum Cmd {
     /// (src/gtf_filters.rs).
     AltEnds { gtf: String, bam: String, fasta: String, out: String, #[arg(default_value_t = 8)] threads: usize },
     /// FINAL.gtf without the transcripts whose intron > 200 kb is a cross-copy jump, and the table of every such intron
-    /// (register 2511, RUSTLE_LONG_INTRON_RIVAL).rs).
+    /// (register 2511, step word long-intron-rival).
     LongIntronRival { bam: String, gtf: String, out_gtf: String, out_tsv: String, #[arg(default_value_t = 10)] window: i64, #[arg(default_value_t = 8)] threads: usize },
     /// GTF through the filters of PREFIX.final.gtf named in --filters, in that order; one that fails is skipped and says so
     GtfFilters {
@@ -512,7 +512,7 @@ pub enum Cmd {
         threads: usize,
     },
     /// IN.gtf + one single-exon model per place of unspliced reads that are spliced like a gene elsewhere (register 1995,
-    /// RUSTLE_UNSPLICED_RELATIVES=1)
+    /// RUSTLE_ON=unspliced-relatives)
     UnsplicedRelatives { gtf: String, bam: String, table: String, out: String, #[arg(default_value_t = 4)] threads: usize },
     /// Coding region, protein and source of the reading frame of every transcript (stage `proteins`): OUT.gtf, OUT.faa, OUT.tsv.
     /// gffread on PATH, with --annotation also orfanage and miniprot.
@@ -6250,11 +6250,7 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
     ensure!(!gtx.is_empty(), "guide: {guide} has no exon line with a transcript_id (a GTF is needed; convert GFF3 with `rustle gff-to-gtf`)");
     let mut sets: HashMap<(String, char), GuideSet> = HashMap::default();
     let mut want: HashMap<String, HashMap<Chain, u32>> = HashMap::default(); // chrom -> guide chain -> full-chain primary alignments
-    let gaps = match rustle::env_opt::<u8>("RUSTLE_GUIDE_CLOSE_GAPS") {
-        None | Some(1) => true,
-        Some(0) => false,
-        Some(v) => anyhow::bail!("RUSTLE_GUIDE_CLOSE_GAPS={v} must be 0 or 1"),
-    };
+    let gaps = rustle::step_on("guide-close-gaps", true);
     let mut closed = 0u64;
     for (_, c, s, ex) in gtx.iter_mut() {
         ex.sort_unstable();
@@ -6295,17 +6291,13 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
     for e in tx.values_mut() {
         e.1.sort_unstable();
     }
-    // RUSTLE_GUIDE_PARTIAL=1 (register 2327, Amendment 2; unset = off): per contig the paths a read can fit = guide chains
+    // RUSTLE_ON=guide-partial (register 2327, Amendment 2; unset = off): per contig the paths a read can fit = guide chains
     // and assembled chains the guide does not explain; (strand, chain, from the guide)
-    let partial = rustle::env_on("RUSTLE_GUIDE_PARTIAL");
-    // DEFAULT since 2026-12-10 (user, register 2328; RUSTLE_GUIDE_JUNCTIONS=0 = the product before): a guide chain is also
+    let partial = rustle::step_on("guide-partial", false);
+    // DEFAULT since 2026-12-10 (user, register 2328; RUSTLE_OFF=guide-junctions = the product before): a guide chain is also
     // added when every intron of it is in a primary read and a primary read fits it (`guide::gated`); it needs the guide
     // chains as paths, not the assembled ones
-    let junctions = match rustle::env_opt::<u8>("RUSTLE_GUIDE_JUNCTIONS") {
-        None | Some(1) => true,
-        Some(0) => false,
-        Some(v) => anyhow::bail!("RUSTLE_GUIDE_JUNCTIONS={v} must be 0 or 1"),
-    };
+    let junctions = rustle::step_on("guide-junctions", true);
     let mut paths: HashMap<String, Vec<(char, Chain, bool)>> = HashMap::default();
     if partial || junctions {
         for (c, s) in sets.keys() {
@@ -6458,13 +6450,13 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
     w.flush()?;
     let mut note = String::new();
     if partial {
-        note += &format!("; {added_partial} of them by RUSTLE_GUIDE_PARTIAL=1: no full-chain read, reads that fit no other path");
+        note += &format!("; {added_partial} of them by RUSTLE_ON=guide-partial: no full-chain read, reads that fit no other path");
     }
     if junctions {
-        note += &format!("; {added_junctions} of them by the junction gate (RUSTLE_GUIDE_JUNCTIONS=0 = off): no full-chain read, every intron in a read and a read that fits");
+        note += &format!("; {added_junctions} of them by the junction gate (RUSTLE_OFF=guide-junctions): no full-chain read, every intron in a read and a read that fits");
     }
     if closed > 0 {
-        note += &format!("; {closed} guide transcripts had gaps < {} bases, closed (RUSTLE_GUIDE_CLOSE_GAPS=0 = off)", rustle::guide::MIN_INTRON);
+        note += &format!("; {closed} guide transcripts had gaps < {} bases, closed (RUSTLE_OFF=guide-close-gaps)", rustle::guide::MIN_INTRON);
     }
     if fragments > 0 {
         note += &format!("; {kept_fragments} fragments kept by RUSTLE_GUIDE_FRAGMENTS={fragments}: no guide transcript that contains them is written");

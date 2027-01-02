@@ -1,6 +1,6 @@
 //! `utilities guide` on a two-contig BAM built with samtools: a guide chain with a full-chain primary alignment and no
 //! de novo model is rescued, an assembled one is not duplicated, secondary alignments do not count, and the output does
-//! not depend on `--threads`. The junction gate (default; `RUSTLE_GUIDE_JUNCTIONS=0` = off) adds a guide chain no read carries
+//! not depend on `--threads`. The junction gate (default; `RUSTLE_OFF=guide-junctions`) adds a guide chain no read carries
 //! whole when every intron of it is in a read and a read fits it.
 use std::path::PathBuf;
 use std::process::Command;
@@ -34,9 +34,9 @@ fn rescues_guide_chains_with_a_full_chain_primary_alignment_at_any_thread_count(
     let run_env = |threads: &str, gate: Option<&str>| {
         let out = dir.join(format!("g{threads}.gtf"));
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustle"));
-        cmd.env_remove("RUSTLE_GUIDE_JUNCTIONS").env_remove("RUSTLE_GUIDE_PARTIAL");
+        cmd.env_remove("RUSTLE_OFF").env_remove("RUSTLE_ON");
         if let Some(v) = gate {
-            cmd.env("RUSTLE_GUIDE_JUNCTIONS", v);
+            cmd.env("RUSTLE_OFF", v);
         }
         let st = cmd
             .args(["guide", "--threads", threads, "--gtf"]).arg(dir.join("denovo.gtf")).arg("--guide").arg(dir.join("guide.gtf"))
@@ -54,9 +54,8 @@ fn rescues_guide_chains_with_a_full_chain_primary_alignment_at_any_thread_count(
     }
     let gated = "c1\tguide\ttranscript\t3001\t3500\t.\t+\t.\tgene_id \"tG5\"; transcript_id \"tG5\"; reads \"2\"; guide \"junctions\";";
     assert!(g1.contains(gated), "every intron in a read and two reads fit it");
-    assert_eq!(run_env("1", Some("1")), g1, "=1 is the default");
-    let off = run_env("1", Some("0"));
-    assert!(!off.contains("\"tG5\"") && off.contains("\"tG2\""), "=0: full-chain reads only");
+    let off = run_env("1", Some("guide-junctions"));
+    assert!(!off.contains("\"tG5\"") && off.contains("\"tG2\""), "off: full-chain reads only");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -90,7 +89,7 @@ fn a_fragment_stays_only_when_its_guide_transcript_is_not_written() {
     let run = |v: Option<&str>| {
         let out = dir.join("o.gtf");
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustle"));
-        cmd.env_remove("RUSTLE_GUIDE_JUNCTIONS").env_remove("RUSTLE_GUIDE_PARTIAL").env_remove("RUSTLE_GUIDE_FRAGMENTS");
+        cmd.env_remove("RUSTLE_OFF").env_remove("RUSTLE_ON").env_remove("RUSTLE_GUIDE_FRAGMENTS");
         if let Some(v) = v {
             cmd.env("RUSTLE_GUIDE_FRAGMENTS", v);
         }
@@ -112,7 +111,7 @@ fn a_fragment_stays_only_when_its_guide_transcript_is_not_written() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Default (register 2680; `RUSTLE_GUIDE_CLOSE_GAPS=0` = off): a guide transcript split by a gap of 1 base is one exon there, so the assembled
+/// Default (register 2680; `RUSTLE_OFF=guide-close-gaps`): a guide transcript split by a gap of 1 base is one exon there, so the assembled
 /// transcript is the guide's (not a fragment of it) and an added guide transcript is written without the gap.
 #[test]
 fn a_gap_too_short_for_an_intron_is_closed_in_the_guide() {
@@ -133,19 +132,16 @@ fn a_gap_too_short_for_an_intron_is_closed_in_the_guide() {
     let run = |v: Option<&str>| {
         let out = dir.join("o.gtf");
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustle"));
-        for k in ["JUNCTIONS", "PARTIAL", "FRAGMENTS", "CLOSE_GAPS"] {
-            cmd.env_remove(format!("RUSTLE_GUIDE_{k}"));
-        }
+        cmd.env_remove("RUSTLE_OFF").env_remove("RUSTLE_ON").env_remove("RUSTLE_GUIDE_FRAGMENTS");
         if let Some(v) = v {
-            cmd.env("RUSTLE_GUIDE_CLOSE_GAPS", v);
+            cmd.env("RUSTLE_OFF", v);
         }
         assert!(cmd.args(["guide", "--threads", "1", "--gtf"]).arg(dir.join("denovo.gtf")).arg("--guide").arg(dir.join("guide.gtf"))
             .arg("--bam").arg(&bam).arg("--out").arg(&out).status().unwrap().success());
         std::fs::read_to_string(out).unwrap()
     };
-    assert_eq!(run(Some("0")), "", "off: dA and dC are fragments, gB has no full-chain read");
+    assert_eq!(run(Some("guide-close-gaps")), "", "off: dA and dC are fragments, gB has no full-chain read");
     let on = run(None);
-    assert_eq!(run(Some("1")), on, "=1 is the default");
     assert!(on.contains("\"dA\"") && !on.contains("\"gA\"") && !on.contains("\"dC\""), "{on}");
     assert!(on.contains("c1\tguide\texon\t1101\t1200\t") && on.contains("c1\tguide\texon\t1301\t1400\t") && !on.contains("\t1352\t"), "{on}");
     let _ = std::fs::remove_dir_all(&dir);

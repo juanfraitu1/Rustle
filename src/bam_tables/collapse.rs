@@ -193,53 +193,8 @@ fn first_pass(reads: &[Read], mono: &[Iv]) -> Vec<Kept> {
     keep
 }
 
-/// The chain-level arm as `firstpass` uses it with RUSTLE_COLLAPSE_ENDS unset: the chains that are no subset of a better supported
-/// longer one, each with the median of its reads' starts and ends
-fn collapse(reads: &[Read]) -> Vec<Kept> {
-    let mut g: IndexMap<&[Iv], (Vec<i64>, Vec<i64>)> = IndexMap::new();
-    for (a, b, ch) in reads {
-        let e = g.entry(ch).or_default();
-        e.0.push(*a);
-        e.1.push(*b);
-    }
-    let med = |v: &[i64]| {
-        let mut v = v.to_vec();
-        v.sort();
-        let n = v.len();
-        if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2 } // int(statistics.median(v)), positions are >= 0
-    };
-    let info: Vec<(&[Iv], i64, i64, i64)> = g.iter().map(|(ch, (s, e))| (*ch, s.len() as i64, med(s), med(e))).collect();
-    let by = by_intron(info.iter().map(|x| x.0));
-    let mut out = Vec::new();
-    for &(s, n, a, b) in &info {
-        let mut sup = None::<i64>;
-        for &ci in &by[&s[0]] {
-            let (c, cn, ca, cb) = info[ci];
-            if c.len() <= s.len() {
-                continue;
-            }
-            if let Some(k) = places(c, s).next() {
-                let lo = if k > 0 { c[k - 1].1 } else { ca };
-                let hi = if k + s.len() < c.len() { c[k + s.len()].0 } else { cb };
-                if a > lo - TOL_WIN || b < hi + TOL_WIN {
-                    sup = sup.max(Some(cn));
-                }
-            }
-        }
-        if !sup.is_some_and(|m| s.len() < 3 || !(n > 3 && n as f64 > 1.2 * m as f64)) {
-            out.push((s.to_vec(), a, b));
-        }
-    }
-    out
-}
-
 /// collapse firstpass BAM GENOME PREFIX [THREADS] -> PREFIX.fa, PREFIX.tsv (id, contig, chain, start, end, strand);
-/// RUSTLE_COLLAPSE_ENDS: 1 = E4, 2 = E5 (+ single-exon candidates), unset or 0 = the chain-level arm's kept chains
 pub fn firstpass(bam: &str, fasta: &str, pre: &str, threads: usize) -> Result<()> {
-    let fp: i64 = match std::env::var("RUSTLE_COLLAPSE_ENDS") {
-        Ok(v) => v.trim().parse().with_context(|| format!("RUSTLE_COLLAPSE_ENDS={v} is not a whole number"))?,
-        Err(_) => 0,
-    };
     let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?;
     let contigs = super::contigs_of(bam)?;
     // per contig in the header's order: candidate ids and order fixed, so reruns agree
@@ -256,7 +211,7 @@ pub fn firstpass(bam: &str, fasta: &str, pre: &str, threads: usize) -> Result<()
                 }
                 Ok(())
             })?;
-            Ok(if fp == 0 { collapse(&reads) } else { first_pass(&reads, if fp == 2 { &mono } else { &[] }) })
+            Ok(first_pass(&reads, &mono))
         }).collect::<Result<Vec<_>>>()
     })?;
     let (mut w, mut t, mut i) = (create(&format!("{pre}.fa"))?, create(&format!("{pre}.tsv"))?, 0usize);
@@ -412,9 +367,6 @@ mod tests {
         let mut fp = first_pass(&rd(&[(0, 900, &a, 1)]), &[(520, 590), (5000, 5600), (5000, 5600), (5010, 5300)]);
         fp.sort();
         assert_eq!(fp, [(vec![], 5000, 5600), (a.clone(), 0, 900)]); // inside an exon: dropped; the other group: one isoform
-        // collapse: S (3 exons) is a subset and dropped; L (4 exons, 5 reads > 3 and > 1.2 x 1) is kept; 5 is not > 1.2 x 5
-        assert_eq!(chains(collapse(&rd(&[(0, 900, &a, 1), (250, 650, &s, 2), (250, 900, &l, 5)]))), [a.clone(), l.clone()]);
-        assert_eq!(chains(collapse(&rd(&[(0, 900, &a, 5), (250, 900, &l, 5)]))), [a.clone()]);
 
         let mut sam = String::from("@SQ\tSN:1\tLN:900\n@SQ\tSN:2\tLN:500\n");
         for (q, fl, t, cg, sc) in [("r1", 0, "1", "100M", 90), ("r1", 256, "2", "100M", 90), ("r2", 0, "1", "50M30D50M", 99), ("r2", 256, "2", "100M", 80), ("r3", 4, "*", "*", 0), ("r4", 0, "1", "100M", 70), ("r4", 256, "2", "90M10S", 70)] {

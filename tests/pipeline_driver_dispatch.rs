@@ -1430,7 +1430,7 @@ fn bridge_needs_the_gene_family_tables() {
 }
 
 /// Opt-in `famgtf` (workspace r_annotfam_2026-12-16): refuses without the families tables, refuses a bad switch, and with
-/// them writes the relation GTF (family loci only under RUSTLE_FAMGTF_MEMBERS_ONLY=1) without touching the assembly.
+/// them writes the relation GTF (family loci only under RUSTLE_ON=famgtf-members-only) without touching the assembly.
 #[test]
 fn famgtf_needs_the_family_tables_and_writes_only_the_relation_gtf() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("famgtf");

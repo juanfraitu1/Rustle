@@ -362,7 +362,7 @@ pub(super) fn family_expression(prefix: &str, clusters: Option<String>, placed: 
         },
     };
     for f in [&i.copies, &i.ties, &format!("{}.placed.tsv", i.ties), &i.classes, &i.clusters] {
-        ensure!(Path::new(f).exists(), "family_expression: missing {f}{}", if *f == i.clusters { " (run stage copies with RUSTLE_COPIES_CLUSTERS=1)" } else { "" });
+        ensure!(Path::new(f).exists(), "family_expression: missing {f}{}", if *f == i.clusters { " (run stage copies with RUSTLE_ON=copies-clusters)" } else { "" });
     }
     let out = out.unwrap_or_else(|| p("family_expression.tsv"));
     let (r, u, near) = load(&i)?;

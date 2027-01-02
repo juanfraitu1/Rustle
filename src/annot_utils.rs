@@ -103,7 +103,7 @@ pub enum Cmd {
         /// the tie table of stage copies (with --reads): a read no transcript carries is looked up at its tied places
         #[arg(long, requires = "reads")]
         ties: Option<String>,
-        /// RUSTLE_RESCUE_OWN_READ (rows 2573 / 2582): a `multicopy_rescue` transcript without an uncontested primary of its
+        /// step word rescue-own-read (rows 2573 / 2582): a `multicopy_rescue` transcript without an uncontested primary of its
         /// own chain goes to this file and into no other product or count
         #[arg(long)]
         rescue_unsupported: Option<String>,

@@ -76,7 +76,7 @@
 #             merged into copies; each copy lists the gene's exons it carries: class self / full (>= 0.90 of the gene) /
 #             partial / no_exon (not counted)). Needs --fasta (.fai), --gff ANNOT (GFF3 or GTF), --out and the gene names in
 #             RUSTLE_EXPANSIONS_GENES (comma list, e.g. MAPKBP1,TBC1D3). Products PREFIX.expansions.{tsv,summary.tsv,paf}.
-#             RUSTLE_EXPANSIONS_SEGMENTS=0 = before row 2515 (user 2026-12-19): a record under the identity floor is dropped
+#             RUSTLE_OFF=expansions-segments = before row 2515 (user 2026-12-19): a record under the identity floor is dropped
 #             whole. Default: its stretches whose 1 kb windows all reach the floor count, and a copy that needs one must
 #             carry >= 1/3 of the gene's exon bases (Ren 2026's one third).
 #             RUSTLE_EXPANSIONS_P = minimap2 -p of the gene-body search (default 0.001 since row 2509, user 2026-12-19; 0.3 =
@@ -435,10 +435,10 @@
 #     label, PSV label, EM status / reads, `missing` verdict + status, psv_clusters, candidates, editing, pseudogene, relatives,
 #     sibling, repeat, eq_group / eq_em, isoform_use_p / call, hap_junction_calls, hom, psi_differs, exonmap, guided (transcripts),
 #     reads), reads.tsv.gz (per read: primary copy, tied copies, transcript, haplotype, placed, class, em_share), family.gfa (the
-#     graph, every path tagged with its row) and, with RUSTLE_GRAPH_SITES=1, family.sites.tsv (PSV / ALLELE / MIXED); aggregate.tsv per family (+ sd_context).
-#     RUSTLE_GRAPH_SITES=1 (OPT-IN since 2026-12-22, user: off until the graph build is checked on small cases; unset = no site
+#     graph, every path tagged with its row) and, with RUSTLE_ON=graph-sites, family.sites.tsv (PSV / ALLELE / MIXED); aggregate.tsv per family (+ sd_context).
+#     RUSTLE_ON=graph-sites (OPT-IN since 2026-12-22, user: off until the graph build is checked on small cases; unset = no site
 #     classes: sites.tsv, family.sites.tsv and family.panel_sites.tsv are not written and aggregate.tsv counts 0).
-#     With RUSTLE_GRAPH_SITES=1 family.sites.tsv holds ALLELE rows only (user 2026-12-22, register 2595: a PSV is written only on
+#     With RUSTLE_ON=graph-sites family.sites.tsv holds ALLELE rows only (user 2026-12-22, register 2595: a PSV is written only on
 #     request, the comparisons between copies are not certain on these graphs). RUSTLE_GRAPH_PSV=near: PSV rows between copies
 #     >= 0.99 identical in loci.paf, read base by base between shared nodes; =anchor: between any two copies (register 2594);
 #     =bubble: the rows before 2026-12-22 (one per bubble). With near / anchor an allele at a PSV position is MIXED.
@@ -447,7 +447,7 @@
 #     aligned to the graph. A family above 200 copies or with a tool call over
 #     RUSTLE_GRAPH_TIMEOUT seconds (default 600) keeps the same tables in genome coordinates, status `linear`. Changes no product.
 #     RUSTLE_PANEL=DIR (OPT-IN again since 2026-12-22, user; was the default with the sidecar FASTA.panel on 2026-12-21, rows 2585 / 2586;
-#     needs RUSTLE_GRAPH_SITES=1):
+#     needs RUSTLE_ON=graph-sites):
 #     a haplotype panel read off its family graphs (`rustle graph panel build` + `sites`: X.sites.vcf, X.cover.bed on this genome).
 #     FAMILY/family.panel_sites.tsv then says per phased site of the sample how many panel sequences carry its base (HG002 / A119b,
 #     unseen families: 0.906 / 0.922 of PASS sites are panel alleles, `editing` sites 0 of 19). Changes no other file.
@@ -709,16 +709,16 @@
 #   intron-retaining versions of guide chains, have a new intron beside guide introns and < 10 reads, or lie outside the guide
 #   with < 3 reads (`rustle guide`, src/guide.rs). PREFIX.gtf and every later stage stay de novo. Since register 1934
 #   (2026-11-24) the rule reads PREFIX.final.gtf (PREFIX.gtf when there is none).
-#   RUSTLE_GUIDE_PARTIAL=1 (opt-in, register 2327 Amendment 2; unset = off): a guide transcript without a full-chain read is also
+#   RUSTLE_ON=guide-partial (opt-in, register 2327 Amendment 2; unset = off): a guide transcript without a full-chain read is also
 #   added when a primary read fits it and no other path (a contiguous run of its introns, ends within 10 bases of its exons; paths =
 #   guide chains + assembled chains the guide does not explain); tagged guide "partial". Simulated mouse reads: 700 added, 646 expressed.
-#   DEFAULT since 2026-12-10 (user, register 2328 Amendment 1; RUSTLE_GUIDE_JUNCTIONS=0 = the product before): a guide transcript
+#   DEFAULT since 2026-12-10 (user, register 2328 Amendment 1; RUSTLE_OFF=guide-junctions = the product before): a guide transcript
 #   without a full-chain read is also added when every one of its introns is in a primary read and a primary read fits it (the gate
 #   of StringTie -G plus a fitting read); tagged guide "junctions". Human quarter sample: 18,332 added, 4,769 confirmed by held-back reads.
 #   RUSTLE_GUIDE_FRAGMENTS=N (opt-in, register 2676; unset or 0 = off): a de novo chain that is a fragment of a guide transcript and
 #   has >= N reads is kept when no guide transcript that contains it is written; without it such a gene can vanish from the output.
 #   For finding genes with reads, not transcripts: about 6 % (N=1) / 12 % (N=10) of the kept chains equal a hidden RefSeq transcript.
-#   DEFAULT since 2026-12-29 (user, register 2680; RUSTLE_GUIDE_CLOSE_GAPS=0 = the product before): guide exons < 20 bases apart are joined
+#   DEFAULT since 2026-12-29 (user, register 2680; RUSTLE_OFF=guide-close-gaps = the product before): guide exons < 20 bases apart are joined
 #   first. RefSeq splits exons by 1-2 bases to repair a frame; read as introns they make the assembled full transcript a "fragment".
 #   the BAM. --contig NAME[,NAME...] (assemble) assembles those contigs only, rustle copy-assign --region NAME:0-LEN (--regions FILE for
 #   several) with LEN from FASTA.fai, in place of --genome-wide: the products equal the genome-wide run's on that contig (docs/archive/2026-09/CONTAINER_HEADROOM_2026-09-30.md) and it
@@ -732,7 +732,8 @@
 #     On: ptc (tag of a stop codon > 50 nt before the last junction, register 1766), one-read-chains (chains one clean read has, rule A of row 1990),
 #     alt-ends (3' end variants with a polyA signal, row 1993), families-additions (`families` reads those additions too, row 1996), multicopy-eq
 #     (counts that do not multiply over indistinguishable copies, row 1871). Opt-in: nmd (PREFIX.final.nmd.tsv, row 2570), multicopy-mono (single-exon
-#     models are rescued too, row 1919), unspliced-relatives (unspliced relatives of spliced genes, row 1995).
+#     models are rescued too, row 1919), unspliced-relatives (unspliced relatives of spliced genes, row 1995), unspliced-by-strand (unspliced reads are
+#     clustered per read strand, row 2517).
 #   RUSTLE_ASSEMBLE_ARGS="--option value ..."   options of `rustle copy-assign` for every assembly of the run, put behind the driver's own: the last
 #     value of an option wins. `rustle copy-assign --help` lists them. Opt-ins with a register row: --polish-subchain tag|drop, --polish-tss-end median
 #     (1487), --polish-tes-extend (1488), --mono-model (1489), --polish-tes tag|pas-end, --no-polish-mono-primed, --polish-mono-overlap-ratio R (1801),
@@ -805,7 +806,7 @@ fi
 if [ "${RP_OWNER_PID:-}" = "$$" ]; then trap 'rm -f "$RP_SNAPSHOT"' EXIT; fi
 # step_on WORD DEFAULT: is this step on? RUSTLE_OFF=word,word turns steps off, RUSTLE_ON=word,word on (row 2701: one word per step in place of one variable);
 # off wins, and a word in neither list leaves the step at its default (0 | 1, given at the call)
-STEP_WORDS=" ptc contained separate-loci primed-pieces template-switch long-intron-rival unspanned misaligned frac-rescue end-rescue chainscore haplotypes graph famreps sdcore copy-label capstarts earlyends oneread oneread-tier ranked-list families-additions alt-ends one-read-chains unspliced-members copies-extend copies-group-counts copies-merged-counts copies-psv copies-read-class copies-support copies-unspliced rescue-group rescue-own-read hap-phased gtf-share-ties multicopy-eq proteins-similar proteins-open-all sd-context shortexons assembly-layers final-subchain polish-mono-overlap nmd partner-drop tied-fragments copy-partner-psv family-primed-drop relative-rescue copies-clusters copies-expressed copies-sequences hap-hom hap-sensitive unspliced-relatives family-fragments seed-repick multicopy-mono pseudogenes-reads famgtf-members-only keep-intermediates unaligned-ends strict-families sd-allow-unmasked "
+STEP_WORDS=" ptc contained separate-loci primed-pieces template-switch long-intron-rival unspanned misaligned frac-rescue end-rescue chainscore haplotypes graph famreps sdcore copy-label capstarts earlyends oneread oneread-tier ranked-list families-additions alt-ends one-read-chains unspliced-members copies-extend copies-group-counts copies-merged-counts copies-psv copies-read-class copies-support copies-unspliced rescue-group rescue-own-read hap-phased gtf-share-ties multicopy-eq proteins-similar proteins-open-all sd-context shortexons assembly-layers final-subchain polish-mono-overlap nmd partner-drop tied-fragments copy-partner-psv family-primed-drop relative-rescue copies-clusters copies-expressed copies-sequences hap-hom hap-sensitive unspliced-relatives family-fragments seed-repick multicopy-mono pseudogenes-reads famgtf-members-only keep-intermediates unaligned-ends strict-families sd-allow-unmasked guide-close-gaps guide-junctions guide-partial graph-sites unspliced-by-strand expansions-segments "
 step_on() {
   case ",${RUSTLE_OFF:-}," in *",$1,"*) return 1 ;; esac
   case ",${RUSTLE_ON:-}," in *",$1,"*) return 0 ;; esac
@@ -899,7 +900,7 @@ LEGACY_CATALOG=0; CANDIDATES=0; DELTA=0.00958; CAND_MAX=1000
 # `all --to STAGE` stops after STAGE (the escape hatch: `--to families` = the loci and their copy table before any read is
 # assigned, 2026-10-30 NEXT TARGETS item 2); `--from STAGE` starts there (the earlier products must exist).
 TO_STAGE=; FROM_STAGE=
-INDEX_GB=8; LOW_MEM=0; NO_FLAG=0; RESUME=1; MAX_WINDOW_RECORDS=${RUSTLE_MAX_WINDOW_RECORDS:-0}
+INDEX_GB=8; LOW_MEM=0; NO_FLAG=0; RESUME=1; MAX_WINDOW_RECORDS=0
 while [ $# -gt 0 ]; do
   [ $# -gt 1 ] || case "$1" in   # the last word: a switch, or an option that lacks its value
     --boundary|--copies|--families|--divergent|--seed-secondaries|--no-seed-secondaries|--cache|--no-cache|--debug|--inspect|--piecewise|--legacy-catalog|--candidates|--no-candidates|--low-mem|--no-flag|--no-resume) ;;
@@ -1084,7 +1085,7 @@ stage_expansions() {
   [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] expansions: $FASTA has no .fai (rustle fasta-index $FASTA)" >&2; exit 2; }
   [ -s "$GFF" ] || { echo "[rustle_pipeline] expansions: $GFF is missing or empty" >&2; exit 2; }
   rs_run expansions --fasta "$FASTA" --annot "$GFF" --genes "$RUSTLE_EXPANSIONS_GENES" \
-    --out "$OUT" --threads "$JOB_THREADS" --min-identity "${RUSTLE_EXPANSIONS_MIN_ID:-0.90}" --secondary-ratio "${RUSTLE_EXPANSIONS_P:-0.001}" $([ "${RUSTLE_EXPANSIONS_SEGMENTS:-1}" = 0 ] && echo --no-segments) || { echo "[rustle_pipeline] expansions failed" >&2; exit 1; }
+    --out "$OUT" --threads "$JOB_THREADS" --min-identity "${RUSTLE_EXPANSIONS_MIN_ID:-0.90}" --secondary-ratio "${RUSTLE_EXPANSIONS_P:-0.001}" $(step_on expansions-segments 1 || echo --no-segments) || { echo "[rustle_pipeline] expansions failed" >&2; exit 1; }
 }
 
 stage_partialcopies() {
@@ -2529,7 +2530,7 @@ stage_collapse() {
   [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] collapse needs --bam and --fasta" >&2; exit 2; }
   local d="$OUT.collapse.d"
   mkdir -p "$d"
-  { RUSTLE_COLLAPSE_ENDS=2 rs_run collapse firstpass "$BAM" "$FASTA" "$d/fp" "${MM_THREADS:-$THREADS}" \
+  { rs_run collapse firstpass "$BAM" "$FASTA" "$d/fp" "${MM_THREADS:-$THREADS}" \
       && rs_run bam-fastq "$BAM" | minimap2 -a -t "${MM_THREADS:-$THREADS}" -N 4 "$d/fp.fa" - | rs_run collapse gtf "$d/fp.tsv" "$OUT.collapsed.gtf.tmp"; } > "$OUT.collapse.log" 2>&1 \
     || { echo "[rustle_pipeline] collapse failed (see $OUT.collapse.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.collapsed.gtf.tmp"; exit 1; }
   mv -f "$OUT.collapsed.gtf.tmp" "$OUT.collapsed.gtf"

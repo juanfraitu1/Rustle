@@ -214,9 +214,13 @@ fn every_step_word_is_listed_used_and_documented() {
     let text = std::fs::read_to_string(driver()).unwrap();
     let listed: std::collections::BTreeSet<&str> = text.lines().find_map(|l| l.strip_prefix("STEP_WORDS=\" ")).expect("no STEP_WORDS").trim_end_matches('"').split_whitespace().collect();
     let code: Vec<&str> = text.lines().filter(|l| !l.trim_start().starts_with('#')).collect();
+    // the program asks for some words itself: `step_on("guide-partial", false)`
+    let src = Command::new("grep").args(["-rhoE", r#"step_on\("[a-z-]+""#, concat!(env!("CARGO_MANIFEST_DIR"), "/src")]).output().unwrap();
+    let src = String::from_utf8(src.stdout).unwrap();
     // gtf_filters asks for the words it is given: `step_on "$x"`
     let used: std::collections::BTreeSet<&str> = code.iter().flat_map(|l| l.split("step_on ").skip(1).filter_map(|r| r.split_whitespace().next()).chain(l.split("gtf_filters ").skip(1).flat_map(|r| r.split([';', '#']).next().unwrap().split_whitespace().skip(1))))
         .filter(|w| w.starts_with(|c: char| c.is_ascii_lowercase()) && w.chars().all(|c| c.is_ascii_lowercase() || c == '-')).collect();
+    let used: std::collections::BTreeSet<&str> = used.into_iter().chain(src.lines().filter_map(|l| l.split('"').nth(1))).collect();
     assert_eq!(listed, used);
     let header: String = text.lines().take_while(|l| !l.starts_with("set -euo")).collect::<Vec<_>>().join("\n");
     let named = |w: &str| header.match_indices(w).any(|(i, _)| {

@@ -479,7 +479,7 @@ pub enum Cmd {
         #[arg(default_value_t = 4)]
         threads: usize,
     },
-    /// Reads and CPM per family and per group of near-identical copies, every read counted once (stage copies, RUSTLE_COPIES_CLUSTERS=1).
+    /// Reads and CPM per family and per group of near-identical copies, every read counted once (stage copies, RUSTLE_ON=copies-clusters).
     FamilyExpression {
         prefix: String,
         /// default PREFIX.copies.cluster_loci.tsv

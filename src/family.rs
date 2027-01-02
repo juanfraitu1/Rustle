@@ -42342,10 +42342,10 @@ pub mod denovo_pipeline {
         /// every unspliced read on a chromosome pooling into one `(chrom, [])` group that overruns
         /// MAX_SPLICED. Threshold-free (pure overlap), mirroring `thin_loci`'s single-linkage-by-span.
         pub fn cluster_unspliced(reads: &[PrimaryRead], min_reads: u32, k: usize) -> Vec<Skeleton> {
-            cluster_unspliced_split(reads, min_reads, k, crate::env_on("RUSTLE_UNSPLICED_BY_STRAND"))
+            cluster_unspliced_split(reads, min_reads, k, crate::step_on("unspliced-by-strand", false))
         }
 
-        /// `RUSTLE_UNSPLICED_BY_STRAND=1` (opt-in, row 2517; off = the pooled clustering, byte-identical): cluster the
+        /// `RUSTLE_ON=unspliced-by-strand` (opt-in, row 2517; off = the pooled clustering, byte-identical): cluster the
         /// forward and the reverse unspliced reads apart. Full-length reads are in transcript orientation, so the read
         /// orientation IS the strand; pooled, a locus with genes on both strands gave one long model whose strand vote
         /// fell under the margin and kept the `'+'` placeholder (RAB6D on A119b).

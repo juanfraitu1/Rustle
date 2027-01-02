@@ -7,7 +7,7 @@
 //!             (MCLW0, ...) with partners that have none; at the place of a member it changes no table
 //!   shares_family_locus "1"   (row 2666) two or more exons of an added transcript overlap those of another locus of its family on its strand. A locus that shares half of the
 //!             bases of the shorter one is the transcript's own place, not another. A label: nothing is dropped
-//!   primed    with --primed (row 2649; RUSTLE_FAMILY_PRIMED_DROP=1): an added unspliced transcript whose 3' end looks internally primed goes to
+//!   primed    with --primed (row 2649; RUSTLE_ON=family-primed-drop): an added unspliced transcript whose 3' end looks internally primed goes to
 //!             PRIMED.gtf instead of ADDED.gtf. The locus is a member either way: the tables are the same
 use super::{copy_fasta, write_copy_table, CopySource};
 use crate::copy_assign::primed_end;

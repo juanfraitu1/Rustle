@@ -583,6 +583,17 @@ pub fn env_on(key: &str) -> bool {
     }
 }
 
+/// `step_on` of tools/rustle_pipeline.sh, for the steps the program decides itself: a word in RUSTLE_OFF turns the step off, in
+/// RUSTLE_ON on; off wins. The driver refuses unknown words.
+pub fn step_on(word: &str, default: bool) -> bool {
+    step_of(word, default, &std::env::var("RUSTLE_OFF").unwrap_or_default(), &std::env::var("RUSTLE_ON").unwrap_or_default())
+}
+
+fn step_of(word: &str, default: bool, off: &str, on: &str) -> bool {
+    let has = |l: &str| l.split([',', ' ']).any(|w| w == word);
+    !has(off) && (default || has(on))
+}
+
 /// The older, laxer on/off rule of the experiment knobs: any value but empty or exactly `0` is on (so `true`, ` 0` and
 /// `no` are on, where [`env_on`] stops the run); unset or not UTF-8 = off.
 pub fn env_set(name: &str) -> bool {
@@ -653,6 +664,12 @@ mod shared_helper_tests {
     #[test]
     fn md5_is_md5() {
         assert_eq!(super::md5(b"").iter().map(|b| format!("{b:02x}")).collect::<String>(), "d41d8cd98f00b204e9800998ecf8427e");
+    }
+
+    #[test]
+    fn a_step_word_is_matched_whole_and_off_wins() {
+        assert!(crate::step_of("graph", true, "", "") && !crate::step_of("graph", false, "graph-sites", "graph-sites"));
+        assert!(!crate::step_of("graph", true, "nmd, graph", "graph") && crate::step_of("graph", false, "", "nmd,graph"));
     }
 
     #[test]

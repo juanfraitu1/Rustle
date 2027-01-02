@@ -5,10 +5,10 @@
 //!                                                                   shift_class.index / partners, shift_reads.count (stage `shiftdrop`)
 //!   rustle alt-ends GTF BAM FASTA OUT_GTF [THREADS]              (opt-in stage `altends`)
 //!   rustle long-intron-rival BAM FINAL.gtf OUT.gtf OUT.tsv [AS_WINDOW [THREADS]]
-//!                                                                   tools/long_intron_rival.py (RUSTLE_LONG_INTRON_RIVAL, default on;
+//!                                                                   tools/long_intron_rival.py (step word long-intron-rival, default on;
 //!                                                                   reads the BAM itself, no samtools)
 //!   rustle unspliced-relatives IN.gtf BAM AS_TABLE OUT.gtf [THREADS]
-//!                                                                   tools/unspliced_relatives.py (RUSTLE_UNSPLICED_RELATIVES=1)
+//!                                                                   tools/unspliced_relatives.py (RUSTLE_ON=unspliced-relatives)
 //! A line without the transcript_id a script reads with `.group(1)` is an error here as it is a crash there.
 use super::seed_pool::{scan_span, windows};
 use anyhow::{bail, ensure, Context, Result};
@@ -484,7 +484,7 @@ pub fn alt_ends(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize) ->
     Ok(())
 }
 
-// ---- template switching (register 2631, RUSTLE_TEMPLATE_SWITCH) ----
+// ---- template switching (register 2631, step word template-switch) ----
 
 /// Length of the direct repeat at the two edges of an intron, each side counted up to 15 bases. `don` / `acc`: the genome
 /// from 15 bases before to 15 after the first base of the intron, and of the base after it.

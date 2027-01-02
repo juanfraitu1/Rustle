@@ -5,6 +5,7 @@
 #   def = today's default seeding, --seed-pool own (every primary + alignments within 10 ms of the tie; one-read models on in both arms since round 4)
 set -uo pipefail
 source ${SLURM_SUBMIT_DIR:-.}/env.sh; A=$PAGES_RUNS
+grep -q "^step_on()" $RUSTLE_REPO/tools/rustle_pipeline.sh || { echo "this recipe names the steps as words (register row 2701): $RUSTLE_REPO is an older Rustle that would ignore them; use the recipe of that commit"; exit 2; }
 export PATH=$PAGES_PATH:$PATH RUSTLE_OFF=ptc,oneread-tier
 set +u; [ -z "$RUSTLE_ENV" ] || source $RUSTLE_ENV; set -u
 n=$SLURM_JOB_NAME; IFS=$'\t' read _ t b f r g < <(row samples.tsv $n); D=$A/runs/$n; mkdir -p $D/pri $D/def

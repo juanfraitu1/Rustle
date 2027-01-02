@@ -1,5 +1,5 @@
 //! Unspliced relatives joined to the family of the gene their reads are spliced like (register 1995; end of stage
-//! `families` when PREFIX.gtf holds models with `relative_of`, i.e. with RUSTLE_UNSPLICED_RELATIVES=1). The port of
+//! `families` when PREFIX.gtf holds models with `relative_of`, i.e. with RUSTLE_ON=unspliced-relatives). The port of
 //! tools/relative_links.py, byte for byte.
 //!   rustle relative-links PREFIX.gtf PREFIX.fam.copies.tsv OUT_PREFIX
 //! OUT_PREFIX.fam.links.tsv   one row per unspliced relative: where it is, its spliced gene, and the family the stage gave each

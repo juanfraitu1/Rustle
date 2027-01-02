@@ -2,7 +2,7 @@
 //! read-only sequences defined ONCE on the pooled reads:
 //!   rustle run all --bam a.bam,b.bam,... --samples a,b,... --fasta G --out PREFIX        the pooled run
 //!   rustle run placed --bam PREFIX.pooled.bam --fasta G --out PREFIX                     optional: sequences the genome lacks
-//!   RUSTLE_COPIES_CLUSTERS=1 rustle run copies --bam PREFIX.pooled.bam --fasta G --out PREFIX
+//!   RUSTLE_ON=copies-clusters rustle run copies --bam PREFIX.pooled.bam --fasta G --out PREFIX
 //!   rustle family-compare PREFIX design.tsv OUT_DIR [--contrast B:A] [--threads N]
 //! design.tsv = the one of the usage tests, with the BAM: `sample condition bam [covariate ...]` (say `donor`). Numbers enter as
 //! numbers. Every sample's BAM is counted on the pooled loci by the rule of `family-expression` (each read once).
@@ -219,7 +219,7 @@ fn count_sample(s: &Sample, prefix: &str, out: &str, threads: usize, placed: Opt
 pub(super) fn run(a: Args) -> Result<()> {
     let p = &a.prefix;
     for f in ["multicopy.gtf", "copies.gtf", "copies.copies.tsv", "copies.cluster_loci.tsv"] {
-        ensure!(Path::new(&format!("{p}.{f}")).exists(), "family_compare: missing {p}.{f} (run stage copies on the pooled BAM with RUSTLE_COPIES_CLUSTERS=1)");
+        ensure!(Path::new(&format!("{p}.{f}")).exists(), "family_compare: missing {p}.{f} (run stage copies on the pooled BAM with RUSTLE_ON=copies-clusters)");
     }
     let mut samples = read_design(&a.design)?;
     let conds: indexmap::IndexSet<String> = samples.iter().map(|s| s.condition.clone()).collect();

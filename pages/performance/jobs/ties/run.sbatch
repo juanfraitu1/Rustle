@@ -1,6 +1,7 @@
 #!/bin/bash
 #SBATCH -p singlenode -N1 -n1 -c 72 -t 04:00:00 -o log/%x.%j.out
 # arms L0 (no rule) of pages/pseudocode/rules/jobs/arms.sbatch, on primaries (L0) and with exact ties (L0own)
+# The switch names are those of the copy of Rustle it runs (5f111084); a newer one stops on them and prints the new word (header of tools/rustle_pipeline.sh).
 set -uo pipefail
 . /anvme/workspace/v138da13-rustle/pages_runs_2026-12-29c/rules_run/env
 N=/anvme/workspace/v138da13-rustle/ties_and_rules_2026-12-31; n=$SLURM_JOB_NAME

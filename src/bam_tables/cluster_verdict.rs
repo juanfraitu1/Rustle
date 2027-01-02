@@ -1,4 +1,4 @@
-//! tools/cluster_verdict.py in Rust, same bytes (register 2570; stage copies, RUSTLE_COPIES_CLUSTERS=1): the loci tied
+//! tools/cluster_verdict.py in Rust, same bytes (register 2570; stage copies, RUSTLE_ON=copies-clusters): the loci tied
 //! reads touch are compared with each other (minimap2 on PATH) and joined into clusters of near-identical sequence; a tied
 //! read is decided for a cluster when every alignment within --lead `ms` of its best lies in that one cluster.
 use super::{int, lines, Iv};

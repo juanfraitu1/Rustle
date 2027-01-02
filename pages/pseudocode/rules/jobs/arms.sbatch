@@ -9,6 +9,7 @@ PR=$PAGE_RUN; R=$PR/rules; D=$R/$SLURM_JOB_NAME; T=$PAGE_CODE/tools; mkdir -p $P
 IFS=$'\t' read _ grp BAM FA rest < <(awk -F'\t' -v n=$SLURM_JOB_NAME '$1==n' ${PAGE_SETS:-$SLURM_SUBMIT_DIR/sets.tsv}); eval "BAM=$BAM FA=$FA"; [ -s "$BAM" ] || { echo "no BAM for $SLURM_JOB_NAME"; exit 2; }
 ln -sf $(readlink -f $BAM) $PR/bam/$SLURM_JOB_NAME.bam; ln -sf $(readlink -f $BAM.bai) $PR/bam/$SLURM_JOB_NAME.bam.bai; BAM=$PR/bam/$SLURM_JOB_NAME.bam
 mkdir -p $D; [ -s $R/driver.sh ] || cp -p $T/rustle_pipeline.sh $R/driver.sh; cp -p $R/driver.sh $TMPDIR/base.sh
+grep -q "^step_on()" $TMPDIR/base.sh || { echo "this recipe names the steps as words (register row 2701): $R/driver.sh is an older Rustle that would ignore them; use the recipe of that commit"; exit 2; }
 G=RP_ASM_JUNCTIONS=majority
 F="--min-chain-reads=1 RUSTLE_DUP_COUNT=0"; S=--polish-junction-snap=off; J=--polish-junction-ratio=0
 I="--polish-isoform-fraction=0 --polish-spliced-share=0"; M="--polish-ism-ratio=0 --polish-retained-ratio=0"

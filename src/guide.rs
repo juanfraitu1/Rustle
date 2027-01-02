@@ -13,7 +13,7 @@ pub const END_TOL: i64 = 10;
 /// Shortest gap between two exons of a guide transcript that is read as an intron (as in `rustle psi`).
 pub const MIN_INTRON: i64 = 20;
 
-/// Default since 2026-12-29 (user; register 2680; `RUSTLE_GUIDE_CLOSE_GAPS=0` = off): joins sorted exons less than MIN_INTRON apart. RefSeq splits an exon by a
+/// Default since 2026-12-29 (user; register 2680; `RUSTLE_OFF=guide-close-gaps`): joins sorted exons less than MIN_INTRON apart. RefSeq splits an exon by a
 /// gap of 1 or 2 bases to repair a reading frame; as an intron no read can carry it.
 pub fn close_gaps(exons: &mut Vec<(i64, i64)>) {
     exons.dedup_by(|b, a| b.0 - a.1 < MIN_INTRON && {
@@ -105,7 +105,7 @@ pub fn verdict(guide: Option<&GuideSet>, ch: &Chain, reads: u32) -> Verdict {
     floor(reads)
 }
 
-/// Opt-in `RUSTLE_GUIDE_PARTIAL=1` (register 2327, Amendment 2): a read with intron chain `ch` aligned over `start..end` fits
+/// Opt-in `RUSTLE_ON=guide-partial` (register 2327, Amendment 2): a read with intron chain `ch` aligned over `start..end` fits
 /// path `g` at intron `j` when the chain is a contiguous run of the path from there and neither read end runs more than
 /// END_TOL bases into the path's neighbouring intron. A guide chain no read carries whole is added when a primary read fits
 /// it and no other path (guide chains plus assembled chains the guide does not explain).
@@ -114,7 +114,7 @@ pub fn fits(g: &Chain, j: usize, ch: &Chain, start: i64, end: i64) -> bool {
     k <= g.len() && g[j..k] == ch[..] && (j == 0 || start >= g[j - 1].1 - END_TOL) && (k == g.len() || end <= g[k].0 + END_TOL)
 }
 
-/// Default since 2026-12-10 (user; register 2328, the gate of StringTie -G; `RUSTLE_GUIDE_JUNCTIONS=0` = off): a guide chain no read carries whole is added
+/// Default since 2026-12-10 (user; register 2328, the gate of StringTie -G; `RUSTLE_OFF=guide-junctions`): a guide chain no read carries whole is added
 /// when every one of its introns is in a primary read (`seen`) and `fit` >= 1 primary reads fit it (other paths or not).
 pub fn gated(g: &Chain, seen: &crate::types::HashSet<(i64, i64)>, fit: u32) -> bool {
     fit > 0 && g.iter().all(|x| seen.contains(x))

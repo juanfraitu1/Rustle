@@ -38,8 +38,8 @@ Served files handled here:
      workspace pages_runs_2026-12-25/rules_run); es, heart and OR6737 are the runs of 23 and 24 Dec. manifest.tsv lists the older runs.
    - Since 28 Dec 2026 all six sets are one run at 2969cfae (family step off by default: the arm fam0 is not run, the folder SET/fam0 is a link to the base run); runs in the workspace
      pages_runs_2026-12-28/rules_run. SLICE=k/n runs every n-th arm of a set, to split a set over several jobs.
-   - Since 29 Dec 2026 all six sets are one run at 719624c0 (workspace pages_runs_2026-12-29b/rules_run), with the arms mis0 (RUSTLE_MISALIGNED=0) and cont0 (RUSTLE_CONTAINED=0). A new arm needs its name in OFF of src/annot_utils/chain_eval.rs.
-   - Since the night of 29 Dec 2026 all six sets are one run at 5f111084 (workspace pages_runs_2026-12-29c/rules_run), with the arms sep0 (RUSTLE_SEPARATE_LOCI=0), prim0 (RUSTLE_PRIMED_PIECES=0) and unsp0 (RUSTLE_UNSPANNED=0).
+   - Since 29 Dec 2026 all six sets are one run at 719624c0 (workspace pages_runs_2026-12-29b/rules_run), with the arms mis0 (RUSTLE_OFF=misaligned) and cont0 (RUSTLE_OFF=contained). A new arm needs its name in OFF of src/annot_utils/chain_eval.rs.
+   - Since the night of 29 Dec 2026 all six sets are one run at 5f111084 (workspace pages_runs_2026-12-29c/rules_run), with the arms sep0 (RUSTLE_OFF=separate-loci), prim0 (RUSTLE_OFF=primed-pieces) and unsp0 (RUSTLE_OFF=unspanned).
    Since 30 Dec 2026 the tab shows right transcripts (of 100 reported, summed over the three simulated and the three real sets) in place of wrong ones, spike-ins as a third
      answer key and four example genes. The example rule is in jobs/right.py. After a rerun read the captions of the examples again: the genes can change.
    Without any GTF: rules/tables/patterns.SET.tsv holds, for every combination of arms, how many distinct intron chains

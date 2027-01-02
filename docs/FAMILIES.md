@@ -1646,7 +1646,7 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   Rows 2514 / 2515 / 2518: since 2026-12-19 a record under the identity floor is no longer dropped whole. Its stretches
   whose 1 kb windows all reach the floor count as hits, and a copy that needs such a stretch must carry >= 1/3 of the
   gene's exon bases (Ren 2026's one third). On Ren's held-out half recall 0.778 -> 0.843, precision 0.923 -> 0.915, +10 s;
-  on the ape genomes against Yoo's table recall 0.881 -> 0.990, precision 0.831 -> 0.840. `RUSTLE_EXPANSIONS_SEGMENTS=0`
+  on the ape genomes against Yoo's table recall 0.881 -> 0.990, precision 0.831 -> 0.840. `RUSTLE_OFF=expansions-segments`
   = before. Using found copies as new queries (3 rounds) fails precision and time with or without the guard: it follows
   duplicons shared between unrelated genes (ARL17B, LRRC37B, NBPF); not in the tool.
   Row 2519: a class `repeat` for copies that are >= 0.8 soft-masked (BRD7: 312 "copies" are one 6 kb repeat inside the
@@ -4139,7 +4139,7 @@ Switches of stage `graph` (all opt-in, user 2026-12-22):
 
 | switch | effect |
 |---|---|
-| `RUSTLE_GRAPH_SITES=1` | `sites.tsv`, `family.sites.tsv`: ALLELE rows only (row 2595) |
+| `RUSTLE_ON=graph-sites` | `sites.tsv`, `family.sites.tsv`: ALLELE rows only (row 2595) |
 | `RUSTLE_PANEL=DIR` (with the above) | `family.panel_sites.tsv`: how many panel sequences carry the sample's base at each phased site (HG002 134 / 139, A119b 283 / 294 of covered PASS sites are panel alleles; `editing` sites 0 / 19) |
 | `RUSTLE_GRAPH_PSV=near` (with the first) | PSV rows between copies >= 0.99 identical, read base by base between shared nodes; an allele at such a position is MIXED |
 | `RUSTLE_GRAPH_PSV=anchor` / `bubble` | PSV rows between any two copies (row 2594) / the rows before 2026-12-22 |
