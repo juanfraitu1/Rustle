@@ -65,6 +65,7 @@ s = open(D + '/template.html').read()
 for k, v in (('/*FIG*/', F), ('/*STACK*/', S)): assert s.count(k) == 1, k; s = s.replace(k, json.dumps(v, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/'))
 for k, f in F.items():
     assert f'data-fig="{k}"' in s, k
+    assert all(p.get('bar') or p['ax'][0] == 0 for p in f['panels']), k   # the switch draws bars from 0
     for p in f['panels']: assert len(p['v']) == len(f['rows']) and all(p['ax'][0] <= x.get(q, x['v']) <= p['ax'][1] + 1e-9 for r in p['v'] if r for x in r if x for q in ('v', 'lo', 'hi')), (k, p['t'])   # no dot off its axis
 for k in S: assert f'data-stack="{k}"' in s, k
 for w in ('bambu', 'mandalorion', 'lyric', 'talon', 'isotools', 'spectra', 'iso_ib', 'rnaspades', 'lapa'): assert w not in s.lower(), w   # only the four tools of the thesis

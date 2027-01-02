@@ -18,13 +18,14 @@ svg{display:block;width:100%;height:auto}svg text{font-size:14px;fill:var(--ink)
 .bar{display:flex;gap:2px;height:20px}.bar i{display:block;min-width:0;overflow:hidden;font:600 12px/20px var(--t-sans);text-align:center;border-radius:2px}
 .k0{background:var(--accent);color:var(--bg)}.k1{background:color-mix(in srgb,var(--accent) 45%,var(--bg));color:var(--ink)}.k2{background:#d9a63a;color:#12191c}.k3{background:#c2603a;color:#fff}.k4{background:var(--muted);color:var(--bg)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:26px 48px}.two>div{display:flex;flex-direction:column;gap:10px;min-width:0}.two h3{margin:0}
+.bars .key i:not(.q){border-radius:2px}.sw{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 20px}.sw>div{display:flex}.sw button{font:600 14px/1 var(--t-sans);min-height:36px;padding:0 14px;border:1px solid var(--ink);background:none;color:var(--ink);cursor:pointer;border-radius:0}.sw button+button{border-left:0}.sw button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .half{max-width:900px}details{border-top:1px solid var(--line)}summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:650}details>div{display:flex;flex-direction:column;gap:12px;padding-bottom:18px}dl{margin:0;display:grid;gap:10px;max-width:80ch}dt{font-weight:650}dd{margin:0}
 </style>
 </head>
 <body>
 <main>
 <header><h1>LRGASP benchmark</h1>
-<p style="margin-top:12px">Four tools on the PacBio cDNA reads of the LRGASP consortium, scored with the measures of its paper (Nature Methods 2024). Every tool got the same alignments. The number beside each chart is the value of the dot; hover for the counts.</p>
+<p style="margin-top:12px">Four tools on the PacBio cDNA reads of the LRGASP consortium, scored with the measures of its paper (Nature Methods 2024). Every tool got the same alignments. The number beside each chart is the value drawn; hover for the counts. Every section can show its charts as dots or as bars.</p>
 <div class="key" style="margin-top:12px"><span><i class="o"></i>without the annotation</span><span><i></i>with the annotation</span></div></header>
 
 <section id="spike-ins"><h2>Spike-ins: RNAs of known structure</h2>
@@ -48,9 +49,9 @@ svg{display:block;width:100%;height:auto}svg text{font-size:14px;fill:var(--ink)
 <section id="quantification"><h2>Amounts</h2>
 <h3>Simulated reads: against the true amount</h3><div data-fig="qsim"></div>
 <h3>Spike-ins: against the amount added</h3>
-<p>176 RNAs in four samples. Dot = mean of the samples, line = lowest to highest. Most of the difference between the tools is in the RNAs they miss: on the shared ones they are close.</p><div data-fig="qspike"></div>
+<p>176 RNAs in four samples. Dot or bar = mean of the samples, line = lowest to highest. Most of the difference between the tools is in the RNAs they miss: on the shared ones they are close.</p><div data-fig="qspike"></div>
 <h3>Replicates and a mix of two samples: no truth, only agreement</h3>
-<p>Three replicates of each of four samples; dot = mean of the samples, line = lowest to highest. The mix is one library of H1 stem cells and endoderm; the expected amount comes from the two pure samples. For the pooled assembly the areas under the paper's curves order the tools differently: see “Three more replicate measures”.</p><div data-fig="rep"></div>
+<p>Three replicates of each of four samples; dot or bar = mean of the samples, line = lowest to highest. The mix is one library of H1 stem cells and endoderm; the expected amount comes from the two pure samples. For the pooled assembly the areas under the paper's curves order the tools differently: see “Three more replicate measures”.</p><div data-fig="rep"></div>
 <details><summary>Three more replicate measures</summary><div><p>The areas are those of the curves in the paper. Resolution entropy depends strongly on the single highest amount, and the published values could not be reproduced.</p><div data-fig="area"></div></div></details></section>
 
 <section id="validity"><h2>Details</h2><div>
@@ -87,6 +88,7 @@ const FIG=/*FIG*/,ST=/*STACK*/;
 const $$=s=>[...document.querySelectorAll(s)],esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const neg=s=>s.replace('-','\u2212'),FM={r2:v=>(v+1e-9).toFixed(2),r3:v=>v.toFixed(3),r4:v=>v.toFixed(4),pc:v=>(100*v).toFixed(v<.0995&&v>0?1:0)+' %',n:v=>Math.round(v).toLocaleString('en-US'),s1:v=>neg((v>0?'+':'')+(100*v).toFixed(Math.abs(v)<.1?1:0))};
 const tk=(v,f)=>v===0?'0':f==='pc'?Math.round(100*v)+' %':f==='s1'?neg((v>0?'+':'')+Math.round(100*v)):f==='n'?Math.round(v).toLocaleString('en-US'):String(+v.toFixed(f==='r4'?3:2));
+let BAR=false;   // the switch Dots / Bars: every axis that is not already a bar chart starts at 0 (build.py checks)
 // one figure = rows named once at the left, one column per measure
 function draw(box){const F=FIG[box.dataset.fig],W=box.clientWidth;if(!W)return;
  const two=F.marks.length>1,long=(F.w||0)>200,over=long&&W<680,L=over?0:F.w||84,need=two?235:205,n=F.panels.length,fit=Math.max(1,Math.min(n,Math.floor((W-L)/need))),per=Math.ceil(n/Math.ceil(n/fit)),pw=(W-L)/per,num=two?110:62,RH=over?44:two?30:26,T=20;
@@ -95,13 +97,15 @@ function draw(box){const F=FIG[box.dataset.fig],W=box.clientWidth;if(!W)return;
   const heads=()=>F.rows.forEach((r,i)=>{const[t,h]=Y[i];g+=r.h?`<text class="h" x="0" y="${t+20}">${esc(r.h)}</text>`:`<text x="0" y="${over?t+16:t+h/2+5}">${esc(r.n)}</text>`});
   ps.forEach((p,k)=>{const x0=L+k*pw+10,x1=L+(k+1)*pw-num-14,X=v=>x0+(Math.min(Math.max(v,p.ax[0]),p.ax[1])-p.ax[0])/(p.ax[1]-p.ax[0])*(x1-x0),t3=p.ax[0]<0?[p.ax[0],0,p.ax[1]]:[0,p.ax[1]/2,p.ax[1]];
    t3.forEach((v,j)=>g+=`<path d="M${X(v)} ${T-3}V${H-4}" stroke="var(--line)"/><text class="q" x="${X(v)}" y="11" text-anchor="middle">${j===1&&v?'':tk(v,p.f)}</text>`);
-   if(two)F.marks.forEach((m,j)=>g+=`<circle cx="${x1+12+55*j+37}" cy="8" r="4" fill="${m[1]?'none':'var(--ink)'}" stroke="var(--ink)" stroke-width="1.6"/>`);
+   if(two)F.marks.forEach((m,j)=>g+=`<rect x="${x1+12+55*j+33}" y="4" width="8" height="8" rx="${BAR?1:4}" fill="${m[1]?'none':'var(--ink)'}" stroke="var(--ink)" stroke-width="1.6"/>`);
    if(p.ref!=null)g+=`<path d="M${X(p.ref)} ${T-3}V${H-4}" stroke="var(--ink)" stroke-dasharray="4 4"/>`;
    F.rows.forEach((r,i)=>{const v=p.v[i];if(r.h||!v)return;const[t,h]=Y[i],c=over?t+30:t+h/2,col=`var(--${r.c})`;
     g+=`<rect class="cell" x="${x0-8}" y="${over?t+20:t}" width="${pw-6}" height="${over?20:h}" data-t="${esc([r.n+', '+p.t,...v.map((m,j)=>m?`${two?F.marks[j][0]+': ':''}${FM[p.f](m.v)}${m.t?' ('+m.t+')':''}`:'').filter(z=>z)].join('\n'))}"/>`;
     v.forEach((m,j)=>{const cy=two?c+(j?6:-6):c,o=F.marks[j][1],nx=two?x1+12+55*j+51:x1+62;
      g+=`<text class="v" x="${nx}" y="${c+5}" text-anchor="end">${m?FM[p.f](m.v):'–'}</text>`;if(!m)return;
      if(p.bar){const z=X(0),e=X(m.v),ok=p.good&&(p.good>0?m.v>=p.ref:m.v<=p.ref);g+=`<rect pointer-events="none" x="${Math.min(z,e)}" y="${cy-6}" width="${Math.max(Math.abs(e-z),1.5)}" height="12" rx="2" fill="${p.good&&!ok?'var(--muted)':col}"/>`;return}
+     if(BAR){const a=X(0),b=X(m.v);g+=`<rect pointer-events="none" x="${a}" y="${cy-4.5}" width="${m.v?Math.max(b-a,1.5):0}" height="9" fill="${o?'var(--bg)':col}" stroke="${col}" stroke-width="1.6"/>`;
+      if(m.lo!=null)g+=`<path pointer-events="none" d="M${X(m.lo)} ${cy}H${X(m.hi)}M${X(m.lo)} ${cy-3.5}v7M${X(m.hi)} ${cy-3.5}v7" stroke="var(--bg)" stroke-width="4"/><path pointer-events="none" d="M${X(m.lo)} ${cy}H${X(m.hi)}M${X(m.lo)} ${cy-3.5}v7M${X(m.hi)} ${cy-3.5}v7" stroke="var(--ink)" stroke-width="1.5"/>`;return}
      if(m.lo!=null)g+=`<path pointer-events="none" d="M${X(m.lo)} ${cy}H${X(m.hi)}" stroke="${col}" stroke-width="3" stroke-opacity=".45" stroke-linecap="round"/>`;
      g+=`<circle pointer-events="none" cx="${X(m.v)}" cy="${cy}" r="4.6" fill="${o?'var(--bg)':col}" stroke="${col}" stroke-width="2"/>`})})});
   heads();
@@ -112,6 +116,9 @@ $$('[data-stack]').forEach(b=>{const S=ST[b.dataset.stack];b.className='st';b.in
  return`<span>${esc(r.n)}</span><div class="bar" role="img" aria-label="${esc(S.parts.map((p,i)=>`${p} ${q[i].toFixed(1)} %`).join(', '))}">${q.map((x,i)=>`<i class="k${i}" style="flex:${x} 0 0" data-t="${esc(`${r.n}\n${S.parts[i]}: ${x.toFixed(1)} %${t>200?' ('+r.v[i].toLocaleString('en-US')+')':''}`)}">${x>=6?x.toFixed(0)+' %':''}</i>`).join('')}</div><span class="e">${r.e}</span>`}).join('')});
 $$('[data-key]').forEach(b=>b.innerHTML=ST[b.dataset.key].parts.map((p,i)=>`<span><i class="q k${i}"></i>${esc(p)}</span>`).join(''));
 const all=()=>$$('[data-fig]').forEach(draw);all();let w=innerWidth,z;addEventListener('resize',()=>{clearTimeout(z);z=setTimeout(()=>{if(innerWidth!==w){w=innerWidth;all()}},120)});
+// the switch beside the heading of each section with such charts; one click changes all of them
+$$('section').filter(x=>x.querySelector('[data-fig]')).forEach(x=>{const h=x.querySelector('h2'),d=document.createElement('div');d.className='sw';h.replaceWith(d);d.append(h);d.insertAdjacentHTML('beforeend','<div role="group" aria-label="Draw the charts as"><button type="button" aria-pressed="true">Dots</button><button type="button" aria-pressed="false">Bars</button></div>')});
+addEventListener('click',e=>{const b=e.target.closest?.('.sw button');if(!b)return;BAR=b.textContent==='Bars';document.body.classList.toggle('bars',BAR);$$('.sw button').forEach(q=>q.setAttribute('aria-pressed',(q.textContent==='Bars')===BAR));all()});
 $$('details').forEach(d=>d.addEventListener('toggle',()=>d.querySelectorAll('[data-fig]').forEach(draw)));
 const tip=document.createElement('div');tip.id='tip';tip.hidden=true;document.body.append(tip);
 const show=e=>{const t=e.target.dataset?.t;tip.hidden=!t;if(!t)return;tip.textContent=t;tip.style.left=Math.max(8,Math.min(e.pageX+14,document.documentElement.clientWidth-300))+'px';tip.style.top=e.pageY+16+'px'};
