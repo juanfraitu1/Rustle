@@ -1618,6 +1618,7 @@ Side files of `all` since 2026-11-14, read by no stage: `PREFIX.earlyends.gtf` (
 `RUSTLE_EARLYENDS=0` off) and `PREFIX.capstarts.gtf` (`PREFIX.gtf` plus nested starts with a capped read cluster, rows 1717 / 1720,
 `RUSTLE_CAPSTARTS=0` off; not written for a library without cap G). `assemble` also runs `rustle check-reads`, a warnings-only check
 for untrimmed polyA tails and unoriented reads. Summary: `ASSEMBLY_ENDS_2026-11-14.md`.
+A step of `PREFIX.final.gtf` that fails gives a WARNING and the run goes on without it; `all` repeats these warnings as its last lines (row 2700).
 Ambiguity report (2026-11-15, descriptive): `tools/family_ambiguity.py BAM.as_table.tsv PREFIX.fam.copies.tsv OUT [SKIP.txt]` writes
 `OUT.ambiguity.{families,copies}.tsv` (molecules with primary MAPQ < 10, exact AS tie, rival within 10 AS; `dark` = >= 10 molecules
 and >= 0.9 MAPQ < 10). The same question on the read classes of stage `copies` (2026-12-07, descriptive, called by no stage):
