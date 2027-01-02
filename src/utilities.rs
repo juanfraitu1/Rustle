@@ -2225,70 +2225,80 @@ mod seed_pool {
         let part = |i: usize| format!("{out}.part.{i:06}");
         let pool = rustle::pool(threads)?;
         let states: Vec<S> = pool.install(|| names.par_iter().enumerate().map(|(id, c)| prep(c, id)).collect::<Result<_>>())?;
-        let res: Result<Vec<(Vec<C>, bam_file::Index)>> = pool.install(|| {
-            pieces
-                .par_iter()
-                .enumerate()
-                .map(|(i, wins)| {
-                    let mut w = noodles_bam::io::Writer::from(bgzf(&part(i))?);
-                    let mut index = bam_file::Index::default();
-                    let c = wins.iter().map(|&(id, win)| job(&states[id], &names[id], id, win, &mut |r, edit| {
-                        use noodles_sam::alignment::io::Write as _;
-                        let from = u64::from(w.get_ref().virtual_position());
-                        let place = if let Some(edit) = edit {
-                            let mut b = noodles_sam::alignment::RecordBuf::try_from_alignment_record(&header, r)?;
-                            edit(&mut b);
-                            w.write_alignment_record(&header, &b)?;
-                            place(id, &b)? // where the edit put it
-                        } else {
-                            w.write_record(&header, r)?;
-                            place(id, r)?
-                        };
-                        index.add(place, from, w.get_ref().virtual_position().into())
-                    })).collect::<Result<Vec<C>>>()?;
-                    w.into_inner().finish()?;
-                    Ok((c, index))
-                })
-                .collect()
-        });
-        let clean = |r: Result<Vec<(Vec<C>, bam_file::Index)>>| r.inspect_err(|_| (0..pieces.len()).for_each(|i| drop(std::fs::remove_file(part(i)))));
-        let res = clean(res)?;
-        // header block + every part without its 28-byte end marker + one end marker
+        // OUT = header block + every part without its 28-byte end marker + one end marker. One thread appends the parts while the
+        // others still write later ones (row 2700: joined at the end, a 41 GB pool took 40 s more and twice its size on disk)
         const EOF: u64 = 28;
         let tmp = format!("{out}.tmp");
-        let mut w = noodles_bam::io::Writer::from(bgzf(&tmp)?);
-        w.write_header(&header)?;
-        drop(w.into_inner().finish()?);
-        let mut f = std::fs::OpenOptions::new().read(true).write(true).open(&tmp)?;
-        let (len, mut eof) = (f.metadata()?.len(), [0u8; EOF as usize]);
-        f.seek(std::io::SeekFrom::Start(len - EOF))?;
-        f.read_exact(&mut eof)?;
-        f.set_len(len - EOF)?;
-        // every part goes to its own place in OUT, several at a time (register 2356: copied one after another, the parts
-        // took longer than reading the BAM)
-        use std::os::unix::fs::FileExt;
-        let mut at = vec![len - EOF];
-        for i in 0..pieces.len() {
-            let n = std::fs::metadata(part(i))?.len();
-            ensure!(n >= EOF, "{}: short part", part(i));
-            at.push(at[i] + n - EOF);
-        }
-        f.set_len(at[pieces.len()] + EOF)?;
-        pool.install(|| {
-            (0..pieces.len()).into_par_iter().try_for_each(|i| -> Result<()> {
-                let n = (at[i + 1] - at[i]) as usize;
-                if n > 0 {
-                    f.write_all_at(&std::fs::read(part(i))?[..n], at[i])?;
+        let (done, parts) = std::sync::mpsc::channel::<usize>();
+        let join = || -> Result<Vec<u64>> {
+            let mut w = noodles_bam::io::Writer::from(bgzf(&tmp)?);
+            w.write_header(&header)?;
+            drop(w.into_inner().finish()?);
+            let mut f = std::fs::OpenOptions::new().read(true).write(true).open(&tmp)?;
+            let (len, mut eof) = (f.metadata()?.len(), [0u8; EOF as usize]);
+            f.seek(std::io::SeekFrom::Start(len - EOF))?;
+            f.read_exact(&mut eof)?;
+            f.seek(std::io::SeekFrom::Start(len - EOF))?;
+            let (mut at, mut ready) = (vec![len - EOF], vec![false; pieces.len()]);
+            for i in parts {
+                ready[i] = true;
+                while ready.get(at.len() - 1) == Some(&true) {
+                    let p = part(at.len() - 1);
+                    let n = std::fs::metadata(&p)?.len();
+                    ensure!(n >= EOF, "{p}: short part");
+                    let copied = std::io::copy(&mut std::fs::File::open(&p)?.take(n - EOF), &mut f)?;
+                    ensure!(copied == n - EOF, "{p}: short read");
+                    std::fs::remove_file(&p)?;
+                    at.push(at[at.len() - 1] + copied);
                 }
-                Ok(std::fs::remove_file(part(i))?)
-            })
-        })?;
-        f.write_all_at(&eof, at[pieces.len()])?;
-        drop(f);
+            }
+            f.write_all(&eof)?;
+            Ok(at)
+        };
+        let write = |i: usize| -> Result<(Vec<C>, bam_file::Index)> {
+            let mut w = noodles_bam::io::Writer::from(bgzf(&part(i))?);
+            let mut index = bam_file::Index::default();
+            let c = pieces[i].iter().map(|&(id, win)| job(&states[id], &names[id], id, win, &mut |r, edit| {
+                use noodles_sam::alignment::io::Write as _;
+                let from = u64::from(w.get_ref().virtual_position());
+                let place = if let Some(edit) = edit {
+                    let mut b = noodles_sam::alignment::RecordBuf::try_from_alignment_record(&header, r)?;
+                    edit(&mut b);
+                    w.write_alignment_record(&header, &b)?;
+                    place(id, &b)? // where the edit put it
+                } else {
+                    w.write_record(&header, r)?;
+                    place(id, r)?
+                };
+                index.add(place, from, w.get_ref().virtual_position().into())
+            })).collect::<Result<Vec<C>>>()?;
+            w.into_inner().finish()?;
+            Ok((c, index))
+        };
+        let (at, res) = std::thread::scope(|s| {
+            let joiner = s.spawn(join);
+            // the pieces are handed out in their order, so that the parts can be joined soon after they are written
+            let res: Result<Vec<_>> = pool.install(|| {
+                (0..pieces.len()).par_bridge().map_with(done, |done, i| {
+                    let x = write(i)?;
+                    done.send(i).context("the parts could not be joined")?; // the joiner's own error is reported below
+                    Ok((i, x))
+                }).collect()
+            });
+            (joiner.join().expect("the joining thread"), res)
+        });
+        let (at, mut res) = match (at, res) {
+            (Ok(at), Ok(res)) => (at, res),
+            (at, res) => {
+                (0..pieces.len()).map(part).chain([tmp]).for_each(|p| drop(std::fs::remove_file(p)));
+                return Err(at.err().or(res.err()).unwrap());
+            }
+        };
+        res.sort_unstable_by_key(|x| x.0);
         std::fs::rename(&tmp, out)?;
         let mut index = bam_file::Index::default();
         let mut found = Vec::new();
-        for (i, (c, x)) in res.into_iter().enumerate() {
+        for (i, (c, x)) in res {
             found.extend(c);
             index.append(x, at[i]);
         }
@@ -2768,6 +2778,25 @@ mod seed_pool {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn a_failed_piece_stops_the_pool_and_leaves_no_file() {
+            let d = std::env::temp_dir().join(format!("pool_parts_{}", std::process::id()));
+            std::fs::create_dir_all(&d).unwrap();
+            let bam = concat!(env!("CARGO_MANIFEST_DIR"), "/test_data/synthetic_family/reads_sorted.bam");
+            let out = d.join("pool.bam").to_string_lossy().to_string();
+            let run = |fail: bool| super::per_piece(bam, &out, 4, |_, _| Ok(()), |_, c, _, w, put| {
+                super::scan_span(bam, c, w, |r| put(r, false))?;
+                anyhow::ensure!(!fail, "this piece fails");
+                Ok(())
+            });
+            let files = || std::fs::read_dir(&d).unwrap().count();
+            assert!(run(true).unwrap_err().to_string().contains("this piece fails"));
+            assert_eq!(files(), 0);
+            run(false).unwrap();
+            assert_eq!(files(), 2, "the pool and its index");
+            std::fs::remove_dir_all(&d).unwrap();
+        }
 
         #[test]
         fn ties_and_anchored_bases_follow_the_scripts() {
@@ -3852,20 +3881,27 @@ pub mod one_read {
         let contigs: Vec<String> = bam_contigs(bam)?.into_iter().filter(|c| want.contains_key(c.as_str())).collect();
         let scans = prim_scans(bam, &contigs, threads, |c| (&want[c], None))?;
         let scans: HashMap<&str, _> = contigs.iter().map(String::as_str).zip(scans).collect();
-        let has: HashMap<&str, _> = scans.iter().map(|(c, s)| (*c, by_intron(&s.0))).collect();
         let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
-        let mut n = 0;
+        // the candidates side by side, as in `clean`; `keep` has their order
+        let keep: Vec<bool> = pool(threads)?.install(|| {
+            use rayon::prelude::*;
+            let has: HashMap<&str, _> = scans.par_iter().map(|(c, s)| (*c, by_intron(&s.0))).collect();
+            cand.iter()
+                .collect::<Vec<_>>()
+                .par_iter()
+                .map(|((c, ch), x)| {
+                    let Some((prim, _)) = scans.get(c) else { return Ok(false) };
+                    if prim.get(ch) != Some(&1) || !junction_ok(ch, &others(ch, prim, &has[c])) {
+                        return Ok(false);
+                    }
+                    let (o, p) = super::gtf_ptc::call_fa(&fa, c, &x.ex, x.strand)?;
+                    Ok(p == 0 && o >= MIN_ORF)
+                })
+                .collect::<Result<_>>()
+        })?;
+        let n = keep.iter().filter(|k| **k).count();
         let mut w = std::io::BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
-        for ((c, ch), x) in &cand {
-            let Some((prim, _)) = scans.get(c) else { continue };
-            if prim.get(ch) != Some(&1) || !junction_ok(ch, &others(ch, prim, &has[c])) {
-                continue;
-            }
-            let (o, p) = super::gtf_ptc::call_fa(&fa, c, &x.ex, x.strand)?;
-            if p != 0 || o < MIN_ORF {
-                continue;
-            }
-            n += 1;
+        for x in cand.values().zip(&keep).filter_map(|(x, k)| k.then_some(x)) {
             for l in &x.lines {
                 // the 1-read run reuses ids of other default transcripts
                 let l = tid_suffix(l, ".oneread");
