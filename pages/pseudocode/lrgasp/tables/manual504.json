@@ -3,13 +3,13 @@
   "truth": 87,
   "truth_known": 44,
   "truth_novel": 43,
-  "chains_in_loci": 47,
-  "found": 47,
+  "chains_in_loci": 46,
+  "found": 46,
   "found_known": 38,
-  "found_novel": 9,
-  "sensitivity": 0.5402,
+  "found_novel": 8,
+  "sensitivity": 0.5287,
   "sensitivity_known": 0.8636,
-  "sensitivity_novel": 0.2093,
+  "sensitivity_novel": 0.186,
   "precision": 1.0
  },
  "StringTie": {

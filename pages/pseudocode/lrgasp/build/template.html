@@ -79,7 +79,7 @@ svg{display:block;width:100%;height:auto}svg text{font-size:14px;fill:var(--ink)
 <p>Reads: three replicates per sample, oriented by their poly(A) tail, tail cut, mapped with minimap2 to the consortium's genome. Transcripts classified with SQANTI3 6.1 and the consortium's files.</p>
 <p>StringTie 3.0.3 (<code>-L</code>); FLAIR 3.0.1 (<code>collapse --trust_ends --allow_paralogs</code>); IsoQuant 4.1.0 (<code>-d pacbio_ccs --use_secondary</code>, told that the tails were cut). Rustle uses secondary alignments, so FLAIR and IsoQuant run with their switch for them; StringTie has none. Unspliced StringTie transcripts got the strand of their reads.</p>
 <p>The scoring script reproduces 154 of 154 published values for the transcripts. For the amounts it reproduces the published simulation values of one submitted run, its replicate measures within 0.007 and its mix within 0.011.</p>
-<p>The published mouse tables used a CAGE file of another genome version; the same file is used here so that the values compare with the paper. With the right file, Rustle's supported known transcripts rise from 76 to 83 %.</p>
+<p>The published mouse tables used a CAGE file of another genome version; the same file is used here so that the values compare with the paper. In a test in December 2026 the right file raised the share of Rustle's known transcripts with support from 76 to 83 %.</p>
 <p>Not measured: nanopore libraries, the manatee sample, reads covering each transcript, end support from QuantSeq.</p></div></details></div></section>
 <p class="s">Reads, genomes, annotations and published evaluations: cgl.gi.ucsc.edu/data/LRGASP. Formulas: github.com/LRGASP/lrgasp-challenge-1-evaluation.</p>
 </main>
