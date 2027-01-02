@@ -212,6 +212,9 @@ fn the_post_step_switches_and_the_cluster_rule_refuse_other_values() {
     }
     let o = families(&dir, &[("RUSTLE_MONO_RULE", "fallback,either"), ("RUSTLE_ONEREAD", "0"), ("RUSTLE_MONO_MIN_READS", "5")]);
     assert!(o.status.success(), "{}", err(&o));
+    // a name nobody reads is said, and only that one
+    let o = families(&dir, &[("RUSTLE_MISALIGND", "0"), ("RUSTLE_MISALIGNED", "0")]);
+    assert!(o.status.success() && err(&o).contains("RUSTLE_MISALIGND is set but is no switch") && err(&o).matches("is no switch").count() == 1, "{}", err(&o));
 }
 
 #[test]

@@ -1290,6 +1290,14 @@ case "$STAGE" in
     awk -F'\t' 'NR == FNR { g[$1] = $2; next } ($1 in g) && g[$1] == $2 { ok = 1; exit } END { exit !ok }' "$FASTA.fai" - <<< "$_nc" \
       || { echo "[rustle_pipeline] no contig of $BAM is in $FASTA with the same length: the reads were aligned to another genome" >&2; exit 2; };;
 esac
+# A mistyped switch would change nothing and say nothing (audit 2027-01-02): every exported RUSTLE_ name that neither the scripts nor the program holds is named.
+case "$STAGE" in
+  *) if [ "${RP_OWNER_PID:-}" = "$$" ] && [ -x "$BIN/rustle" ]; then
+      for v in $(compgen -e RUSTLE_ || true); do
+        grep -qw "$v" "$0" "$RP_DRIVER_DIR/rustle_samples.sh" || grep -qaF "$v" "$BIN/rustle" || echo "[rustle_pipeline] WARNING: $v is set but is no switch of this version: it changes nothing (mistyped?)" >&2
+      done
+    fi;;
+esac
 # Long reads only (user 2026-12-19, before publishing): `rustle check-bam` reads the first 20,000 records (0.1 s). Short reads
 # (exit 3) are refused; a BAM without minimap2's multimappers or =/X CIGARs (exit 4) gets the `map` command that realigns it
 # Rustle's way, run here and continued on when a person answers yes at a terminal. Top-level call only, before the lock (a refusal leaves no file); a binary
