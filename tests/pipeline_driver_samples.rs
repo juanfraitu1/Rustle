@@ -263,6 +263,17 @@ fn a_named_stage_waits_for_no_one_but_refuses_beside_a_writer() {
     }
 }
 
+/// Two runs on one prefix: the second stops before it writes the pooled BAM (the lock was taken only after the pool).
+#[test]
+fn a_second_multi_sample_run_stops_before_the_pool() {
+    let d = scratch("pool_lock");
+    let b = two(&d);
+    let o = Command::new("flock").args(["-x", "-n"]).arg(d.join("x.lock")).arg("bash").arg(driver()).args(["pool", "--bam", &b, "--out"]).arg(d.join("x"))
+        .env("RUSTLE_BIN", Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap()).env("TMPDIR", &d).output().unwrap();
+    assert_eq!(o.status.code(), Some(2), "{}", err(&o));
+    assert!(err(&o).contains("another run is writing") && !d.join("x.pooled.bam").exists(), "{}", err(&o));
+}
+
 /// Missing indexes are made; a genome the reads were not aligned to, a file that is no BAM and an option without its value are said at once.
 #[test]
 fn the_usual_mistakes_are_named_at_the_start() {

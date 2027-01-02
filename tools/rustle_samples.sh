@@ -72,7 +72,8 @@ for n in "${S[@]}"; do
   [ -z "${SEEN[$n]:-}" ] || die "sample name '$n' is used twice (BAM basenames collide: pass --samples)"
   SEEN[$n]=1
 done
-mkdir -p "$(dirname "$OUT")"
+# the driver locks PREFIX.lock only as the snapshot's owner, which its calls here are not: one lock for the whole run, inherited
+mkdir -p "$(dirname "$OUT")"; exec 7>> "$OUT.lock"; flock -n 7 || die "another run is writing $OUT.* (lock $OUT.lock)"
 sq0=""
 for i in "${!B[@]}"; do
   b=${B[$i]}
@@ -85,7 +86,7 @@ for i in "${!B[@]}"; do
   sq0=$sq
   [ "$n" -gt 0 ] || die "BAM '$b' (${S[$i]}) holds no mapped reads"
   # long reads only (user 2026-12-19): short reads refused, missing multimappers warned (the driver's check, per sample)
-  rc=0; [ ! -x "$BIN/rustle" ] || "$BIN/rustle" check-bam "$b" > /dev/null || rc=$?
+  rc=0; "$BIN/rustle" check-bam "$b" > /dev/null || rc=$?
   [ "$rc" != 3 ] || die "refused: Rustle works on long reads only and '$b' (${S[$i]}) holds short reads"
   [ "$rc" != 4 ] || say "WARNING: '$b' (${S[$i]}) lacks multimappers or =/X CIGARs (above); realign it Rustle's way with: $RS_DIR/rustle_pipeline.sh map --reads $b --reads-type TYPE --fasta FASTA --out NEW"
 done
@@ -110,6 +111,7 @@ else
   rm -f "$OUT.pool.key"
   # `a && b` is exempt from set -e: without the die a failed merge went on to index and key the OLD pool
   # a per-process temporary name (audit 2026-11-19): two runs on one prefix must not write the same .tmp
+  trap 'rm -f "$RS_SNAPSHOT" "$POOLED.tmp.$$" "$POOLED.tmp.$$.bai"' EXIT   # a stopped run leaves no half-written copy of all the reads
   { "$BIN/rustle" bam-merge "$POOLED.tmp.$$" "${B[@]}" --threads "$THREADS" && mv -f "$POOLED.tmp.$$" "$POOLED" && mv -f "$POOLED.tmp.$$.bai" "$POOLED.bai"; } || { rm -f "$POOLED.tmp.$$" "$POOLED.tmp.$$.bai"; die "bam-merge failed: $POOLED not updated"; }
   printf '%s\n' "$key" > "$OUT.pool.key"
   say "pool: $POOLED from ${S[*]}"
@@ -119,11 +121,9 @@ fi
 # one snapshot of the driver for every call below (the pooled `all` and each sample's `assign`): a `git pull` during the run
 # cannot give them different driver code. The driver sees $0 = RP_SNAPSHOT and runs it as it is; this script removes it.
 export RP_DRIVER_DIR=$RS_DIR RP_SNAPSHOT RP_OWNER_PID=$$
-RP_SNAPSHOT=$(mktemp "${TMPDIR:-/tmp}/rustle_pipeline.XXXXXX") && cp -p "$RS_DIR/rustle_pipeline.sh" "$RP_SNAPSHOT"
+RP_SNAPSHOT=$(mktemp "${TMPDIR:-/tmp}/rustle_pipeline.XXXXXX") && cp -p "$RS_DIR/rustle_pipeline.sh" "$RP_SNAPSHOT" || die "cannot write a copy of the driver to ${TMPDIR:-/tmp} (full?)"
 trap 'rm -f "${RS_SNAPSHOT:-}" "$RP_SNAPSHOT"' EXIT
 P=$RP_SNAPSHOT
-# the driver locks PREFIX.lock only as the snapshot's owner, which its calls here are not: one lock for the whole run, inherited
-mkdir -p "$(dirname "$OUT")"; exec 7>> "$OUT.lock"; flock -n 7 || die "another run is writing $OUT.* (lock $OUT.lock)"
 say "all: assemble + families on the pooled reads"
 # user 2026-12-13 (audit round 5): the pooled reads go through `all --to families`, so they are seeded and layered exactly as
 # one sample's reads are (own pool, one-read loci, side products). Until then the two stages were called by name with the pool
@@ -136,7 +136,7 @@ say "counts: per-sample reads on $GTF"
 # row 2669: tied reads count as in PREFIX.final.gtf; the genes that share them go beside the table, for the label of `rustle usage` (row 2672)
 rm -f "$OUT.counts.shared.tsv"; ties=(--share-ties --shared "$OUT.counts.shared.tsv"); [ "${RUSTLE_GTF_SHARE_TIES:-1}" != 0 ] || ties=()
 "$BIN/rustle" sample-counts --threads "$THREADS" --gtf "$GTF" --bam "$(IFS=,; echo "${B[*]}")" --samples "$(IFS=,; echo "${S[*]}")" \
-  "${ties[@]}" --out "$OUT.counts.tsv" 2>> "$OUT.samples.log"
+  "${ties[@]}" --out "$OUT.counts.tsv" 2>> "$OUT.samples.log" || die "the per-sample counts failed: $(tail -1 "$OUT.samples.log") (log $OUT.samples.log)"
 SD=$OUT.samples; mkdir -p "$SD"
 for i in "${!B[@]}"; do
   n=${S[$i]}

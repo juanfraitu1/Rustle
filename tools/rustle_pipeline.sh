@@ -1720,7 +1720,10 @@ case "${RUSTLE_FAMILY_RELATIONS:-}" in
   1) FAM_REL=(--emit-relations) ;;
   *) echo "[rustle_pipeline] RUSTLE_FAMILY_RELATIONS must be 0 or 1 (got '$RUSTLE_FAMILY_RELATIONS')" >&2; exit 2 ;;
 esac
-say() { echo "[rustle_pipeline] $(date +%H:%M:%S) $*" >&2; }
+say() {
+  echo "[rustle_pipeline] $(date +%H:%M:%S) $*" >&2
+  case "$*" in *WARNING*) [ -z "${RP_WARNINGS:-}" ] || echo "$*" >> "$RP_WARNINGS" ;; esac   # `all` repeats them at its end
+}
 # The de novo loci a stage reads ($FAM_GTF: PREFIX.families.gtf when BRIDGE_MODE is f1, f1v2 or f1units, else PREFIX.gtf) must
 # come from the assembly on disk: with a bridge mode (the default), PREFIX.families.gtf must exist and be no older than
 # PREFIX.gtf; with off, a newer PREFIX.families.gtf means the GTF was assembled with a bridge mode and its bridges would
@@ -2372,6 +2375,13 @@ final_oneread() {
     if [ -s "$OUT.oneread.promoted.gtf" ]; then if final_append "$OUT.oneread.promoted.gtf"; then say "assemble: promoted one-read models (oneread_promoted \"1\") appended to $OUT.final.gtf"; fi; fi
   else say "assemble: WARNING the one-read step failed; $OUT.final.gtf has no one-read models"; fi
 }
+# final_step LOG DONE FAILED COMMAND...: a `rustle` command that writes $OUT.final.step.tmp.gtf, which then replaces $OUT.final.gtf. DONE is
+# said with the log's last line for its %; on a failure FAILED is said and $OUT.final.gtf stays as it was.
+final_step() {
+  local log=$1 good=$2 bad=$3 tmp=$OUT.final.step.tmp.gtf; shift 3
+  if rs_run "$@" > "$log" 2>&1 && [ -s "$tmp" ] && mv -f "$tmp" "$OUT.final.gtf"; then say "${good%%\%*}$(tail -1 "$log")${good#*%}"
+  else rm -f "$tmp"; say "$bad"; fi
+}
 # Register 1766 (user 2026-11-16): transcript lines of $OUT.final.gtf get orf_len and ptc attributes (`rustle gtf-ptc`; ptc "1" = the
 # longest ORF stops > 50 nt before the last junction). A tag only, nothing is dropped; RUSTLE_PTC=0 = off; a failure leaves the file as it was.
 # Row 2570: RUSTLE_NMD=1 (opt-in) = $OUT.final.nmd.tsv, the three-state NMD call of `rustle gtf-nmd` per multi-exon
@@ -2385,22 +2395,14 @@ final_nmd() {
   fi
 }
 final_ptc() {
-  [ "${RUSTLE_PTC:-1}" != 0 ] || return 0
-  if rs_run gtf-ptc "$OUT.final.gtf" "$FASTA" "$OUT.final.gtf.ptc.tmp" > "$OUT.ptc.log" 2>&1 && [ -s "$OUT.final.gtf.ptc.tmp" ]; then
-    mv -f "$OUT.final.gtf.ptc.tmp" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.ptc.log") in $OUT.final.gtf"
-  else
-    rm -f "$OUT.final.gtf.ptc.tmp"; say "assemble: WARNING the ptc tag failed (see $OUT.ptc.log); $OUT.final.gtf has no ptc attribute"
-  fi
+  [ "${RUSTLE_PTC:-1}" = 0 ] || final_step "$OUT.ptc.log" "assemble: % in $OUT.final.gtf" "assemble: WARNING the ptc tag failed (see $OUT.ptc.log); $OUT.final.gtf has no ptc attribute" \
+    gtf-ptc "$OUT.final.gtf" "$FASTA" "$OUT.final.step.tmp.gtf"
 }
 # --label-repeats FILE / RUSTLE_LABEL_REPEATS: repeat_class and repeat_share on the transcripts of $OUT.final.gtf that lie mostly in repeats. After
 # the last step that adds transcripts, in assemble and again in families (a labelled line is left alone). A failure leaves the file as it was.
 final_repeats() {
-  [ -n "${RUSTLE_LABEL_REPEATS:-}" ] || return 0
-  if rs_run gtf-repeats "$OUT.final.gtf" "$RUSTLE_LABEL_REPEATS" "$OUT.final.gtf.rep.tmp" > "$OUT.repeats.log" 2>&1 && [ -s "$OUT.final.gtf.rep.tmp" ]; then
-    mv -f "$OUT.final.gtf.rep.tmp" "$OUT.final.gtf"; say "$(tail -1 "$OUT.repeats.log") in $OUT.final.gtf"
-  else
-    rm -f "$OUT.final.gtf.rep.tmp"; say "WARNING the repeat labels failed (see $OUT.repeats.log); $OUT.final.gtf has no new ones"
-  fi
+  [ -z "${RUSTLE_LABEL_REPEATS:-}" ] || final_step "$OUT.repeats.log" "% in $OUT.final.gtf" "WARNING the repeat labels failed (see $OUT.repeats.log); $OUT.final.gtf has no new ones" \
+    gtf-repeats "$OUT.final.gtf" "$RUSTLE_LABEL_REPEATS" "$OUT.final.step.tmp.gtf"
 }
 # RUSTLE_TIED_FRAGMENTS=1 (OPT-IN, row 2243 amendment 1): $OUT.final.gtf loses the tied fragments: a transcript whose intron chain
 # is a contiguous part of a longer one at the same place, when no primary that leads its second place by more than
@@ -2464,20 +2466,16 @@ final_end_rescue() {
 # RUSTLE_LONG_INTRON_RIVAL (DEFAULT 1 since 2026-12-19, user, row 2511; 0 = off): drop the transcripts of $OUT.final.gtf whose intron > 200 kb is a cross-copy jump
 # (half its primary reads fit within AS 10 without such an intron). A failure leaves $OUT.final.gtf as it was.
 final_long_intron_rival() {
-  [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" = 1 ] || return 0
-  if rs_run long-intron-rival "$BAM" "$OUT.final.gtf" "$OUT.final.rival.tmp.gtf" "$OUT.long_introns.tsv" 10 "${JOB_THREADS:-$THREADS}" > "$OUT.long_introns.log" 2>&1 \
-     && [ -s "$OUT.final.rival.tmp.gtf" ]; then
-    mv -f "$OUT.final.rival.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.long_introns.log") -> $OUT.final.gtf ($OUT.long_introns.tsv)"
-  else rm -f "$OUT.final.rival.tmp.gtf"; say "assemble: WARNING the long-intron rival filter failed (see $OUT.long_introns.log); $OUT.final.gtf keeps them"; fi
+  [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" != 1 ] || final_step "$OUT.long_introns.log" "assemble: % -> $OUT.final.gtf ($OUT.long_introns.tsv)" "assemble: WARNING the long-intron rival filter failed (see $OUT.long_introns.log); $OUT.final.gtf keeps them" \
+    long-intron-rival "$BAM" "$OUT.final.gtf" "$OUT.final.step.tmp.gtf" "$OUT.long_introns.tsv" 10 "${JOB_THREADS:-$THREADS}"
 }
 # RUSTLE_PARTNER_DROP=1 (OPT-IN, row 2635; only with --partners): $OUT.final.gtf loses the spliced transcripts with at most two reads here
 # and none in a partner library that has >= 100 reads on one of their introns. A failure leaves $OUT.final.gtf as it was.
 final_partner_drop() {
   [ "${RUSTLE_PARTNER_DROP:-0}" = 1 ] && [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] || return 0
   local IFS=:; local partners=($RUSTLE_ONEREAD_PARTNERS); unset IFS
-  if rs_run partner-drop "$OUT.final.gtf" "$BAM" "$OUT.final.gtf.pd.tmp" "${partners[@]}" > "$OUT.partner_drop.log" 2>&1 && [ -s "$OUT.final.gtf.pd.tmp" ]; then
-    mv -f "$OUT.final.gtf.pd.tmp" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.partner_drop.log") from $OUT.final.gtf"
-  else rm -f "$OUT.final.gtf.pd.tmp"; say "assemble: WARNING the partner filter failed (see $OUT.partner_drop.log); $OUT.final.gtf keeps them"; fi
+  final_step "$OUT.partner_drop.log" "assemble: % from $OUT.final.gtf" "assemble: WARNING the partner filter failed (see $OUT.partner_drop.log); $OUT.final.gtf keeps them" \
+    partner-drop "$OUT.final.gtf" "$BAM" "$OUT.final.step.tmp.gtf" "${partners[@]}"
 }
 # gtf_filters FILE NAME...: FILE through those filters of `rustle gtf-filters` whose switch is on (see the switch list at the top; what each one
 # drops and why: src/utilities/gtf_filters.rs). One that fails is skipped; when the whole step fails FILE stays as it was.
@@ -2492,11 +2490,9 @@ gtf_filters() {
 # RUSTLE_FINAL_ENDS=3|5|both (DEFAULT both since 2026-12-15, user, row 2427; opt-in 2026-12-14): the supported-end rule of stage_ends on $OUT.final.gtf, last, so the rescued and
 # one-read models get it too. No second 3' models here (no genome passed). A failure leaves $OUT.final.gtf as it was.
 final_ends() {
-  local which=${RUSTLE_FINAL_ENDS:-both}
-  [ "$which" = 0 ] && return 0   # values checked at start-up
-  if rs_run end-choice "$OUT.final.gtf" "$BAM" "$OUT.final.ends.tmp.gtf" "$which" "${JOB_THREADS:-$THREADS}" > "$OUT.final.ends.log" 2>&1 && [ -s "$OUT.final.ends.tmp.gtf" ]; then
-    mv -f "$OUT.final.ends.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.final.ends.log") -> $OUT.final.gtf (RUSTLE_FINAL_ENDS=$which)"
-  else rm -f "$OUT.final.ends.tmp.gtf"; say "assemble: WARNING the supported ends of the layered assembly failed (see $OUT.final.ends.log); $OUT.final.gtf keeps its ends"; fi
+  local which=${RUSTLE_FINAL_ENDS:-both}   # values checked at start-up
+  [ "$which" = 0 ] || final_step "$OUT.final.ends.log" "assemble: % -> $OUT.final.gtf (RUSTLE_FINAL_ENDS=$which)" "assemble: WARNING the supported ends of the layered assembly failed (see $OUT.final.ends.log); $OUT.final.gtf keeps its ends" \
+    end-choice "$OUT.final.gtf" "$BAM" "$OUT.final.step.tmp.gtf" "$which" "${JOB_THREADS:-$THREADS}"
 }
 # RUSTLE_NONCANON=dominant (OPT-IN, register 2675): $OUT.final.gtf also holds the read chains with an intron without normal splice sites when that intron
 # has at least half of the reads of all introns overlapping it, 5+ reads carry the whole chain, and moving the intron by 2 or 3 bases does not
@@ -4239,6 +4235,7 @@ stage_all_env() {
 # after which every later stage runs too. A stage's record is removed before it runs and written only when it succeeds, so a
 # failed or killed stage is redone and the stages before it are not; `--from` writes no record for the stages it skips.
 stage_all() {
+  export RP_WARNINGS="$OUT.warnings.tmp"; rm -f "$RP_WARNINGS"
   local plan=(assemble:"$OUT.gtf" families:"$OUT.fam.copies.tsv")
   if [ "$LEGACY_CATALOG" = 1 ]; then plan+=(catalog:"$OUT.cat.copies.tsv")
   elif [ "$CANDIDATES" = 1 ]; then plan+=(candidates:"$OUT.cand.candidates.tsv"); fi
@@ -4351,7 +4348,7 @@ stage_all() {
     if [ -n "${hap_pid:-}" ]; then kill_tree "$hap_pid"; rm -f "$OUT.hap.bg.err"; fi
     if [ -n "${sdc_pid:-}" ]; then kill_tree "$sdc_pid"; rm -f "$OUT.sdcontext.bg.err" "$OUT.fam.sd_context.tsv.tmp"; fi
     if [ -n "${mc_pid:-}" ]; then kill_tree "$mc_pid"; rm -f "$OUT.multicopy.bg.err" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; fi
-    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".earlyends.gtf.tmp.log "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.final.gtf.ptc.tmp" "$OUT.final.gtf.rep.tmp" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
+    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".earlyends.gtf.tmp.log "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.final.step.tmp.gtf" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
     # only a layered run that is still going is stopped, and then assemble must run again (its record goes); a finished one
     # keeps its pid file, so the rerun's all_layers_wait still applies the chain score and ptc steps to PREFIX.final.gtf
     if [ -s "$OUT.final.pid" ] && final_alive; then
@@ -4361,7 +4358,7 @@ stage_all() {
   }
   # round 9 of the speed audit (2026-12-07): a stopped `all` (scancel, Ctrl-C, timeout) ends its background jobs and removes
   # their unfinished files, as a failed stage does; bash runs this once the stage in the foreground has ended
-  trap 'all_bg_stop; rm -f "${cache_stamp:-}" "$OUT".*.time.tmp "$OUT".fam.*.tmp "$OUT".famreps.fam.*.tmp "$OUT".multicopy.d/u.fam.*.tmp "$OUT".copies.ties.tsv.gz*.tmp "$OUT".fam.dpm*; rm -rf "$OUT.fam.unspliced.d"; exit 143' TERM INT HUP   # the stage's time record and a half-written alignment (stop test of 2026-12-07)
+  trap 'all_bg_stop; rm -f "$RP_WARNINGS" "${cache_stamp:-}" "$OUT".*.time.tmp "$OUT".fam.*.tmp "$OUT".famreps.fam.*.tmp "$OUT".multicopy.d/u.fam.*.tmp "$OUT".copies.ties.tsv.gz*.tmp "$OUT".fam.dpm*; rm -rf "$OUT.fam.unspliced.d"; exit 143' TERM INT HUP   # the stage's time record and a half-written alignment (stop test of 2026-12-07)
   all_guided() {
     guided_due=0
     all_layers_wait   # register 1934: the guided rule reads $OUT.final.gtf, so the layered assembly has to be whole first
@@ -4611,6 +4608,12 @@ stage_all() {
     st=${item%%:*}
     awk -F'\t' -v st="$st" '$1=="wall_s"{w=$2} $1=="peak_rss_kb"{m=$2} END{printf "[rustle_pipeline]   %-11s %8.0f s  %s\n", st, w, m=="" ? "  peak n/a (no GNU time)" : sprintf("%6.1f GB", m/1048576)}' "$OUT.$st.time" >&2
   done
+  # a step that fails leaves the product without it and the run goes on: hours of log later that has to be said again
+  if [ -s "$RP_WARNINGS" ]; then
+    echo "[rustle_pipeline] all: $(wc -l < "$RP_WARNINGS") step(s) of this run gave a WARNING; after repairing the cause, remove $OUT.assemble.env and run again to redo them:" >&2
+    sed 's/^/[rustle_pipeline]   /' "$RP_WARNINGS" >&2
+  fi
+  rm -f "$RP_WARNINGS"
 }
 case "$STAGE" in
   merged) stage_merged;;

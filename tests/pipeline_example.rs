@@ -83,6 +83,23 @@ fn the_usage_example_gives_the_documented_products() {
     }
 }
 
+/// A step that fails leaves the run going; `all` names it again as its last words, where it is seen, and a clean run says nothing.
+#[test]
+fn all_repeats_the_failed_steps_at_its_end() {
+    if !tools() {
+        return;
+    }
+    let dir = common::scratch().join("warnings");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    let (driver, x) = (common::driver(), common::root().join("test_data/synthetic_family").display().to_string());
+    sh(&dir, &format!("cp '{x}'/ref.fa* '{x}'/reads_sorted.bam* .; printf '#!/bin/bash\\n[ \"$1\" != \"$BROKEN\" ] || exit 1\\nexec {} \"$@\"\\n' > bin/rustle; chmod +x bin/rustle", env!("CARGO_BIN_EXE_rustle")), &[]);
+    let run = |broken: &str| sh(&dir, &format!("rm -f x.*; bash '{driver}' all --no-flag --bam reads_sorted.bam --fasta ref.fa --out x --bin bin --threads 4 2>&1 | sed -n '/all: done/,$p'; ls x.final.gtf; ls x.warnings.tmp 2>/dev/null || true"), &[("BROKEN", broken.to_string())]);
+    let (bad, good) = (run("gtf-ptc"), run(""));
+    assert!(bad.contains("1 step(s) of this run gave a WARNING") && bad.contains("the ptc tag failed") && bad.contains("x.final.gtf"), "{bad}");
+    assert!(!good.contains("WARNING") && good.contains("x.final.gtf") && !(good + &bad).contains("x.warnings.tmp"));
+}
+
 /// `--avoid BED`: no stage sees the reads of the BED's regions, with one BAM and with several; without it nothing changes. The
 /// reads of the other places and the unmapped ones stay.
 #[test]
