@@ -2,7 +2,7 @@
 """older_tables.py SD_RUN_DIR DATA80.json TABLES : the parts of the tab that 2_tables.sbatch does not make, from the output folder of 3_older_score.sbatch.
 older/{a1,hg}.off.f80 (family genes touched without the single-exon rules), older/cells.off.tsv, older/missed.json (family genes with 5 or more reads and no model, by cause:
 row 2493's account.py; fewer than 5 reads of its own first, then the rule that removed the model), embedded/identity_bins.json (copies and junctions by identity)."""
-import collections, csv, json, os, re, shutil, sys
+import collections, csv, json, os, shutil, sys
 D, J, T = sys.argv[1:]; os.makedirs(T + '/older', exist_ok=True)
 for k in ('a1', 'hg'): shutil.copy(f'{D}/{k}.off.f80', f'{T}/older/')
 open(T + '/older/cells.off.tsv', 'w').writelines(l for l in open(D + '/cells.tsv') if l.split('\t')[1] == 'off')

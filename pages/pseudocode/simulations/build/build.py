@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """build.py OUT.html: simulations.html ("Spike-ins that Rustle misses, and why", a closed section of the tab Assembly) from template.html + ../tables.
 template.html = the page without its generated tables: text and the SIRV bar figure are hand-made there."""
-import os, re, shutil, subprocess, sys
+import os, shutil, subprocess, sys
 D = os.path.dirname(os.path.abspath(__file__)); T = os.path.join(D, '..', 'tables'); out = sys.argv[1]
 shutil.copyfile(f'{D}/template.html', out)
 for cmd in (['gen5.py'], ['gen6.py']):   # this order

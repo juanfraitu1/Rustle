@@ -1,5 +1,5 @@
 """count tables and models of the other tools in one shape. strand IN.gtf BAM OUT.gtf | counts GTF SETDIR OUT LIB... | flair GTF QUANT OUT.gtf OUT | isoquant DIR OUT.gtf OUT LIB..."""
-import collections, glob, os, re, sys
+import collections, glob, re, sys
 at = lambda s, k: (re.search(k + r' "([^"]*)"', s) or [0, ''])[1]
 def models(p, flair=False):
     T = {}

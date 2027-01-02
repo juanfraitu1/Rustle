@@ -1,5 +1,5 @@
 """page files: dots_SET_i.csv (every read with another place: primary ms, runner-up ms, right), reads_SET.json (1,500 random molecules), hist.json"""
-import sys, json, random, pickle, collections; O = sys.argv[1]   # run from the run root: dots.py TABLES_DIR
+import sys, json, random, pickle; O = sys.argv[1]   # run from the run root: dots.py TABLES_DIR
 from multiprocessing import Pool
 R=['0','0.001','0.005','0.01','0.02','0.05','0.10','0.15']; E=[('tie',0,0),('1-3',1,3),('4-5',4,5),('6-10',6,10),('11-20',11,20),('21-50',21,50),('51-200',51,200),('>200',201,10**9),('<0',-10**9,-1)]
 def one(i):

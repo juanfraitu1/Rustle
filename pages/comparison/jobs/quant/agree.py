@@ -2,7 +2,7 @@
 """agree.py STEM RUSTLE.gtf STRINGTIE.gtf FLAIR.gtf ISOQUANT.gtf: do the tools give one real transcript the same TPM? No known amount is needed.
 Per pair of tools, over the spliced transcripts (same introns) both report: shared, within 2-fold, Spearman, quartiles of the ratio -> $PAGES_RUNS/quant/out/agree.STEM.json
 TPM: each tool's own amount scaled to one million over all its transcripts (FLAIR: reads per transcript of flair collapse)."""
-import sys, os, re, json, glob, itertools, collections
+import sys, os, re, json, itertools, collections
 import numpy as np
 from scipy.stats import spearmanr
 from sim import gtf, chain, key

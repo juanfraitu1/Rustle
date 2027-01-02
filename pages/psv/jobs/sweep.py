@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Row 2600 (PREREG.md). sweep.py templates OUT.pkl | reads TPL.pkl RATE OUT.fa | score TPL.pkl IN.bam OUT.tsv [PART PARTS] | --selftest"""
-import sys, os, gzip, json, pickle, collections, zlib
+import sys, os, gzip, json, pickle, collections
 import numpy as np
 from psv_votes import compact, votes
 F = os.environ.get('PSV_FAMSIM', '')                              # jobs/env.sh

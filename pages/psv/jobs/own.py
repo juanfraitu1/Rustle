@@ -2,7 +2,7 @@
 """own.py TPL.pkl OUT.tsv HAP=SAM ... : error-free H molecules on HG002's own haplotypes. Does the molecule also sit, base for base over its whole length,
 at a place that is not its own gene's counterpart? Columns: read, perfect at own gene, perfect elsewhere, elsewhere only on a haplotype where the own gene has no counterpart."""
 import sys, json, pickle, collections, pysam
-from sweep import F, blocks, ov
+from sweep import F
 T = pickle.load(open(sys.argv[1], 'rb')); own = collections.defaultdict(dict)
 for l in list(open(F + '/counterparts.tsv'))[1:]:
     g, h, c, st, iso = l.rstrip('\n').split('\t'); ex = sorted(tuple(e) for v in json.loads(iso).values() for e in v); own[g][h] = (c, ex[0][0], max(b for _, b in ex))

@@ -1,4 +1,4 @@
-import pickle, collections, json, random
+import pickle, collections, random
 from agg import load
 T=pickle.load(open('tpl.pkl','rb')); own={l.split('\t')[0]:tuple(map(int,l.split('\t')[1:])) for l in list(open('own/own.tsv'))[1:]}
 R={f[0]:f for f in load('full/splice_hq.0.tsv') if f[1]=='H'}

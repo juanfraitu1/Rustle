@@ -5,7 +5,7 @@ Rules set before looking (2026-12-29). Genes named by the annotated gene that sh
  spliced: introns whose use differs between the groups (call = 1), 20 or more reads across the place in each group; an intron has a broken splice site when exactly one parent has GT/GC..AG at its ends and the other has other letters there.
  Changed after the first look: ends that one parent lacks (a deletion) are counted apart; there the aligner writes the missing DNA as an intron, which is no splicing.
  Test over all called introns: the group that uses the intron more belongs to the parent with the intact site. Drawn: the three genes with the largest difference among the introns with a broken site."""
-import collections, gzip, json, os, random, re, statistics, sys
+import collections, gzip, json, os, random, sys
 def intact(d): return d[:2] in ('GT', 'GC') and d[2:] == 'AG'
 def ends(get, s, e, strand):      # get(position) -> base; the intron's two first and two last bases on its strand
     b = [get(p) for p in (s, s + 1, e - 2, e - 1)]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tables.py PHASE_DIR MISSED.tsv TABLES : recall.json and the tier of one_copy.json from the judged runs of 2_phase.sbatch (PHASE_DIR/{dev,hg,kb,pab,ppa,ppy}/{base,sens,cap,both}) and
 3_tools.sbatch (dev/judge20). MISSED.tsv from 4_missed.sbatch: a real site without a call is sorted by the reads of its rarer base. Every other field stays as it is in TABLES."""
-import collections, csv, json, re, sys
+import collections, csv, json, sys
 W, MISSED, T = sys.argv[1:]; P = ('PASS', 'PASS other block'); MIN = 5; SHARE = .2   # hap-phase report --min-alt, --share-lo
 NM = dict(dev='HG03050 (this page’s sample)', hg='HG002', kb='gorilla', pab='Sumatran orangutan', ppa='bonobo', ppy='Bornean orangutan'); LONG = dict(NM, kb='gorilla KB3781')
 def load(p):

@@ -1,7 +1,7 @@
 """Amount of the 176 spike-ins against the amount put in (truth column of the consortium's Challenge 2 figure data) -> quant.spikes.json.
 Both sides scaled to 1e6 over the spike-ins scored, log2(x + 1), a spike-in without an estimate = 0; per sample, mean of the three replicates.
 `common` = only the spike-ins every arm of that mode estimates in that sample: a gap that closes there is assembly, not quantification."""
-import json, os, numpy as np, pandas as pd, scipy.stats as st, quant_score as score
+import json, numpy as np, pandas as pd, scipy.stats as st, quant_score as score
 truth = pd.read_csv(score.DATA + '/figdata/Challenge2_Figures_Data/SIRV-set4_data/raw_data/IsoTools_WTC11_cDNA_PacBio.tsv', sep='\t').set_index('ID').truth.astype(float); assert len(truth) == 176
 def m(est, ids):
     t, e = truth.reindex(ids).values, est.reindex(ids).fillna(0).values; t, e = t / t.sum() * 1e6, e / e.sum() * 1e6; g, l = np.log2(t + 1), np.log2(e + 1)

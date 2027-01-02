@@ -1,6 +1,5 @@
 from q import *
 from full import annotated, isfull
-import re
 TX = {s: annotated(s) for s in G}; L = {n: load(n) for n in BAM}
 for n, R in L.items():
     for r in R:

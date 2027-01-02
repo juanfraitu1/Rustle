@@ -1,5 +1,5 @@
 """repeat.py > both.json = tables/repeat.json; run in the workspace folder r2693_copy_independence (its score.py and counts). Cell line -> families and share with the same leading copy for the replicate pairs 1-2, 1-3, 2-3; both = each copy has >= 10 clear reads in both libraries"""
-import json,sys,numpy as np
+import json, numpy as np
 src=open('score.py').read().split("\nprint('hg38 separable")[0]; exec(src)
 def q(a,b,mn):
     ca,cb=C[a][0],C[b][0]

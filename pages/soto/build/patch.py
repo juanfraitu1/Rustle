@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Step 1 of build.sh (was r2605_family_members/page/build2.py). patch.py OUT.json
 Multicopy tab: what differs from the data embedded in base.html when Rustle is rescored (per family [expressed, primary m,j,s, default m,j,s]), from ../tables only."""
-import json, re, os, sys, collections
+import json, re, os, sys
 H = os.path.dirname(os.path.abspath(__file__)) + '/'; T = H + '../tables/'
 import base
 from multicopy_sets import S, wins as W, SEX

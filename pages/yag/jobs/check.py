@@ -1,6 +1,6 @@
 from q import *
 from full import annotated
-import pysam, re
+import pysam
 L = {n: load(n) for n in BAM}; FAs = {s: pysam.FastaFile(FA(s)) for s in G}; Yc = {s: next(iter(G[s].values()))['chrom'] for s in G}
 one = lambda R: list({r['m']: r for r in R}.values())
 print('A. DAZ: repeat exons in the genome per annotated copy (annotated transcript with most 72-base exons)')

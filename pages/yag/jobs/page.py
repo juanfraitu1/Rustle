@@ -1,5 +1,5 @@
 """page.py: every table of the tab -> tab/yag.json, PAGE.txt. Spliced molecules throughout (amendment 2); 'all' = unspliced included."""
-import re, hashlib, pysam
+import hashlib, pysam
 from q import *
 from full import annotated, isfull
 random.seed(1229); L = {n: load(n) for n in BAM}; TX = {s: annotated(s) for s in G}; tot = {n: json.load(open(f'{O}/tab/{n}.total.json')) for n in BAM}

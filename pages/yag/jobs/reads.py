@@ -1,5 +1,5 @@
 """reads.py LIB: every primary read of one library at a Y ampliconic copy -> tab/LIB.reads.tsv.gz + totals; the gene rule is yag_check.py's.   reads.py genes SP: tab/SP.genes.tsv with the twin distance"""
-import sys, gzip, json, subprocess, collections, re, pysam
+import sys, gzip, json, subprocess, re, pysam
 from lib import *
 def do_reads(n):
     y, G = genes(n[:3]); b = pysam.AlignmentFile(BAM[n], threads=4); lo, hi = min(g['s'] for g in G.values()) - 1, max(g['e'] for g in G.values()); k = 0

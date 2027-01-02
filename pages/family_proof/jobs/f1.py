@@ -10,7 +10,6 @@ for a,b,k,_ in P: d[int(k)][0]+=1; d[int(k)][1]+=a in f and f[a]==f.get(b)
 g=collections.defaultdict(set); [g[v].add(k[1:]) for k,v in f.items()]; mixed=[[nm['s'+x] for x in v] for v in g.values() if len(v)>1]
 out['P']={'by_change':{k:d[k] for k in sorted(d)},'families':len(g),'mixed':mixed}
 # R: the same pairs together as in the whole-genome run?
-import re
 if not os.path.exists('R.fam.clusters.tsv'): print(json.dumps(out)); raise SystemExit
 f=fam('R'); loc={}
 for l in open('R.gtf'):

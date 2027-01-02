@@ -3,7 +3,7 @@ Unit: a gene with a planted switch, its isoform (intron chain) with the largest 
 Transcripts of one tool gene with the same chain are added up. A gene counts as not measured when the tool has no tested transcript with that chain.
 Examples (rule set before looking), Rustle, 1 in 10 genes switching, both isoforms annotated and tested: per set the switched gene with the median error; and of the genes without a switch whose two main isoforms each hold 20 % or more
 of the reads and that have 20 or more reads in every library, the one whose amount changes most."""
-import collections, json, math, multiprocessing as mp, re, statistics, sys
+import collections, math, multiprocessing as mp, re, statistics, sys
 import score, st
 from score import N, TOOLS, introns, num, rows
 GTF = '/anvme/workspace/v138da13-rustle/pages_runs_2026-12-29c/lrgasp/data/ref/v38.gtf'     # gene names of the cell-line set

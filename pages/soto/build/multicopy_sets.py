@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Loader of the Multicopy tab data (first part of multicopy_three_sets_2026-12-19/build.py): S, wins, SEX from ../tables/copies.*.tsv, sex.*.tsv, symbols.tsv, random10.txt."""
-import json, os, collections
+import os, collections
 H = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tables')
 VIEWS = {'primary': ['Rustle_primary', 'StringTie', 'FLAIR', 'IsoQuant'],
          'switches': ['Rustle_today', 'StringTie', 'FLAIR_paralogs', 'IsoQuant_secondary']}

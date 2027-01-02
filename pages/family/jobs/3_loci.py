@@ -12,7 +12,7 @@ The GTFs and dna.fam.copies.tsv hold spliced transcripts only (5_spliced.sbatch)
 Reads are primary alignments, exon blocks only (deletions closed). At most MAXR are kept for drawing: first those with all introns of a transcript shown
 (flag 1; 2 = these introns and no other, at most half of the drawing), then evenly spaced by position; coverage is of all.
 Only reads and annotated genes on the strand of the locus (strand of a read: ts for spliced reads, else its alignment; reads whose splice signals lie on the other strand are left out too)."""
-import csv, hashlib, json, os, re, subprocess, sys, tempfile
+import csv, hashlib, json, re, subprocess, sys, tempfile
 from collections import defaultdict
 import pysam, famtruth
 from exons import match

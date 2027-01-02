@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """score_single.py SET RUN_DIR TRUTH.gtf[.gz] KEEP: SET, arm, single-exon models, of them on an annotated single-exon transcript
 (same strand, overlap at least half of both), annotated ones found (several models on one gene count once) for every arm of RUN_DIR (arms.sbatch) that has x.final.gtf. KEEP = contig prefix, - = all."""
-import bisect, collections, glob, gzip, os, sys
+import collections, glob, gzip, sys
 BIN = 10000
 def singles(p, keep):
     n, at = collections.Counter(), {}

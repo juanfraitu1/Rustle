@@ -5,7 +5,7 @@ Drawn: EVERY call of class LARGE that could be tested in two or more other peopl
 u / s = the paralog that uses the junction more / less. Reads = primary alignments with an intron at the shared splice site; at most MAXR, taken evenly
 after sorting by the intron used, so the drawing keeps the proportions. Coordinates run 5' to 3', introns are cut to GAP units (key x).
 Site strengths and the search within 6 bases when no read carries the junction at one paralog: as in site_cause.py; checked against x.sites.tsv."""
-import collections, csv, gzip, json, math, os, re, sys
+import collections, csv, gzip, json, sys
 SNAP, RUN, REP, BAM, FA, GFF, NAMES, OUT = sys.argv[1:]
 sys.path[:0] = [f'{SNAP}/bench/crosscopy', f'{SNAP}/tools', f'{SNAP}/bench/famwise_eval']
 import pysam, calls as K, sites as S, site_cause as Q

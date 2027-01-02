@@ -2,7 +2,7 @@
 """Row 2413: the 50 loci annotated by hand by GENCODE on the LRGASP reads (WTC11), at the level of exact intron chains.
 Truth: fig data `ID_UJC_manual_human/LIB.ID_UJC.tsv` (multi-exon chains; known = the chain is an FSM of GENCODE v39). An assembly: chains from
 its SQANTI3 junction table; "in the loci" = on the contig and overlapping the span of a truth chain. -> manual504.json"""
-import csv, json, os, re, sys, collections
+import json, os, re, sys, collections
 import os; DATA = os.environ['LRGASP_DATA']; RUN = os.environ['LRGASP_RUN']; OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tables')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import c1score as score
 J = DATA; F = J + '/fig/Challenge1_Figures_Data/'; G = F + 'GENCODE_manualAnnot/'

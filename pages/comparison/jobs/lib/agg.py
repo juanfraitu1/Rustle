@@ -2,7 +2,7 @@
 """agg.py: gffcompare class codes per assembly, from the .tmap files of $PAGES_RUNS/score/ID/g{1,2,3} and score/ID/cat/g{1,3}.
 Output ../../tables/classes/counts.json: sample -> arm -> {"code|multi" or "code|mono": n}. In the guided arms '=' is split into '=g' (the matched
 intron chain is in the guide) and '=h' (a hidden transcript: not in the guide)."""
-import sys, os, re, gzip, hashlib, json, collections, glob
+import os, re, gzip, hashlib, json, collections, glob
 from multiprocessing import Pool
 J = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); RUNS = os.environ['PAGES_RUNS']; OUT = J + '/../tables/classes/counts.json'
 op = lambda p: gzip.open(p, 'rt') if p.endswith('.gz') else open(p)

@@ -1,5 +1,5 @@
 """second_library.tsv: Rustle's PREFIX.final.gtf with one library and with a second one, spliced transcripts by their introns, by each annotation"""
-import sys; from score_prom import *
+from score_prom import *
 G={'testis':W+'genomes/MMU/MMU.ref.gtf'}; GEN='es testis cortex adrenal'.split(); LR='wtc h1_1 de1'.split(); C={}
 def k(p):
     if p not in C: C[p]=keys(p)

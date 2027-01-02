@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """outside.py RUN_FOLDER_OF_ROW_2611 GENOME OUT.json [ROWS.tsv]: row 2638. Each gene with a partner >= 0.995 identical (the partner reduce.py takes): the two gene spans
 with 10 kb on each side aligned directly (minimap2 asm20 --cs); substitutions and indels sorted by the place in the gene: exon, intron, flank.   --selftest"""
-import collections, csv, json, os, re, statistics, subprocess, sys, tempfile
+import csv, json, re, statistics, subprocess, sys, tempfile
 from multiprocessing import Pool
 CS = re.compile(r'(:\d+|\*[a-z][a-z]|[+-][a-z]+)'); F = 10000; KIND = ('exon', 'intron', 'flank')
 def place(ex, p): return 'flank' if p < ex[0][0] or p >= ex[-1][1] else 'exon' if any(a <= p < b for a, b in ex) else 'intron'
