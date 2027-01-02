@@ -1,0 +1,9 @@
+# After the fact (T1, T2 failed as registered): only copies at the place of human clusters 1 and 2, as in Guitart's figure. Rscript score_C.R OUT/B
+suppressMessages(library(ape)); setwd(commandArgs(TRUE)[1]); p <- read.delim("189.place.tsv", header = FALSE); sp <- function(x) sub("_.*", "", x)
+at <- p$V1[p$V3 == "cluster"]; f <- c(ML = "189.ml.treefile", JC = "189.jc.treefile", MP = "189.mp.contree", NJ = "189.nj.nwk"); m1 <- p$V1[p$V2 == "MFA"][1]
+G <- list(human = "CHM13", Pan = c("PTR", "PPA"), gorilla = "GGO", orangutan = c("PPY", "PAB"), siamang = "SSY", human_Pan = c("CHM13", "PTR", "PPA"), African = c("CHM13", "PTR", "PPA", "GGO"), great_apes = c("CHM13", "PTR", "PPA", "GGO", "PPY", "PAB"))
+for (m in names(f)) { t <- root(read.tree(f[m]), m1, resolve.root = TRUE, edgelabel = TRUE); k <- keep.tip(t, union(at, m1)); cat(m, sapply(names(G), function(g) paste0(g, "(", sum(sp(k$tip.label) %in% G[[g]]), ")=", is.monophyletic(k, k$tip.label[sp(k$tip.label) %in% G[[g]]]))), "\n")
+  # chance: species names dealt at random over the cluster copies
+  if (m == "ML") { set.seed(1); n <- replicate(1000, { q <- k; i <- sp(q$tip.label) != "MFA"; lab <- sample(sp(q$tip.label)[i]); sum(sapply(G[1:5], function(s) is.monophyletic(q, q$tip.label[i][lab %in% s]))) }); cat("  lineages in one clade with names shuffled (of 5), 1000 draws:", table(n), " values", names(table(n)), "\n")
+    D <- cophenetic(t); h <- function(a) { x <- k$tip.label[sp(k$tip.label) %in% a]; d <- node.depth.edgelength(t); n <- getMRCA(t, x); e <- extract.clade(t, n)$tip.label; e <- e[e %in% x]; median(d[match(e, t$tip.label)]) - d[n] }
+    hp <- h(G$human_Pan); cat("heights: human", h("CHM13"), "human+Pan", hp, "\n"); cat("human cluster copies, human-chimpanzee = 6.5 My:", round(6.5 * h("CHM13") / hp, 2), "My; gorilla", round(6.5 * h("GGO") / hp, 2), "; orangutan", round(6.5 * h(c("PPY", "PAB")) / hp, 2), "\n") } }

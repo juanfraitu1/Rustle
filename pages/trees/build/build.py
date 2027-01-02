@@ -4,8 +4,10 @@ Reads head.html (next to this script) and ../tables. The wording and its numbers
 30 December 2026; check() compares the typed numbers with the tables and stops when one no longer agrees.
 Python 3 standard library only."""
 import base64, os, sys
+sys.dont_write_bytecode = True
 B = os.path.dirname(os.path.abspath(__file__)) + '/'; T = B + '../tables/'
 head = open(B + 'head.html').read()
+import methods   # second half: other methods, published multi-copy trees (row 2713)
 img=lambda p,alt:'<div class="fig"><img alt="%s" src="data:image/svg+xml;base64,%s"></div>'%(alt,base64.b64encode(open(T+'fig/'+p,'rb').read()).decode())
 def row(name,sub,val,lo,hi,txt,scale=1.0,unit=''):   # lo, hi = the range fixed beforehand; hi None = no upper limit
     assert lo <= val <= (hi or scale), name
@@ -24,10 +26,7 @@ board=''.join([
 ])
 body=f'''</head><body>
 <header class="band"><div class="wrap"><h1>Trees from 21,218 shared gene models</h1>
-<p>Gene models assembled by Rustle from one testis library in each of six apes, lifted to every genome, give the accepted primate tree and separate 300 human haplotypes by population. All six pre-registered measurements hold (register row 2563).</p></div></header>
-<section class="band"><div class="wrap"><h2>Scoreboard</h2>
-<div class="board">{board}</div>
-<div class="key"><span><i class="kd"></i> measured</span><span><i class="kz"></i> target range, fixed before any sequence was read</span><span>a dot inside the shaded range meets its target</span></div></div></section>
+<p>Gene models assembled by Rustle from one testis library in each of six apes, lifted to every genome, give the accepted primate tree and separate 300 human haplotypes by population. These are the transcripts whose splice junctions are compared under <a href="../index.html#graph" data-go="graph">People and species</a>.</p></div></header>
 <section class="band zone"><div class="wrap"><div class="grid">
 <div class="card"><h3>Eight primates, 56.7 million aligned bases</h3>{img('apes.svg','Rooted tree: macaque, then siamang, then the two orangutans, then gorilla, then human as sister of chimpanzee and bonobo. Numbers at the branches are site concordance in per cent.')}
 <p class="why">Maximum likelihood tree of 20,850 gene models; every branch has bootstrap 100. Numbers are site concordance: 64.1 % of informative sites support human + chimpanzee.</p>
@@ -35,12 +34,17 @@ body=f'''</head><body>
 <div class="card"><h3>300 human haplotypes, autosomal gene models</h3>{img('panel.auto.svg','Unrooted neighbour-joining tree of 300 haplotypes coloured by population group. African haplotypes form one long-branched group; East Asian haplotypes form a group; South Asian haplotypes form one large and one small group; European haplotypes lie together; American haplotypes are spread between the European group and their own.')}
 <p class="why">Neighbour joining on differences per compared base (54.4 Mbp per pair, 20,358 models) over the 150 people of the HPRC panel; labels are the 1000 Genomes population groups: AFR African, AMR American (Latin American populations of mixed Indigenous American, European and African ancestry), EAS East Asian, EUR European, SAS South Asian. This is average relatedness, not a phylogeny: human haplotypes recombine.</p></div>
 </div></div></section>
+{methods.CSS}{methods.section()}{methods.JS}
+<section class="band"><div class="wrap"><h2>Six measurements against targets set beforehand</h2>
+<div class="board">{board}</div>
+<div class="key"><span><i class="kd"></i> measured</span><span><i class="kz"></i> target range, fixed before any sequence was read</span><span>a dot inside the shaded range meets its target</span></div></div></section>
 <section class="band"><div class="wrap"><div class="grid">
 <div class="card"><h3>How the gene models were chosen</h3><p>A model is used when it lifts whole to all six ape genomes (intron chain kept, coverage at least 0.95), one model per locus.</p>
 <table><tr><td>models chosen</td><td class="n">21,218</td></tr><tr><td>in all six apes after the length rule</td><td class="n">20,850</td></tr><tr><td>also in siamang and macaque</td><td class="n">15,680</td></tr><tr><td>intron chain kept in a human haplotype</td><td class="n">median 0.997</td></tr></table></div>
 <div class="card"><h3>Sex chromosomes had to be left out</h3><p>With all models, 52 of the 69 Y-carrying haplotypes fell into one clade of 52 across populations: X gene models were lifted onto their Y homologues and the reverse. The scoreboard uses all models; on autosomal models the three human measurements are 0.823, 1.27 and 84 / 84.</p></div>
 <div class="card"><h3>Limits</h3><p>One testis library per species, anchored on the human reference. The trees test the placement of the models and the lift, not expression. In gene families the lift can land on another copy.</p></div>
 </div></div></section>
+<script>document.addEventListener('click',e=>{{const a=e.target.closest('[data-go]');if(a){{e.preventDefault();try{{parent.location.hash=a.dataset.go}}catch(x){{}}}}}})</script>
 </body></html>'''
 
 

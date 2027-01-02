@@ -40,6 +40,7 @@ SD genes: nucmer dot plots                 none (a synthetic genome made by the 
 Primary among equal scores: every chart    primary/tables/primary.json                          primary/build/template.html
 Primary alignment and PSVs                 psv/tables/                                          psv/build/build.py
 Trees                                      trees/tables/ (distances, newick; fig/*.svg by jobs/plot.R)   trees/build/build.py
+Trees: other methods, TBC1D3, SRGAP2      trees/tables/methods/*                               trees/build/methods.py
 Data                                       data/tables/DATA.public.tsv                          data/build/build.py
 
 embedded/ = data made once and not remade by a job here: other tools' SQANTI3 counts (sqanti_refseq), the family lists with the runs of

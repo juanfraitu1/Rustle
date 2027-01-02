@@ -1,0 +1,13 @@
+method	chimpanzee + bonobo	+ human	+ gorilla	two orangutans	great apes	kind	note
+maximum parsimony	100	100	100	100	100	mp	no substitution model; genes resampled 1,000 times
+maximum likelihood, Jukes-Cantor	found	found	found	found	found	ml	BIC 216.95 million
+maximum likelihood, Kimura 2-parameter	found	found	found	found	found	ml	BIC 214.35 million
+maximum likelihood, HKY	found	found	found	found	found	ml	BIC 214.20 million
+maximum likelihood, GTR	found	found	found	found	found	ml	BIC 214.12 million
+maximum likelihood, GTR, rates vary between sites (gamma)	found	found	found	found	found	ml	BIC 213.78 million
+maximum likelihood, GTR, rates vary (4 free classes)	found	found	found	found	found	ml	BIC 213.77 million
+neighbour joining, plain distance	found	found	found	found	found	nj	
+neighbour joining, Kimura distance	found	found	found	found	found	nj	
+ASTRAL, one tree per gene	100	100	100	100	100	co	15,680 gene trees
+ASTRAL-Pro, multi-copy families only	100	100	100	100	99.91	co	18 family trees, among them TBC1D3, NPIP and NBPF
+share of single-gene trees with the branch	97	76	99	100	73	gcf	not a support value: how often one gene alone shows it

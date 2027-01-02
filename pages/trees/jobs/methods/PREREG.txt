@@ -1,0 +1,33 @@
+# Row 2713: are the trees real? Other methods, other models, published multi-copy trees (written 2027-01-02, before any run)
+User /goal 2027-01-02. Data on disk, nothing re-extracted: (A) 20,850 per-gene alignments of 8 primates of the page's run
+(pages_runs_2026-12-29c/trees/run/ape_loci); (B) family alignments of row 2450 (Ren 2026's extraction: introns, shared region,
+MAFFT, trimAl), rows CHM13 + 7 primates only. Known before: ML GTR+F+G4 on all genes together = accepted tree (row 2563);
+row 2450's clade scores; I have NOT looked at any lineage grouping, date, parsimony or per-gene tree.
+Accepted tree: (MFA,(SSY,((PPY,PAB),(GGO,(HSA,(PTR,PPA)))))).
+
+A. Species tree
+ S1 accepted tree from: maximum parsimony (all 10,395 trees of 8 species scored), neighbour joining (p distance, and K80), ML under
+    JC, K80, HKY+F, GTR+F, GTR+F+G4, GTR+F+R4. Bar: every one.
+ S2 each CHM13 chromosome alone (1-22, X), parsimony and ML GTR+F+G4. Bar: accepted tree in >= 21 of 23 by each.
+ S3 coalescent species tree (ASTRAL-IV) from one ML tree per gene (genes with all 8 species). Bar: accepted tree, every local
+    posterior >= 0.95.
+ S4 gene trees that have human, chimpanzee, gorilla resolved: human+chimp share the largest; the two others agree (ratio >= 0.85).
+    Predicted 0.60-0.75 for human+chimp.
+ S5 control: species names shuffled inside each gene (macaque fixed), parsimony per chromosome. Bar: accepted tree in <= 1 of 23.
+ Predicted: all hold; S2 may lose one small chromosome.
+B. Published multi-copy trees
+ T1 TBC1D3, Guitart 2024 Fig. 2B ("complete lineage-specific stratification"): human (the 9 CHM13 copies of clusters 1 and 2,
+    the ones in the figure), Pan, gorilla, orangutan, gibbon copies each one clade, macaque root. Methods ML (best model by
+    BIC), parsimony, neighbour joining. Bar: 5 of 5 lineages by ML. Other methods reported against ML.
+    Human copies outside the clusters (P1, P2) are reported, not part of the bar. Macaque v gelada not testable (no gelada).
+ T2 date of the human cluster copies, strict clock, macaque = 25 My: paper 2.0-2.6. Bar: 1.5-3.5.
+ T3 SRGAP2, Dennis 2012: (A,(C,(B,D))) by all three methods; dates A|B 3.4, C 2.4, D 1.0. Bar: branching by ML and parsimony;
+    each date within a factor 1.5.
+ Predicted: T1 fails for one lineage (distal ape copies, which the paper leaves out, are in our alignment); T2 holds; T3 branching
+ holds, a date fails (D is short / gene conversion).
+C. Which genes and families are useful (description, no bar except U1)
+ U1 single genes: among the 8-species genes the share whose ML tree equals the accepted tree rises with the number of
+    parsimony-informative sites; rule frozen on odd chromosomes, tested on even ones: top fifth by informative sites >= 2 x
+    the share of the bottom fifth.
+ U2 the 18 families of row 2450 with an alignment: copies, sites, informative sites, PHI test for recombination / conversion,
+    median bootstrap, ML v parsimony v NJ agreement (shared branches), ASTRAL-Pro species tree from the 18 family trees together.

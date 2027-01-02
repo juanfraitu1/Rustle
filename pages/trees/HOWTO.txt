@@ -104,3 +104,14 @@ Rerun of 2026-12-23 (Rustle 5aef9c46)
   jobs 1 to 7 ran in this form, about 8.5 h in all; the six assemblies were `assemble --seed-pool own` (final.gtf), not `all`. Step 1 lifts the
   union to six genomes one after the other (about 1.2 h each): two of them can be run beside it and moved into place. All bars of row
   2563 hold again. The sizes and sha256 above are those of 21 December.
+
+SECOND HALF OF THE TAB: OTHER METHODS, PUBLISHED MULTI-COPY TREES (2 January 2027, register row 2713)
+  build/methods.py draws it from tables/methods/ only. Rules fixed beforehand and predictions: jobs/methods/PREREG.txt.
+  Inputs, nothing re-extracted: the 20,850 gene alignments of step 2 ($RUN/ape_loci) and the family alignments of row 2450
+  (r2450_ren_paralogs/b/results/cluster_*/msa/msa.shared_region.trimal.fa: Ren 2026's copy extraction, CHM13 and seven primates kept).
+  The family copies are genome sequence, not Rustle transcripts.
+  Tools: jobs/methods/pixi.toml (IQ-TREE 3.1.4, MPBoot 1.1.1, ASTER = ASTRAL-IV and ASTRAL-Pro3, PhiPack) + R with ape. Paths: env.sh.
+  1. sbatch A_species.sbatch (about 20 min, 72 cores), sbatch B_families.sbatch (17 min)
+  2. clusters.py RUN 189.fa > 189.place.tsv; score_A.py OUT/A; Rscript score_B.R OUT/B; Rscript score_C.R OUT/B
+  3. Rscript tables.R OUT TABLES; python3 tables.py OUT TABLES score_B.txt
+  Checks: pars.py selftest; mpcheck.py = same parsimony length as MPBoot on chr21 (65,291).
