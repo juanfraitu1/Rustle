@@ -1,0 +1,8 @@
+Tab "Overview": why tied reads are used, and the assembler beside three others. Built by pages/site.py (after performance.html and lrgasp.html, whose numbers build.py reads back).
+Runs: none of its own. RUN = ties_and_rules_2026-12-31 (row 2699: every library from primaries only and with ties, exact ties of minimap2 ms).
+  jobs/tied.sbatch OUT        tied.py per library: isoforms on several copies (two reported transcripts linked by one tied read), loci only ties find, simulated transcripts whose reads are all tied -> OUT/out/SET.json
+  jobs/locus.py OUT/locus.json   read tracks of the gene pairs drawn
+  TIES_RUN=RUN jobs/table.py OUT COMPARISON_RUN -> tables/overview.json (COMPARISON_RUN = pages_runs_2026-12-29c/comparison, for the Y members)
+Isoforms on several copies take the run with ties as the reference; not every copy is proven to be expressed (simulated: 878 of 1,233 added loci hold a read made there).
+Of the 800 loci only ties find in A119b, 669 are units of the ribosomal DNA arrays; the page shows them apart.
+SSX4 and CFC1 are examples, picked by eye. FLAIR and IsoQuant count as finding a transcript with or without their switch for several places.

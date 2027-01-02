@@ -12,6 +12,7 @@ run(py, f'{H}/pseudocode/rules/build.py', f'{OUT}/rules.html')
 run(py, f'{H}/pseudocode/simulations/build/build.py', f'{OUT}/simulations.html')
 run(py, f'{H}/pseudocode/lrgasp/build/build.py', f'{OUT}/lrgasp.html')
 run(py, f'{H}/performance/build/build.py', OUT)   # performance.html, quantification.html
+run(py, f'{H}/overview/build/build.py', OUT)   # overview.html, after the tabs whose numbers it shows
 run(py, f'{H}/family/build/build.py', f'{OUT}/family.html')
 run(py, f'{H}/usage/build/build.py', f'{OUT}/usage.html')
 run(py, f'{H}/yag/build/build.py', f'{OUT}/yag.html')
@@ -28,7 +29,7 @@ s, n = re.subn(r'(<!--measured-->).*?(<!--/measured-->)', lambda m: m.group(1) +
 if q.returncode: print('no git history (shallow clone or download): the "not yet rerun" line is kept as committed', file=sys.stderr)
 open(f'{OUT}/index.html', 'w').write(s)
 # one look for every tab: theme.css is the last stylesheet of each page; a page in a frame follows the light / dark choice of the page around it
-shutil.copy(f'{H}/theme.css', OUT)
+shutil.copy(f'{H}/theme.css', OUT); shutil.copy(f'{H}/upset.js', OUT)
 FONT = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=IBM+Plex+Mono:wght@400;500&display=swap'
 FOLLOW = ("<script>try{const r=document.documentElement,p=parent.document.documentElement;if(p!==r){const f=()=>{const t=p.dataset.theme;"
           "if(t)r.dataset.theme=t;else delete r.dataset.theme};f();new MutationObserver(f).observe(p,{attributeFilter:['data-theme']})}}catch(e){}</script>")

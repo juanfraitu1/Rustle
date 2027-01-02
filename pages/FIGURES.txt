@@ -10,6 +10,8 @@ Pipeline steps: ZNF679 reads               family/tables/loci.json              
 Pipeline steps: haplotype reads            none (schematic)                                     pseudocode/steps/fig/haplotypes.svg
 Rules: effects and ladder                  pseudocode/rules/tables/score.SET.txt                pseudocode/rules/build.py
 Rules: spike-ins and example genes         pseudocode/rules/tables/right.json                   pseudocode/rules/build.py (jobs/right.py)
+Overview: every figure                    overview/tables/overview.json + tables of the other tabs    overview/build/{build.py,template.html}
+UpSet plots (Overview, Assembly, usage)    upset.js, one function for all tabs
 Assembly, Quantification: all charts       the tables of simulations, comparison, lrgasp; performance/tables/sqanti.tsv   performance/build/build.py
 Family-wise assembly: charts and tables       family/tables/{step,after}.json                              family/build/template.html
 Family-wise assembly: every read track     family/tables/loci.json                              family/build/template.html

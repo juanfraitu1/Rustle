@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Differential isoform usage</title>
-<meta name="claude:search" content="Differential isoform usage from long reads with Rustle: exon diagrams with the share of each isoform per library, for real genes of stem cells and endoderm and for simulated genes with known shares, true against measured change, single splicing events (skipped exon, alternative splice sites, mutually exclusive exons), and long reads against short reads. A closed section compares FLAIR, IsoQuant, Rustle and StringTie with DEXSeq, DRIMSeq, edgeR and satuRn, spike-ins and replicates.">
+<meta name="claude:search" content="Differential isoform usage from long reads with Rustle: exon diagrams with the share of each isoform per library, for real genes of stem cells and endoderm and for simulated genes with known shares, a volcano plot of all tested transcripts, single splicing events (skipped exon, alternative splice sites, mutually exclusive exons), a heatmap of their share in short and long reads, and an UpSet plot of the genes called with FLAIR, IsoQuant, Rustle and StringTie. A closed section compares four published tests.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#101416);--ink:light-dark(#12191c,#e9eef0);--soft:light-dark(#526067,#a3b0b6);--line:light-dark(#d9e0e3,#2b3539);--flair:#1baf7a;--isoquant:#8a5cd6;--rustle:#2a78d6;--stringtie:#eb6834;--one:light-dark(#0b6b74,#5cc4cc);--two:light-dark(#b4560f,#f0a060)}
@@ -15,7 +15,7 @@ svg{display:block;width:100%;overflow:visible}svg text{font-size:13px;fill:var(-
 .b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px;margin:0 0 10px}.b span:nth-child(2){color:var(--soft);font-variant-numeric:tabular-nums}.b .bar{grid-column:1/-1;height:12px;background:light-dark(#e8edef,#232c30);display:flex;gap:2px;border-radius:2px}.b .bar b{display:block;height:100%;border-radius:0 3px 3px 0}
 table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}th{color:var(--soft)}td+td,th+th{text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}@media(max-width:520px){table{font-size:12.5px}html body td,html body th,html body main>section>table :is(td,th){padding:7px 3px}}
 pre{overflow-x:auto;font-size:14px;line-height:1.5;padding:12px 14px;background:light-dark(#f0f4f5,#192023);border-radius:6px;margin:0 0 12px}summary{cursor:pointer;min-height:44px;padding:10px 0}
-.d{font-size:18px!important;margin:44px 0 8px!important;padding-top:18px;border-top:1px solid var(--line)}h4{font-size:16px;margin:0 0 6px}.plots{align-items:center;max-width:980px}
+.d{font-size:18px!important;margin:44px 0 8px!important;padding-top:18px;border-top:1px solid var(--line)}h4{font-size:16px;margin:0 0 6px}.plots{align-items:center;max-width:980px}.ramp i{background:var(--one);opacity:.06}
 </style></head><body>
 <header><div class="in"><h1>Differential isoform usage</h1>
 <p>Does one condition use a different mix of a gene’s isoforms than another?</p></div></header>
@@ -24,6 +24,9 @@ pre{overflow-x:auto;font-size:14px;line-height:1.5;padding:12px 14px;background:
 <p>One dot is the share of an isoform in one library.</p>
 <div class="g3" id="ex"></div>
 </div></section>
+
+<section><div class="in"><h2>All genes: how large is the change, and how sure?</h2>
+<p id="vot"></p><div class="key" id="vok"></div><div id="vo"></div></div></section>
 
 <section><div class="in"><h2>Simulated genes: the true shares are known</h2>
 <p>Line: true share. Dot: measured by Rustle.</p>
@@ -42,8 +45,13 @@ pre{overflow-x:auto;font-size:14px;line-height:1.5;padding:12px 14px;background:
 <h3 style="margin-top:30px">All events: how often is the direction right?</h3>
 <div class="g4" id="alt"></div></div></section>
 
-<section><div class="in"><h2>All real events: long reads against short reads</h2>
-<div class="g2 plots"><div id="sr1"></div><div><p id="sr1t"></p></div></div></div></section>
+<section><div class="in"><h2>All real events: long reads beside short reads</h2>
+<p id="hmt"></p><div class="key"><span>share of the upper path</span><span class="ramp"><i></i>0 %</span><span class="ramp"><i style="opacity:.5"></i>50 %</span><span class="ramp"><i style="opacity:1"></i>100 %</span></div>
+<div class="g2" style="align-items:start"><div id="hm"></div><div><div id="sr1"></div><p id="sr1t" style="margin-top:14px"></p></div></div></div></section>
+
+<section><div class="in"><h2>Genes with a change, by assembler</h2>
+<p id="gut"></p><div class="key"><span><i style="background:var(--ink)"></i>short reads show a changed splicing event in the gene</span><span><i style="background:var(--ink);opacity:.28"></i>they show none</span></div>
+<div id="gu"></div><p class="s" id="guc" style="margin-top:10px"></p></div></section>
 
 <section><div class="in"><h2>Is a change real, or chance?</h2>
 <p>Rustle reports a gene only when the change is larger than the differences between replicates. Simulated genes show how often that is right.</p>
@@ -107,6 +115,7 @@ rustle_pipeline.sh usage run/x design.tsv run/usage --contrast B:A</pre>
 <p><b>Splice junctions.</b> A site is one end of an intron; its usage is the share of the site’s reads that take one intron. An rMATS event was matched at the site that its two forms share. Retained introns were left out, because there one of the two forms has no intron. A called site counts once, with the event that has the most short reads.</p>
 <p><b>Spike-ins.</b> Nanopore cDNA (GSE172421, 3 against 3 libraries) and PacBio (LongBench, PRJNA1171488, 5 against 3). Only reads on the sequin chromosome and on chromosomes 20 to 22 were used, so that every tool could run. How many other genes change affects satuRn’s estimate, so whole libraries can give other calls: with whole nanopore libraries, an earlier version of Rustle left none of 9 testable switched genes at its default FDR and 6 at the plain FDR.</p>
 <p><b>Not shown.</b> Fewer than three libraries per condition, runs with annotation, and other tools for splicing from long reads (rMATS-long, SUPPA2, FLAIR’s own scripts, which use DRIMSeq).</p></details></div></section>
+<script src="upset.js"></script>
 <script>
 {
 const D=/*DATA*/;
@@ -132,6 +141,29 @@ const scat=(p,c,label)=>{const X=v=>150+Math.max(-1,Math.min(1,v))*140;return `<
 const range=v=>{const a=v.map(Math.round);return `${nf(Math.min(...a))} to ${nf(Math.max(...a))}`};
 $('#extext').textContent=`Between H1 stem cells and endoderm, Rustle reports ${D.events.tools.rustle.tests.satuRn.genes} genes. In ${D.ex.fit} of them both isoforms are annotated and short reads of the same samples show the same change. The three with the largest change are drawn.`;
 $('#ex').innerHTML=D.ex.genes.map(g=>`<div><h3>${g.gene}</h3>${draw(g.isoforms,g.strand,'stem cells','endoderm',`${g.gene}: two isoforms and their share of the gene’s reads in six libraries`)}<p class="s">Change of the upper form: Rustle ${pts(g.long)}, short reads ${pts(g.short)} points. Reads per library: ${range(g.total)}.</p></div>`).join('');
+// volcano: change of the share against the plain FDR; the filled ones are called at Rustle's default limit
+{const V=D.sets.volcano.filter(v=>!v[3].startsWith('SIRV')),M=Math.min(40,Math.max(...V.map(v=>v[1]))),c=V.filter(v=>v[2]===2).length,q=V.filter(v=>v[2]===1).length,H=420;let last=0;
+$('#vot').textContent=`One dot per tested transcript, ${nf(V.length)} in all. Right: a larger share of its gene in endoderm than in stem cells. Higher: less likely to be chance.`;
+$('#vok').innerHTML=`<span><i style="background:var(--two);border-radius:50%;width:12px"></i>reported by default (${nf(c)})</span><span><i style="background:var(--one);border-radius:50%;width:12px"></i>at an FDR of 5 % only (${nf(q)})</span><span><i style="background:var(--soft);opacity:.5;border-radius:50%;width:12px"></i>not reported</span>`;
+const go=()=>{const W=$('#vo').clientWidth,X=v=>54+(v+1)/2*(W-74),Y=v=>H-40-Math.min(v,M)/M*(H-60);let g='';
+ for(const v of W<560?[-1,-.5,0,.5,1]:[-1,-.75,-.5,-.25,0,.25,.5,.75,1])g+=`<line x1="${X(v)}" x2="${X(v)}" y1="16" y2="${H-40}" stroke="var(--line)"/><text class="t" x="${X(v)}" y="${H-20}" text-anchor="middle">${v?pts(v):0}</text>`;
+ const st=M>20?10:M>8?4:2;for(let v=0;v<=M;v+=st)g+=`<line x1="${X(-1)}" x2="${X(1)}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text class="t" x="${X(-1)-8}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+ const F=-Math.log10(.05);g+=`<line x1="${X(-1)}" x2="${X(1)}" y1="${Y(F)}" y2="${Y(F)}" stroke="var(--soft)" stroke-dasharray="6 4" stroke-width="1.5"/><text class="t" x="${X(1)}" y="${Y(F)-6}" text-anchor="end">FDR 0.05</text>`+[-.1,.1].map(v=>`<line x1="${X(v)}" x2="${X(v)}" y1="16" y2="${H-40}" stroke="var(--soft)" stroke-dasharray="6 4"/>`).join('');
+ for(const k of [0,1,2])g+=V.filter(v=>v[2]===k).map(([x,y,,n])=>`<circle cx="${X(x).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="${[2,3,5][k]}" fill="var(--${['soft','one','two'][k]})" fill-opacity="${[.28,.6,.95][k]}"${k?` data-t="${n}\nchange ${pts(x)} points"`:''}/>`).join('');
+ const A=V.filter(v=>v[2]===2).map(v=>[X(v[0]),Y(v[1])]),B=[],seen=new Set();V.filter(v=>v[2]===2).sort((a,b)=>b[1]*Math.abs(b[0])-a[1]*Math.abs(a[0])).forEach(([x,y,,n])=>{if(seen.has(n)||n.startsWith('STRG')||/^\d/.test(n))return;const w=n.length*8,r=X(x)+9+w<W,a=r?X(x)+8:X(x)-8-w,b=Y(y);if(B.some(q=>a<q[0]+q[2]+4&&q[0]<a+w+4&&Math.abs(b-q[1])<15)||A.some(q=>q[0]>a-4&&q[0]<a+w+4&&Math.abs(q[1]-b)<11))return;seen.add(n);B.push([a,b,w]);g+=`<text x="${r?X(x)+8:X(x)-8}" y="${b+4}" text-anchor="${r?'start':'end'}" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">${n}</text>`});
+ g+=`<text class="t" x="${X(0)}" y="${H-2}" text-anchor="middle">change of the share, percentage points</text><text class="t" transform="translate(13 ${H/2-10}) rotate(-90)" text-anchor="middle">−log10 FDR</text>`;
+ $('#vo').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Volcano plot: ${nf(V.length)} tested transcripts, ${c} reported by default, ${q} more with the plain FDR">${g}</svg>`};
+new ResizeObserver(()=>{const w=$('#vo').clientWidth;if(w!==last){last=w;go()}}).observe($('#vo'))}
+// heatmap of the share of the upper path, and the genes by assembler
+{const P=D.sets.psi,mean=v=>v.reduce((a,b)=>a+b)/v.length,d=v=>mean(v.slice(3))-mean(v.slice(0,3)),R=[...P.rows].sort((a,b)=>d(b[2])-d(a[2])),h=Math.max(1.15,480/R.length),N=['skipped exon','other 5′ site','other 3′ site','one exon or the other'],X=k=>10+k*39+(k>2?6:0)+(k>5?28:0)+(k>8?6:0);
+$('#hmt').textContent=`One line per splicing event (${nf(R.length)}), one column per library. Sorted by the change in the short reads; the long reads are in the same order.`;let g='';
+[['short reads',0],['long reads, Rustle',6]].forEach(([n,k])=>{g+=`<text x="${(X(k)+X(k+5)+38)/2}" y="14" text-anchor="middle" style="font-weight:650">${n}</text>`;['stem cells','endoderm'].forEach((t,i)=>g+=`<text class="t" x="${(X(k+3*i)+X(k+3*i+2)+38)/2}" y="34" text-anchor="middle">${t}</text>`)});
+R.forEach((e,i)=>{const y=44+i*h,V=[...e[2],...e[3]];g+=`<g data-t="${e[0]}, ${N[e[1]]}\nshort reads ${Math.round(100*mean(e[2].slice(0,3)))} % → ${Math.round(100*mean(e[2].slice(3)))} %\nlong reads ${Math.round(100*mean(e[3].slice(0,3)))} % → ${Math.round(100*mean(e[3].slice(3)))} %">`+V.map((v,k)=>`<rect x="${X(k)}" y="${y.toFixed(2)}" width="38" height="${(h+.15).toFixed(2)}" fill="var(--one)" fill-opacity="${(.06+.94*v).toFixed(2)}"/>`).join('')+'</g>'});
+$('#hm').innerHTML=`<svg viewBox="0 0 520 ${(50+R.length*h).toFixed(0)}" role="img" aria-label="Heatmap: share of the upper path of ${R.length} splicing events in six short-read and six long-read libraries">${g}</svg>`;
+const G=D.sets.genes,M={};G.all.forEach(([s,n])=>{const k=s.filter(x=>x!=='short').join();if(!k)return;const m=M[k]??=[k.split(','),0,0];m[1]+=n;if(s.includes('short'))m[2]+=n});
+upset($('#gu'),{sets:T.map(([t,n])=>[t,n,`var(--${t})`]),rows:Object.values(M),unit:'genes',partName:'with a changed event in short reads',label:'Genes with a change of isoform usage by assembler'});
+$('#gut').textContent='The transcripts of four assemblers, the same test (plain FDR), stem cells against endoderm. One column per combination of assemblers that lead to a call.';
+$('#guc').textContent=`An assembler can only lead to a call where it has two or more isoforms with enough reads. Genes tested: ${T.map(([t,n])=>`${n} ${nf(G.tested[t])}`).join(', ')}; by all four ${nf(G.tested_by_all)}.`}
 // one splicing event
 {const K=[['SE','Skipped exon'],['A5SS','Exon ends at another place (alternative 5′ splice site)'],['A3SS','Exon starts at another place (alternative 3′ splice site)'],['MXE','One exon or the other (mutually exclusive)']],A=D.al,mean=v=>v.reduce((a,b)=>a+b)/v.length,df=v=>mean(v.slice(3))-mean(v.slice(0,3));
 const pic=(e,la,lb)=>{const F=[e.form1,e.form2],B=[...new Set(F.flat(2))].sort((a,b)=>a-b),inn=(f,a,b)=>f.some(([s,t])=>s<=a&&b<=t),L=48,W=300,S=B.slice(1).map((b,i)=>{const a=B[i],gap=F.every(f=>inn(f,a,b));return {a,b,w:gap?26+Math.min(34,Math.sqrt(b-a)*.25):Math.max(12,Math.min(46,Math.sqrt(b-a)*2.6))}}),tot=S.reduce((s,x)=>s+x.w,0),f=(W-2*L)/tot,at={[B[0]]:L};

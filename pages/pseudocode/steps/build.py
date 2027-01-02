@@ -203,7 +203,7 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
      card(f6i, 'PSV (paralog-specific variant):', 'a position in an exon where the copies have different bases when their loci are compared with each other. It is a difference in the genome, not a variant called from reads.'),
      card(f6e, 'Compare the copies under a read:', 'a near-tied read (minimap2 ms within 10 of the read’s best) is read at its alignments to every one of its copies (from step 1, no new alignment), so each read base points to one base in each copy. Where the read matches some copies and mismatches others, the copies differ. It counts as a PSV only in an exon of one of these copies or more.'),
      card(f6g, 'Use the PSVs:', 'the read carries the copy with the fewest mismatches at its PSVs. If several copies share the fewest, it fits them all and carries none.'),
-     card(f6h, 'On request:', 'PSVs of each copy to its closest copy, from their aligned transcripts (RUSTLE_COPY_PARTNER_PSV=1), or known human alleles of each copy, which can move a primary (RUSTLE_PANEL_PSV=1).'),
+     card(f6h, 'On request:', 'PSVs of each copy to its closest copy, from their aligned transcripts (RUSTLE_ON=copy-partner-psv), or known human alleles of each copy, which can move a primary (RUSTLE_PANEL_PSV=1).'),
      card(f6b, 'Per read:', 'shared when the other place differs in no base, contested when it differs.'),
      card(f6c, 'Per copy:', 'supported, identical, not carried or unconfirmed.'))
    + tile(('multi_reads', 'reads at two or more loci'), ('shared', 'shared'), ('contested', 'contested'), ('supported', 'copies supported'), ('identical', 'identical'), ('notcarried', 'not carried'), ('unconfirmed', 'unconfirmed'))
@@ -223,7 +223,7 @@ css = ('<style>.pt{margin:10px 0;background:var(--surface);border:1px solid var(
        '.rc svg,.real svg{width:100%;height:auto}.rc figcaption,.real figcaption{font-size:14.5px;line-height:1.4;color:var(--ink-soft);margin-top:6px}.rc figcaption b,.real figcaption b{color:var(--ink)}'
        '.real{margin:10px 0;padding:12px 16px}.lim{font-size:14px;color:var(--muted);margin:8px 0 0}</style>')
 shell, out = sys.argv[1:3]; s = open(shell).read()
-a = s.index('<div class="panel active" id="panel-steps">') + len('<div class="panel active" id="panel-steps">'); b = s.index('<div class="panel" id="panel-rules">')
+a = s.index('<div class="panel" id="panel-steps">') + len('<div class="panel" id="panel-steps">'); b = s.index('<div class="panel active" id="panel-overview">')
 s = s[:a] + '\n' + css + panel + '\n  </div>\n  ' + s[b:]
 i = s.find('(function(){\n  "use strict";\n  function css(v)')      # the old drawing script of steps 2 and 3
 if i >= 0: s = s[:i] + s[s.index('</script>', i):]

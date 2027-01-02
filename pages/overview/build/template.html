@@ -1,0 +1,169 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Overview</title>
+<meta name="claude:search" content="Overview of Rustle, a transcript assembler for long RNA reads, in figures: what happens when a read fits two gene copies equally well, read tracks of real genes, UpSet plots of the transcripts each run and tool finds, an ideogram, precision and recall beside FLAIR, IsoQuant and StringTie, and a heatmap of the LRGASP benchmark.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--one:light-dark(#0b6b74,#5cc4cc);--two:light-dark(#b4560f,#f0a060);--non:light-dark(#b9c3c8,#4b575d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;overflow-x:clip}
+section,header{padding:clamp(24px,3.2vw,44px) max(3vw,16px)}section{border-top:1px solid var(--line)}.in{max-width:1400px}
+h1{margin:0 0 12px}h2{margin:0 0 8px}h3{font-size:17px;margin:0 0 6px}p{max-width:72ch;margin:0 0 12px}.s{color:var(--soft);font-size:14.5px}
+.part{font-size:clamp(24px,2.4vw,30px)!important;margin:0 0 6px}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{font-size:13.5px;fill:var(--ink)}svg .t{fill:var(--soft)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 60px}.w{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:30px 56px;align-items:center}
+@media(max-width:860px){.g2,.w{grid-template-columns:minmax(0,1fr)}}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14.5px;margin:6px 0 16px}.key i{display:inline-block;width:14px;height:12px;border-radius:2px;margin-right:7px;vertical-align:-1px}.key i.o{border-radius:50%;width:12px}
+.pick{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}.pick button{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--ink);font-size:15px;cursor:pointer}
+.b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:15px;margin:0 0 14px}.b span:nth-child(2){font-variant-numeric:tabular-nums;font-weight:650}.b .bar{grid-column:1/-1;height:14px;display:flex;gap:2px;background:var(--t-fill);border-radius:3px}.b .bar b{display:block;height:100%;border-radius:3px}.b .s{grid-column:1/-1}
+.ld{font-size:clamp(17px,1.5vw,20px);line-height:1.45;max-width:62ch}
+.hm{border-collapse:separate;border-spacing:2px;font-size:14px;width:100%;max-width:780px}.hm td,.hm th{padding:5px 8px;text-align:center;font-variant-numeric:tabular-nums;font-weight:400}.hm td:first-child,.hm th:first-child{text-align:left}.hm th{color:var(--soft)}.hm .h th{color:var(--ink);font-weight:650;padding-top:12px}.hm td+td{width:17%;border-radius:3px}
+.fl a{fill:var(--t-acc)}.fl .box{fill:var(--t-fill)}.fl text.n{font-size:21px;font-weight:650}
+summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:650}
+@media(max-width:520px){.hm{font-size:12.5px}.hm td,.hm th{padding:5px 3px}}
+</style></head><body>
+<header><div class="in"><h1>When a read fits two gene copies equally well, its primary place is picked arbitrarily</h1>
+<p class="ld">A transcript assembler that uses only primary alignments can miss a copy, or an isoform of it. Rustle reads every place that fits equally well. Across the whole transcriptome the gain is small; for near-identical copies it is large.</p></div></header>
+
+<section><div class="in"><h2>What the arbitrary pick does to two pairs of genes</h2>
+<p>Real reads of human testis, most of which fit both copies equally well. Rustle needs two reads to report a transcript: SSX4B is lost when the primaries fall on SSX4, and both CFC1 copies are lost when each gets one.</p>
+<div class="key"><span><i style="background:var(--one)"></i>primary alignment here</span><span><i style="background:var(--two)"></i>fits here equally well, primary at the other copy</span><span><i style="background:var(--non)"></i>fits best here</span><span><i style="background:var(--ink)"></i>annotated gene, and what Rustle reports</span></div>
+<div id="loci"></div></div></section>
+
+<section><div class="in"><div class="g2"><div><h2>Is the primary the true place?</h2>
+<p>Simulated reads, so the true place is known.</p><div id="near"></div></div>
+<div><h2>Few reads: a copy is easily missed</h2>
+<p>Chance that at least one copy is left with fewer than two primaries, when every read picks a copy at random. Calculated, not measured.</p><svg id="coin" role="img" aria-label="Chance that a copy is left with fewer than two primary alignments, by the number of reads, for two, three and five identical copies"></svg></div></div></div></section>
+
+<section><div class="in"><h2>Isoforms that belong to more than one copy</h2>
+<p id="gridt"></p>
+<div class="w"><div><svg id="grid" role="img"></svg></div><div><h3>In every library</h3><div class="key"><span><i style="background:var(--one)"></i>all copies kept</span><span><i style="background:var(--two);opacity:.55"></i>some lost</span><span><i style="background:var(--two)"></i>all lost</span></div><svg id="lib" role="img"></svg></div></div></div></section>
+
+<section><div class="in"><h2>Who finds the transcripts whose reads are all tied?</h2>
+<p id="simt"></p><div class="key"><span><i style="background:var(--two)"></i>Rustle finds them only with tied reads</span></div>
+<div id="usim"></div></div></section>
+
+<section><div class="in"><h2>Gene copies on the Y chromosome</h2>
+<p>Annotated members of the multi-copy gene families of the male-specific Y (TSPY, RBMY, DAZ and others), and the runs that report a transcript there. Testis reads.</p>
+<div class="pick" id="ypick"></div><div id="uy"></div></div></section>
+
+<section><div class="in"><h2>Where the added loci lie</h2>
+<p id="ideot"></p><div class="key" id="ideok"></div>
+<div class="w"><svg id="ideo" role="img"></svg><div id="sd"></div></div></div></section>
+
+<section><div class="in"><h2>Small overall, large where copies are alike</h2>
+<div class="key"><span><i class="o" style="background:var(--one)"></i>primary alignments only</span><span><i class="o" style="background:var(--two)"></i>with tied reads</span></div>
+<div class="w"><svg id="gain" role="img"></svg><div><h3>What it costs</h3><div id="cost"></div></div></div></div></section>
+
+<section><div class="in"><h2 class="part">An assembler built from the ground up</h2>
+<p>Working with these reads meant writing a complete assembler: from alignments to transcripts, with its own rules, tested on simulated reads, spike-ins and real libraries beside three published tools.</p>
+<h3 style="margin-top:22px">Precision and share found</h3><p class="s">One dot per library and tool, primary alignments. Curves join points with the same F1, the mean that weighs precision and share found alike.</p>
+<div class="key" id="tk"></div><div class="g2" id="pr"></div></div></section>
+
+<section><div class="in"><h2>Annotated transcripts, by the tools that report them</h2>
+<p id="ut"></p><div id="utools"></div></div></section>
+
+<section><div class="in"><h2>The LRGASP benchmark</h2>
+<p>The public benchmark of long-read methods, its data and its measures. Every measure runs from 0 to 1; higher is better.</p>
+<div class="pick" id="lpick"></div><div id="lr"></div>
+<p class="s" style="margin-top:12px">Measures where lower is better, the mouse samples and the counts are on the tab <a href="#lrgasp" data-go="lrgasp">LRGASP benchmark</a>.</p></div></section>
+
+<section><div class="in"><h2>One program, from reads to five kinds of answers</h2>
+<svg id="flow" class="fl" viewBox="0 0 1100 470" role="img" aria-label="From one file of aligned reads Rustle makes transcripts, amounts, differential usage, gene families and haplotypes"></svg></div></section>
+
+<section><div class="in"><details><summary>How the figures were made</summary>
+<p><b>Runs.</b> Each library was assembled twice with the same rules: from primary alignments only, and with every place whose alignment score (minimap2 ms) ties exactly with the best one.</p>
+<p><b>The two genes drawn.</b> SSX4 and CFC1 are examples, chosen because the copies are protein-coding and the picture is readable. Only spliced reads on the strand of the gene are drawn; introns are shortened, and a gene on the minus strand is turned around so that both copies read from left to right.</p>
+<p><b>Isoforms on several copies.</b> Two reported transcripts are the same isoform on two copies when one read fits both with an equal score. Copies with ties are the reference here, so the figure shows what primaries lose against ties. Not every copy is proven to be expressed: see “What it costs”.</p>
+<p><b>All reads tied.</b> Simulated spliced transcripts of six species with at least two reads, all of them tied. FLAIR and IsoQuant are counted as finding a transcript when they do so either with or without their own switch for reads with several places; StringTie has no such switch.</p>
+<p><b>Loci.</b> A locus = reported transcripts of one strand that overlap. Segmental duplications: SEDEF on CHM13; a locus counts when they cover half of its exon bases. Ribosomal DNA: the five arrays marked in CHM13.</p>
+<p><b>Assemblers.</b> The same runs as on the tabs Assembly and LRGASP benchmark. In real libraries “correct” means annotated in RefSeq or GENCODE; a real transcript that the annotation lacks counts as wrong. Share found in simulated reads: transcripts with at least two whole reads.</p></details></div></section>
+<script src="upset.js"></script>
+<script>
+{
+const D=/*DATA*/;
+const $=s=>document.querySelector(s),nf=x=>x.toLocaleString('en-US'),pc=(a,b,d=0)=>(100*a/b).toFixed(d)+' %',esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const TL=['FLAIR','IsoQuant','Rustle','StringTie'],tc=t=>`var(--${t.toLowerCase()})`;
+const bar=(l,v,parts,tot,note)=>`<div class="b"><span>${l}</span><span>${v}</span><span class="bar" aria-hidden="true">${parts.map(([n,c,o])=>n?`<b style="width:${100*n/tot}%;background:var(--${c});opacity:${o||1}"></b>`:'').join('')}</span>${note?`<span class="s">${note}</span>`:''}</div>`;
+const pick=(el,opts,f)=>{el.innerHTML=opts.map(([k,n])=>`<button id="${el.id}-${k}" data-v="${k}">${n}</button>`).join('');const go=v=>{for(const b of el.children)b.setAttribute('aria-pressed',b.dataset.v===v);f(v)};el.onclick=e=>{if(e.target.dataset.v)go(e.target.dataset.v)};go(opts[0][0])};
+const fit=(q,f)=>{const el=$(q);let w=0;new ResizeObserver(()=>{const W=el.clientWidth;if(W&&W!==w){w=W;const [g,h]=f(W);el.setAttribute('viewBox',`0 0 ${W} ${h}`);el.innerHTML=g}}).observe(el)};
+// 1 read tracks: one row per pair of copies
+{const draw=()=>{const W=$('#loci').clientWidth,two=W>=760,w=two?(W-70)/2:W;
+ $('#loci').innerHTML=D.loci.map(P=>`<div style="display:grid;grid-template-columns:${two?'1fr 1fr':'1fr'};gap:18px 70px;margin-bottom:34px">`+P.map(p=>{
+  const flip=p.strand==='-',ex=[...p.ref,...p.reads.flatMap(r=>r[1]),...p.ties.flat(),...p.primary.flat()].sort((a,b)=>a[0]-b[0]),m=[];for(const [a,b] of ex){const l=m.at(-1);if(l&&a<=l[1])l[1]=Math.max(l[1],b);else m.push([a,b])}
+  const wd=m.map(([a,b])=>Math.max(4,Math.sqrt(b-a)*2)),gp=m.slice(1).map((v,i)=>10+Math.sqrt(v[0]-m[i][1])*.3),tot=[...wd,...gp].reduce((a,b)=>a+b),f=(w-4)/tot;let x=0;const at=m.map((v,i)=>{const s=x;x+=wd[i]+(gp[i]||0);return s});
+  const X=v=>{const i=m.findIndex(([a,b])=>v>=a&&v<=b),q=2+f*(at[i]+wd[i]*(v-m[i][0])/Math.max(1,m[i][1]-m[i][0]));return flip?w-q:q};
+  const row=(E,y,h,c)=>{const B=E.map(([a,b])=>[X(a),X(b)].sort((p,q)=>p-q));return `<line x1="${Math.min(...B.map(b=>b[0]))}" x2="${Math.max(...B.map(b=>b[1]))}" y1="${y+h/2}" y2="${y+h/2}" stroke="var(--${c})" stroke-width="1.2"/>`+B.map(([a,b])=>`<rect x="${a}" y="${y}" width="${Math.max(2,b-a)}" height="${h}" rx="1.5" fill="var(--${c})"/>`).join('')};
+  const col={tie:'one',sec:'two',own:'non'},tip={tie:'Fits both copies; primary alignment here',sec:'Fits both copies; primary alignment at the other copy',own:'Fits best here'},S=[...p.reads].sort((a,b)=>'tie own sec'.split(' ').indexOf(a[0])-'tie own sec'.split(' ').indexOf(b[0]));
+  let y=28,g=`<text x="0" y="14" style="font-size:16px;font-weight:650">${p.gene}</text><text class="t" x="${w}" y="14" text-anchor="end">${p.chrom}, human testis</text>`+row(p.ref,y,12,'ink');y+=24;
+  const n=Math.max(...P.map(q=>q.reads.length));S.forEach(r=>{g+=`<g data-t="${tip[r[0]]}">${row(r[1],y,8,col[r[0]])}</g>`;y+=13});y=52+(two?n:S.length)*13+14;
+  for(const [k,t] of [['primary','Rustle from primaries only'],['ties','Rustle with tied reads']]){const M=p[k];g+=`<text class="t" x="0" y="${y+11}">${t}</text><text x="${w}" y="${y+11}" text-anchor="end" style="font-weight:650">${M.length?'found':'missed'}</text>`;y+=18;if(!M.length)g+=`<line x1="0" x2="${w}" y1="${y+5}" y2="${y+5}" stroke="var(--line)" stroke-dasharray="3 5"/>`,y+=14;M.forEach(E=>{g+=row(E,y,10,'ink');y+=14});y+=8}
+  const c=S.reduce((o,r)=>(o[r[0]]=(o[r[0]]||0)+1,o),{});return `<svg viewBox="0 0 ${w} ${y}" role="img" aria-label="${p.gene}: ${c.tie||0} primary alignments of tied reads, ${c.sec||0} tied alignments, ${c.own||0} other reads. From primaries only: ${p.primary.length?'found':'missed'}. With tied reads: ${p.ties.length?'found':'missed'}.">${g}</svg>`}).join('')+'</div>').join('')};
+let last=0;new ResizeObserver(()=>{const w=$('#loci').clientWidth;if(w!==last){last=w;draw()}}).observe($('#loci'))}
+// 2 truth of the primary
+$('#near').innerHTML=[['tied','Another place fits equally well'],['near','The next place scores 1 to 10 points lower'],['far','The next place scores more than 10 points lower']].map(([k,l])=>bar(l,pc(D.near[k][1],D.near[k][0],1),[[D.near[k][1],'one']],D.near[k][0],`primary at the true place for ${nf(D.near[k][1])} of ${nf(D.near[k][0])} reads`)).join('');
+// 3 chance that a copy has < 2 primaries: 1 - (ways to give every copy two or more) / k^n
+{const C=(n,k)=>{let r=1;for(let i=0;i<k;i++)r=r*(n-i)/(i+1);return r},ways=(k,n)=>{if(!k)return n?0:1;let s=0;for(let j=2;j<=n;j++)s+=C(n,j)*ways(k-1,n-j);return s},miss=(k,n)=>1-ways(k,n)/k**n;console.assert(Math.abs(miss(2,4)-10/16)<1e-9);
+fit('#coin',W=>{const X=n=>52+(n-2)*((W-72)/18),Y=v=>250-v*225;let g='';for(const v of [0,.5,1])g+=`<line x1="52" x2="${W-20}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text class="t" x="44" y="${Y(v)+5}" text-anchor="end">${100*v} %</text>`;
+for(const n of [2,5,10,15,20])g+=`<text class="t" x="${X(n)}" y="270" text-anchor="middle">${n}</text>`;g+=`<text class="t" x="${W/2+16}" y="292" text-anchor="middle">reads that fit all copies</text>`;
+[[5,.45,'5 copies',13],[3,.7,'3 copies',8],[2,1,'2 copies',5]].forEach(([k,o,l,at])=>{const P=[...Array(19)].map((_,i)=>[i+2,miss(k,i+2)]);g+=`<polyline points="${P.map(([n,v])=>X(n)+','+Y(v)).join(' ')}" fill="none" stroke="var(--two)" stroke-opacity="${o}" stroke-width="2.5"/>`+P.map(([n,v])=>`<circle cx="${X(n)}" cy="${Y(v)}" r="4" fill="var(--two)" fill-opacity="${o}" stroke="var(--t-bg)" stroke-width="1.5" data-t="${n} reads, ${k} copies: ${(100*v).toFixed(v<.1?1:0)} %"/>`).join('')+`<text x="${X(at)+9}" y="${Y(miss(k,at))-8}">${l}</text>`});return [g,300]})}
+// 4 isoforms by copies
+{const tot=D.libraries.reduce((s,l)=>s+l[1],0),lost=D.libraries.reduce((s,l)=>s+l[2],0);
+$('#gridt').textContent=`One isoform can be identical on two or more gene copies. Of ${nf(tot)} such isoforms in ${D.libraries.length} real libraries, half (${nf(lost)}) are reported at fewer copies when only primary alignments are read.`;
+fit('#grid',W=>{const G=Object.fromEntries(D.grid.map(([a,b,n])=>[a+'-'+b,n])),mx=Math.max(...D.grid.map(g=>g[2])),sm=W<520,x0=sm?84:150,y0=40,cw=Math.min(84,(W-x0)/6),ch=sm?52:64;let g=`<text class="t" x="${x0+cw*3}" y="14" text-anchor="middle">copies reported from primaries only</text>`;
+for(let b=0;b<6;b++)g+=`<text x="${x0+cw*(b+.5)}" y="${y0-8}" text-anchor="middle">${b===5?(sm?'5+':'5 or more'):b||'none'}</text>`;
+[2,3,4,5].forEach((a,i)=>{g+=`<text x="${x0-14}" y="${y0+ch*(i+.5)+5}" text-anchor="end">${a===5?'5 or more':a+' copies'}</text>`;for(let b=0;b<=a;b++){const n=G[a+'-'+b]||0,o=n?.12+.88*Math.sqrt(n/mx):0,c=a===b?'one':'two',same=a===b;g+=`<g data-t="${nf(n)} isoforms\nwith tied reads at ${a===5?'5 or more':a} copies\nfrom primaries only at ${b===5?'5 or more':b||'none'}"><rect x="${x0+cw*b+2}" y="${y0+ch*i+2}" width="${cw-4}" height="${ch-4}" rx="4" fill="var(--t-fill)"/><rect x="${x0+cw*b+2}" y="${y0+ch*i+2}" width="${cw-4}" height="${ch-4}" rx="4" fill="var(--${c})" opacity="${o}"/><text x="${x0+cw*(b+.5)}" y="${y0+ch*(i+.5)+6}" text-anchor="middle" style="font-size:${sm?14:17}px;font-weight:650;${o>.55?'fill:var(--t-bg)':''}">${nf(n)}</text></g>`}});
+g+=`${sm?`<text class="t" x="0" y="${y0-8}">with ties</text>`:`<text class="t" transform="translate(14 ${y0+ch*2}) rotate(-90)" text-anchor="middle">copies reported with tied reads</text>`}<rect x="${x0+2}" y="${y0+ch*4+22}" width="14" height="12" rx="2" fill="var(--one)"/><text x="${x0+24}" y="${y0+ch*4+33}">nothing lost</text><rect x="${x0+(sm?115:150)}" y="${y0+ch*4+22}" width="14" height="12" rx="2" fill="var(--two)"/><text x="${x0+(sm?137:172)}" y="${y0+ch*4+33}">${sm?"lost without ties":"copies lost without the tied reads"}</text>`;
+return [g,y0+ch*4+42]});$('#grid').setAttribute('aria-label',D.grid.map(([a,b,n])=>`${a} copies with ties, ${b} from primaries: ${n}`).join('; '));
+const N={A119b:'Human testis',OR6737:'Gorilla testis','HG002_kinnex.t2t':'Human HG002',GGO_KB3781_fib_mm:'Gorilla fibroblast',PTR_mm:'Chimpanzee testis',PTR_AG18354_lcl_mm:'Chimpanzee lymphoblast',PPA_mm:'Bonobo testis',PPA_PR00251_fib_mm:'Bonobo fibroblast',PPY_mm:'Bornean orangutan testis',PPY_AG05252_fib_mm:'Bornean orangutan fibrobl.',PAB_mm:'Sumatran orangutan testis',PAB_AG06213_fib_mm:'Sumatran orangutan fibrobl.',es:'Mouse ES cells',heart:'Mouse heart'};
+fit('#lib',W=>[D.libraries.map(([s,n,l,z],i)=>{const y=i*27,w=W-236,p=[[n-l,'one',1],[l-z,'two',.55],[z,'two',1]];let x=190;return `<g data-t="${N[s]}: ${n} isoforms on several copies\n${n-l} keep all copies, ${l-z} lose some, ${z} lose all"><rect x="0" y="${y}" width="${W}" height="26" fill="transparent"/><text x="182" y="${y+17}" text-anchor="end">${N[s]}</text>`+p.map(([v,c,o])=>{const q=w*v/n,r=`<rect x="${x}" y="${y+5}" width="${Math.max(0,q-1.5)}" height="16" rx="2" fill="var(--${c})" opacity="${o}"/>`;x+=q;return r}).join('')+`<text class="t" x="${190+w+8}" y="${y+17}">${nf(n)}</text></g>`}).join(''),D.libraries.length*27]);$('#lib').setAttribute('aria-label',D.libraries.map(l=>`${N[l[0]]}: ${l[2]} of ${l[1]} lose a copy`).join('; '))}
+// 5 UpSet plots
+const RS=[['primary','Rustle, primaries only','var(--one)'],['ties','Rustle, with tied reads','var(--two)'],['FLAIR','FLAIR',tc('FLAIR')],['IsoQuant','IsoQuant',tc('IsoQuant')],['StringTie','StringTie',tc('StringTie')]],only=k=>k.includes('ties')&&!k.includes('primary');
+{const has=f=>D.sim.sets.reduce((s,[k,v])=>s+(f(k)?v:0),0);$('#simt').textContent=`Simulated reads of six species. ${D.sim.transcripts} transcripts have only reads that fit several places. Rustle finds ${has(k=>k.includes('primary'))} of them from primaries and ${has(k=>k.includes('ties'))} with tied reads.`;
+upset($('#usim'),{sets:RS,rows:D.sim.sets,unit:'transcripts',mark:only,most:18,none:'Found by none of them',label:'Simulated transcripts whose reads are all tied, by the runs that find them'})}
+pick($('#ypick'),[['a1','Human'],['or','Gorilla']],k=>{const y=D.y[k];upset($('#uy'),{sets:RS,rows:[...y.sets,[[],y.none]],unit:`of ${y.members} gene copies`,mark:only,none:'No transcript from any of them',label:'Y gene copies by the runs that report a transcript there'})});
+// 6 ideogram
+{const E=D.extra,n=k=>E.filter(e=>e[2]===k).length,tot=E.length,mx=Math.max(...D.chrom.map(c=>c[1]));$('#ideot').textContent=`Human testis: ${tot} loci are found only with tied reads. ${n(2)} of them are units of the ribosomal DNA arrays. The other ${tot-n(2)} are mostly gene copies in segmental duplications.`;
+$('#ideok').innerHTML=`<span><i class="o" style="background:var(--two)"></i>in a segmental duplication (${n(1)})</span><span><i class="o" style="background:var(--ink)"></i>elsewhere (${n(0)})</span><span><i style="background:var(--non)"></i>ribosomal DNA array (${n(2)} loci in five arrays)</span>`;fit('#ideo',W=>{const two=W>=480,per=two?12:24,wd=two?W/2-46:W-50;let g='';
+D.chrom.forEach(([c,len],i)=>{const cx=i<per?34:W/2+34,y=18+(i%per)*38,X=v=>cx+v/mx*wd,L=E.filter(e=>e[0]===c),rd=L.filter(e=>e[2]===2),o=L.filter(e=>e[2]!==2).sort((a,b)=>a[1]-b[1]);g+=`<text x="${cx-10}" y="${y+5}" text-anchor="end">${c.slice(3)}</text><rect x="${cx}" y="${y-4}" width="${X(len)-cx}" height="9" rx="4.5" fill="var(--t-fill)" stroke="var(--line)"/>`;
+ if(rd.length){const a=X(Math.min(...rd.map(e=>e[1]))),b=X(Math.max(...rd.map(e=>e[1])));g+=`<g data-t="chromosome ${c.slice(3)}: ${rd.length} units of ribosomal DNA"><rect x="${a-1}" y="${y-7}" width="${Math.max(6,b-a+2)}" height="15" rx="2" fill="var(--non)"/></g>`}
+ const bins={};o.forEach(e=>{const b=Math.round(X(e[1])/7);(bins[b+(e[2]===1?'':'x')]??=[]).push(e)});Object.entries(bins).forEach(([b,v])=>{v.slice(0,1).forEach(e=>{g+=`<circle cx="${parseInt(b)*7}" cy="${b.endsWith('x')?y+11:y-9}" r="${3.2+Math.min(v.length,20)*.22}" fill="var(--${v.some(q=>q[2]===1)?'two':'ink'})" stroke="var(--t-bg)" data-t="chromosome ${c.slice(3)}, ${(e[1]/1e6).toFixed(1)} Mb: ${v.length} ${v.length>1?'loci':'locus'}"/>`})})});
+return [g,10+per*38]});$('#ideo').setAttribute('aria-label',D.chrom.map(([c])=>{const k=E.filter(e=>e[0]===c&&e[2]!==2).length;return k?`${c}: ${k}`:''}).filter(x=>x).join('; '));
+$('#sd').innerHTML='<h3>Share in segmental duplications</h3>'+bar('Found only with tied reads',pc(n(1),n(1)+n(0)),[[n(1),'two']],n(1)+n(0),`${n(1)} of ${n(1)+n(0)} loci, without ribosomal DNA`)+bar('Found from primaries too',pc(D.other[0],D.other[1]),[[D.other[0],'one']],D.other[1],`${nf(D.other[0])} of ${nf(D.other[1])} loci`)}
+// 7 gain: dumbbells
+{const Y=k=>{const y=D.y[k],h=f=>y.sets.reduce((a,[q,v])=>a+(q.includes(f)?v:0),0);return [h('primary'),h('ties'),y.members]},B=D.bins,F=D.found,rows=[['All simulated loci',F.sim[1],F.sim[2],F.sim[0]],
+ ['# Simulated transcripts'],['no read tied',B[0][1],B[0][2],B[0][0]],['fewer than half tied',B[1][1],B[1][2],B[1][0]],['half or more tied',B[2][1],B[2][2],B[2][0]],['every read tied',B[3][1],B[3][2],B[3][0]],
+ ['# Gene copies'],['simulated loci, every read tied',F.every[1],F.every[2],F.every[0]],['Y chromosome, human testis',...Y('a1')],['Y chromosome, gorilla testis',...Y('or')]];
+fit('#gain',W=>{const sm=W<560,x0=sm?8:236,x1=W-130,X=v=>x0+(x1-x0)*v;let y=34,g='';for(const v of [0,.25,.5,.75,1])g+=`<line x1="${X(v)}" x2="${X(v)}" y1="22" y2="${sm?470:372}" stroke="var(--line)"/><text class="t" x="${X(v)}" y="14" text-anchor="${sm&&!v?'start':'middle'}">${sm&&v%.5?'':100*v+' %'}</text>`;
+rows.forEach(([n,a,b,m])=>{if(n[0]==='#'){g+=`<text x="0" y="${y+12}" style="font-weight:650">${n.slice(2)}</text>`;y+=30;return}
+ if(sm)y+=16;const p=X(a/m),q=X(b/m);g+=`<g data-t="${n}\nfound from primaries only: ${nf(a)} of ${nf(m)}\nfound with tied reads: ${nf(b)} of ${nf(m)}"><rect x="0" y="${y-(sm?25:9)}" width="${W}" height="${sm?48:34}" fill="transparent"/><text x="${sm?0:x0-16}" y="${y+(sm?-7:12)}" text-anchor="${sm?'start':'end'}">${n}</text><line x1="${p}" x2="${q}" y1="${y+8}" y2="${y+8}" stroke="var(--two)" stroke-width="3" opacity=".5"/><circle cx="${q}" cy="${y+8}" r="7.5" fill="var(--two)" stroke="var(--t-bg)" stroke-width="1.5"/><circle cx="${p}" cy="${y+8}" r="${Math.abs(p-q)<4?4.5:6.5}" fill="var(--one)" stroke="var(--t-bg)" stroke-width="1.5"/><text x="${x1+18}" y="${y+12}">${nf(a)} → ${nf(b)}</text></g>`;y+=35});
+return [g,y]});$('#gain').setAttribute('aria-label',rows.filter(r=>r[1]).map(r=>`${r[0]}: ${r[1]} to ${r[2]} of ${r[3]}`).join('; '));
+const e=F.extra,a=D.added;$('#cost').innerHTML=bar('Added loci that hold a read made there',pc(e.made_there,e.loci),[[e.made_there,'two']],e.loci,`simulated reads, ${nf(e.made_there)} of ${nf(e.loci)}; the others got only reads of another copy`)+bar('Annotated transcripts shown by tied reads only, expressed',pc(a[0],a[0]+a[1]),[[a[0],'two']],a[0]+a[1],`simulated reads, before assembly: ${a[0]} of ${a[0]+a[1]} are expressed; the reads of the others come from another copy`)+`<p>Precision changes by at most ${(100*D.dp).toFixed(2)} percentage points in ${D.n} libraries, and the number of correct transcripts by ${D.dc[0]} to +${D.dc[1]}.</p>`.replace('by -','by −')}
+// 8 precision and share found with F1 curves
+$('#tk').innerHTML=TL.map(t=>`<span><i class="o" style="background:${tc(t)}"></i>${t}</span>`).join('');
+const PR=[[0,'Simulated reads'],[2,'Real reads, judged by the annotation']];$('#pr').innerHTML=PR.map(([k,h])=>`<div><h3>${h}</h3><svg id="pr${k}" role="img" aria-label="${h}: precision against share found, one dot per library and tool"></svg></div>`).join('');
+PR.forEach(([k,h])=>fit('#pr'+k,W=>{const S=W-104,X=v=>50+v*S,Y=v=>10+(1-v)*S,R=D.pr.filter(r=>r[0]===k);let g='';for(const v of [0,.25,.5,.75,1])g+=`<line x1="${X(v)}" x2="${X(v)}" y1="${Y(0)}" y2="${Y(1)}" stroke="var(--line)"/><line x1="${X(0)}" x2="${X(1)}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/>`+(v*100%50?'':`<text class="t" x="${X(v)}" y="${S+28}" text-anchor="middle">${v}</text><text class="t" x="42" y="${Y(v)+5}" text-anchor="end">${v}</text>`);
+ for(const f of [.2,.4,.6,.8]){const P=[];for(let r=f/(2-f);r<=1.0001;r+=.01){const p=f*r/(2*r-f);if(p<=1.0001)P.push(X(r).toFixed(1)+','+Y(p).toFixed(1))}g+=`<polyline points="${P.join(' ')}" fill="none" stroke="var(--t-soft)" stroke-opacity=".55" stroke-dasharray="4 4"/><text class="t" x="${X(1)+5}" y="${Y(f/(2-f))+5}" style="font-size:12.5px">F1 ${f}</text>`}
+ const order=[0,1,2,3];R.forEach(r=>order.forEach(j=>{const tool=TL[j],i=['Rustle','StringTie','FLAIR','IsoQuant'].indexOf(tool),v=r[2][i];if(v)g+=`<circle cx="${X(v[1])}" cy="${Y(v[0])}" r="6" fill="${tc(tool)}" fill-opacity=".75" stroke="var(--t-bg)" stroke-width="1.2" data-t="${esc(r[1])}, ${tool}\nprecision ${v[0].toFixed(2)}, share found ${v[1].toFixed(2)}"/>`}));
+ return [g+`<text class="t" x="${X(.5)}" y="${S+48}" text-anchor="middle">share found</text><text class="t" transform="translate(12 ${Y(.5)}) rotate(-90)" text-anchor="middle">precision</text>`,S+54]}));
+// 9 tools; bits: 1 Rustle, 2 StringTie, 4 FLAIR, 8 IsoQuant
+{const B={FLAIR:4,IsoQuant:8,Rustle:1,StringTie:2},tot=D.tools.reduce((a,b)=>a+b,0);$('#ut').textContent=`${D.libs} real libraries together, primary alignments: ${nf(tot)} annotated spliced transcripts that at least one tool reports. A transcript counts once per library.`;
+upset($('#utools'),{sets:TL.map(t=>[t,t,tc(t)]),rows:D.tools.map((n,k)=>[TL.filter(t=>k+1&B[t]),n]),unit:'transcripts',label:'Annotated transcripts by the tools that report them'})}
+// 10 LRGASP
+pick($('#lpick'),[['0','Without the annotation'],['1','With the annotation']],k=>{$('#lr').innerHTML=`<div style="overflow-x:auto"><table class="hm"><tr><th></th>${TL.map(t=>`<th>${t}</th>`).join('')}</tr>${D.lrgasp.map(([h,R])=>`<tr class="h"><th colspan="5">${h}</th></tr>`+R.map(([n,v])=>`<tr><td>${n.replace(/^.*?: (found|precision)$/,(m,a)=>m)}</td>${v.map(x=>{const q=x[+k];return q==null?'<td>–</td>':`<td style="background:color-mix(in srgb,var(--one) ${Math.round(6+q*84)}%,var(--t-bg));color:${q>.8?'var(--t-bg)':'var(--t-ink)'}">${q.toFixed(2)}</td>`}).join('')}</tr>`).join('')).join('')}</table></div>`});
+// 11 one program
+{const o=D.out,N=x=>typeof x==='number'?nf(x):x,C=[['Transcripts','performance',N(o.final),'in one human testis library','tx'],['Amounts','quantification','reads per transcript','for every sample of a run','bar'],['Differential usage','usage',`${nf(D.usage[0])} of ${nf(D.usage[1])} splicing changes`,'agree with short reads','sw'],['Gene families','family-proof',N(o.families)+' families',`with ${N(o.fam_members)} members`,'fam'],['Haplotypes','phasing',`${N(o.hap_two)} of ${N(o.hap_genes)} genes`,'split into two haplotypes','hap']];
+const W=()=>$('#flow').clientWidth<640,draw=()=>{const sm=W(),vw=sm?420:1100,x=sm?96:560,wd=sm?324:540;let g='';const cy=i=>46+i*92,mid=230,hub=sm?26:330;
+ if(!sm){for(let i=0;i<9;i++){const y=mid-52+i*13,l=70+((i*37)%50),s=(i*23)%40;g+=`<rect x="${s}" y="${y}" width="${l*.4}" height="6" rx="1" fill="var(--one)"/><line x1="${s+l*.4}" x2="${s+l*.4+26}" y1="${y+3}" y2="${y+3}" stroke="var(--one)"/><rect x="${s+l*.4+26}" y="${y}" width="${l*.5}" height="6" rx="1" fill="var(--one)"/>`}
+  g+=`<text x="70" y="${mid+92}" text-anchor="middle">aligned long reads</text><path d="M170 ${mid}H270" stroke="var(--one)" stroke-width="40" stroke-opacity=".22"/>`}
+ C.forEach(([n,tab,v,t,ic],i)=>{const y=cy(i);g+=`<path d="M${hub+(sm?0:50)} ${mid+(i-2)*(sm?20:14)}C${hub+(sm?40:140)} ${mid+(i-2)*14} ${x-(sm?40:110)} ${y} ${x} ${y}" fill="none" stroke="var(--one)" stroke-width="${sm?9:13}" stroke-opacity=".22"/>`});
+ g+=sm?`<rect x="0" y="${mid-70}" width="44" height="140" rx="6" fill="var(--ink)"/><text transform="translate(28 ${mid}) rotate(-90)" text-anchor="middle" style="fill:var(--t-bg);font-size:18px;font-weight:650">Rustle</text>`:`<rect x="270" y="${mid-50}" width="116" height="100" rx="8" fill="var(--ink)"/><text x="328" y="${mid+8}" text-anchor="middle" style="fill:var(--t-bg);font-size:24px;font-weight:650">Rustle</text>`;
+ const bx=(a,b,y,c)=>`<rect x="${a}" y="${y}" width="${b}" height="7" rx="1" fill="var(--${c})"/>`;
+ const I={tx:z=>[0,1,2].map(i=>`<line x1="0" x2="64" y1="${i*15+3.5}" y2="${i*15+3.5}" stroke="var(--one)"/>`+bx(0,14,i*15,'one')+(i!==1?bx(24,10,i*15,'one'):'')+bx(48,16,i*15,'one')).join(''),bar:z=>[30,14,38,22].map((h,i)=>`<rect x="${i*17}" y="${40-h}" width="12" height="${h}" rx="1.5" fill="var(--one)"/>`).join(''),
+  sw:z=>`<path d="M4 6L60 34" stroke="var(--one)" stroke-width="3"/><path d="M4 34L60 6" stroke="var(--two)" stroke-width="3"/>`+[[4,6,'one'],[60,34,'one'],[4,34,'two'],[60,6,'two']].map(([a,b,c])=>`<circle cx="${a}" cy="${b}" r="5" fill="var(--${c})"/>`).join(''),
+  fam:z=>[[10,10],[32,30],[54,8]].map(([a,b],i,A)=>A.slice(i+1).map(q=>`<line x1="${a}" y1="${b}" x2="${q[0]}" y2="${q[1]}" stroke="var(--t-soft)" stroke-width="2"/>`).join('')).join('')+[[10,10],[32,30],[54,8]].map(([a,b])=>`<circle cx="${a}" cy="${b}" r="8" fill="var(--one)"/>`).join(''),
+  hap:z=>[['one',6],['two',26]].map(([c,y])=>`<rect x="0" y="${y}" width="64" height="9" rx="4.5" fill="var(--${c})"/>`+[14,34,50].map(a=>`<rect x="${a}" y="${y}" width="3" height="9" fill="var(--t-bg)"/>`).join('')).join('')};
+ C.forEach(([n,tab,v,t,ic],i)=>{const y=cy(i);g+=`<a href="#${tab}" data-go="${tab}"><rect class="box" x="${x}" y="${y-38}" width="${wd}" height="76" rx="8"/><g transform="translate(${x+18} ${y-20})">${I[ic]()}</g><text class="n" x="${x+104}" y="${y-(sm?15:8)}" style="font-size:${sm?17:20}px">${n}</text><text x="${x+104}" y="${y+(sm?7:18)}" style="font-size:15px"><tspan style="font-weight:650">${v}</tspan>${sm?`<tspan x="${x+104}" dy="20" style="font-size:14px">${t}</tspan>`:" "+t}</text></a>`});
+ $('#flow').setAttribute('viewBox',`0 0 ${vw} 470`);$('#flow').innerHTML=g};let was;new ResizeObserver(()=>{if(W()!==was){was=W();draw()}}).observe($('#flow'))}
+// links to other tabs: the page sits in a frame of the artifact
+document.addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(a){e.preventDefault();try{parent.location.hash=a.dataset.go}catch(x){location.hash=a.dataset.go}}});
+}
+</script></body></html>
